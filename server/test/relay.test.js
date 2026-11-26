@@ -1,0 +1,192 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRelay } from '../src/relay.js';
+
+function setup({ found = true } = {}) {
+  const t = { now: 1_000_000, pid: 100, events: [], head: 0, accepted: 'A', postError: null, found };
+  const channel = [];
+  const posts = [];
+  const devbench = {
+    findDevbench: async () => (t.found ? 'http://fake' : null),
+    health: async () => ({ pid: t.pid, exe: 'SkyrimSE.exe' }),
+    readEvents: async (_url, cursor) => ({ events: t.events.filter((e) => e.seq > cursor).map(({ seq, ...e }) => e), cursor: t.head }),
+    post: async (_url, args) => {
+      if (t.postError) throw t.postError;
+      posts.push(args);
+      return { accepted: t.accepted };
+    },
+  };
+  const relay = createRelay({
+    instanceId: 'A',
+    now: () => t.now,
+    devbench,
+    sendChannel: (content, meta) => { channel.push({ content, meta }); },
+  });
+  const emit = (id, text, sentAt = t.now) => { t.head += 1; t.events.push({ seq: t.head, id, text, sentAt }); };
+  const acks = () => posts.filter((p) => 'ackId' in p);
+  return { t, relay, channel, posts, emit, acks };
+}
+const err = (code, status) => Object.assign(new Error(code), { code, status });
+
+test('start sends one handshake event and reports "channel not confirmed"', async () => {
+  const { relay, channel, posts } = setup();
+  relay.start();
+  assert.equal(channel.length, 1);
+  assert.deepEqual(channel[0].meta, { kind: 'handshake' });
+  await relay.tick();
+  assert.deepEqual(posts, [{ role: 'status', text: 'channel not confirmed', server: 'A' }]);
+});
+
+test('messages are not delivered before ready()', async () => {
+  const { relay, channel, emit, acks } = setup();
+  relay.start();
+  emit(1, 'hi');
+  await relay.tick();
+  assert.equal(channel.length, 1);
+  assert.equal(acks().length, 0);
+});
+
+test('after ready(), a fresh message is delivered with meta {id:"1"} and acknowledged', async () => {
+  const { relay, channel, emit, acks } = setup();
+  relay.start();
+  emit(1, 'hi');
+  relay.ready();
+  await relay.tick();
+  assert.deepEqual(channel[1], { content: 'hi', meta: { id: '1' } });
+  assert.equal(acks().length, 1);
+  assert.equal(acks()[0].ackId, 1);
+  assert.equal(relay.status(), 'Claude is working');
+});
+
+test('a message older than 15 s is skipped and never acknowledged', async () => {
+  const { t, relay, channel, emit, acks } = setup();
+  relay.ready();
+  emit(1, 'old', t.now - 15001);
+  emit(2, 'edge', t.now - 15000);
+  await relay.tick();
+  assert.deepEqual(channel.map((c) => c.content), ['edge']);
+  assert.deepEqual(acks().map((a) => a.ackId), [2]);
+});
+
+test('an id at or below the highest delivered is skipped', async () => {
+  const { relay, channel, emit, acks } = setup();
+  relay.ready();
+  emit(5, 'five');
+  await relay.tick();
+  emit(5, 'dup');
+  emit(3, 'lower');
+  emit(6, 'six');
+  await relay.tick();
+  assert.deepEqual(channel.map((c) => c.content), ['five', 'six']);
+  assert.deepEqual(acks().map((a) => a.ackId), [5, 6]);
+});
+
+test('a new game pid resets ids: id 1 is delivered again', async () => {
+  const { t, relay, channel, emit } = setup();
+  relay.ready();
+  emit(1, 'first');
+  await relay.tick();
+  t.pid = 200;
+  t.events = [];
+  t.head = 0;
+  emit(1, 'again');
+  await relay.tick();
+  assert.deepEqual(channel.map((c) => c.content), ['first', 'again']);
+});
+
+test('reply forwards text as role assistant and status returns to "ready"', async () => {
+  const { relay, emit, posts } = setup();
+  relay.ready();
+  emit(1, 'hi');
+  await relay.tick();
+  assert.equal(relay.status(), 'Claude is working');
+  assert.deepEqual(await relay.reply('hello'), { ok: true });
+  assert.deepEqual(posts.at(-1), { role: 'assistant', text: 'hello', server: 'A' });
+  assert.equal(relay.status(), 'ready');
+});
+
+test('reply resolves { ok:false, error } mentioning "game is not running" when post rejects GAME_UNREACHABLE', async () => {
+  const { t, relay } = setup();
+  await relay.tick();
+  t.postError = err('GAME_UNREACHABLE');
+  const r = await relay.reply('x');
+  assert.equal(r.ok, false);
+  assert.match(r.error, /game is not running/);
+});
+
+test('reply with no devbench found, and a TOOL_ERROR from post, resolve errors without throwing', async () => {
+  const none = setup({ found: false });
+  const r1 = await none.relay.reply('x');
+  assert.equal(r1.ok, false);
+  assert.match(r1.error, /game is not running/);
+  const { t, relay } = setup();
+  t.postError = err('TOOL_ERROR', 500);
+  const r2 = await relay.reply('x');
+  assert.equal(r2.ok, false);
+  assert.match(r2.error, /500/);
+});
+
+test('heartbeat result naming another instance makes the relay inert', async () => {
+  const { t, relay, channel, emit, posts } = setup();
+  relay.ready();
+  t.accepted = 'B';
+  await relay.tick();
+  emit(1, 'hi');
+  const before = posts.length;
+  await relay.tick();
+  assert.equal(channel.length, 0);
+  assert.equal(posts.length, before);
+  const r = await relay.reply('x');
+  assert.equal(r.ok, false);
+  assert.match(r.error, /another gamechat server/);
+});
+
+test('permissionRequested("Bash") sets status "needs approval in the terminal: Bash"; the next reply clears it', async () => {
+  const { relay, emit } = setup();
+  relay.ready();
+  emit(1, 'hi');
+  await relay.tick();
+  relay.permissionRequested('Bash');
+  assert.equal(relay.status(), 'needs approval in the terminal: Bash');
+  await relay.reply('done');
+  assert.equal(relay.status(), 'ready');
+});
+
+test('5 minutes of "Claude is working" becomes "no reply yet; check the terminal"', async () => {
+  const { t, relay, emit } = setup();
+  relay.ready();
+  emit(1, 'hi');
+  await relay.tick();
+  t.now += 5 * 60_000 - 1;
+  assert.equal(relay.status(), 'Claude is working');
+  t.now += 1;
+  assert.equal(relay.status(), 'no reply yet; check the terminal');
+});
+
+test('text with quotes, backslashes, newlines, non-ASCII and 10,000 characters is delivered unchanged', async () => {
+  const { relay, channel, emit } = setup();
+  relay.ready();
+  const texts = ['say "hi" \\ back\\slash\nline2\r\n\ttab', 'Dovahkiin \u00e6\u00f8\u00e5 \u65e5\u672c\u8a9e \ud83d\udc09', 'x'.repeat(10_000)];
+  texts.forEach((s, i) => emit(i + 1, s));
+  await relay.tick();
+  assert.deepEqual(channel.map((c) => c.content), texts);
+});
+
+test('tick() with no devbench found posts nothing and does not throw', async () => {
+  const { relay, posts } = setup({ found: false });
+  await relay.tick();
+  assert.equal(posts.length, 0);
+});
+
+test('a tick that fails while the game is unreachable keeps state; the next tick finds the game again', async () => {
+  const { t, relay, channel, emit } = setup();
+  relay.ready();
+  emit(1, 'one');
+  await relay.tick();
+  t.postError = err('GAME_UNREACHABLE');
+  await relay.tick();
+  t.postError = null;
+  emit(2, 'two');
+  await relay.tick();
+  assert.deepEqual(channel.map((c) => c.content), ['one', 'two']);
+});

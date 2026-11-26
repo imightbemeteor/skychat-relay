@@ -63,3 +63,41 @@ test('readEvents re-reads from 0 when the game restarted and seq reset', async (
   assert.deepEqual(events, [{ id: 1, text: 'after restart', sentAt: 9 }]);
   assert.equal(cursor, 1);
 });
+
+test('readEvents rejects with GAME_UNREACHABLE on a body without an events array', async () => {
+  const game = track(await startFakeDevbench({ port: 8921 }));
+  game.setEventsBody({ headSeq: 3 });
+  await assert.rejects(readEvents(game.url, 0), { code: 'GAME_UNREACHABLE' });
+  game.setEventsBody({ headSeq: 3, events: 'nope' });
+  await assert.rejects(readEvents(game.url, 0), { code: 'GAME_UNREACHABLE' });
+});
+
+test('readEvents skips an event whose data is null or not an object', async () => {
+  const game = track(await startFakeDevbench({ port: 8921 }));
+  game.setEventsBody({
+    headSeq: 3,
+    events: [
+      { seq: 1, topic: 'claudechat.message', data: null },
+      { seq: 2, topic: 'claudechat.message', data: 'text' },
+      { seq: 3, topic: 'claudechat.message', data: { id: 1, text: 'ok', sentAt: 5 } },
+    ],
+  });
+  const { events } = await readEvents(game.url, 0);
+  assert.deepEqual(events, [{ id: 1, text: 'ok', sentAt: 5 }]);
+});
+
+test('post rejects with TOOL_ERROR and the status on a non-2xx reply', async () => {
+  const game = track(await startFakeDevbench({ port: 8921 }));
+  game.setToolStatus(500);
+  game.setToolResult(() => ({ error: 'boom' }));
+  await assert.rejects(
+    post(game.url, { role: 'status', text: 'x', server: 'A' }),
+    (e) => e.code === 'TOOL_ERROR' && e.status === 500 && /boom/.test(e.message),
+  );
+});
+
+test('post rejects with TOOL_ERROR when a 2xx body lacks a string accepted', async () => {
+  const game = track(await startFakeDevbench({ port: 8921 }));
+  game.setToolResult(() => ({ nope: true }));
+  await assert.rejects(post(game.url, { role: 'status', text: 'x', server: 'A' }), { code: 'TOOL_ERROR' });
+});

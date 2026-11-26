@@ -7,6 +7,8 @@ export function startFakeDevbench({ port, exe = 'C:\\Games\\SkyrimSE.exe', pid =
   let currentPid = pid;
   let toolResult = (args) => ({ accepted: args.server });
   const toolCalls = [];
+  let toolStatus = 200;
+  let eventsOverride = null;
 
   const send = (res, status, body) => {
     res.writeHead(status, { 'content-type': 'application/json' });
@@ -23,6 +25,7 @@ export function startFakeDevbench({ port, exe = 'C:\\Games\\SkyrimSE.exe', pid =
     }
     if (req.method === 'GET' && url.pathname === '/api/events') {
       const since = Number(url.searchParams.get('since')) || 0;
+      if (eventsOverride) return send(res, 200, eventsOverride);
       return send(res, 200, { headSeq: seq, events: events.filter((e) => e.seq > since) });
     }
     if (req.method === 'POST' && url.pathname === '/api/tool/claudechat.post') {
@@ -36,7 +39,7 @@ export function startFakeDevbench({ port, exe = 'C:\\Games\\SkyrimSE.exe', pid =
           return send(res, 400, { error: `invalid JSON body: ${e.message}` });
         }
         toolCalls.push(args);
-        send(res, 200, toolResult(args));
+        send(res, toolStatus, toolResult(args));
       });
       return;
     }
@@ -53,6 +56,8 @@ export function startFakeDevbench({ port, exe = 'C:\\Games\\SkyrimSE.exe', pid =
         },
         toolCalls,
         setToolResult(fn) { toolResult = fn; },
+        setToolStatus(n) { toolStatus = n; },
+        setEventsBody(body) { eventsOverride = body; },
         setPid(n) { currentPid = n; },
         close() {
           return new Promise((r) => {

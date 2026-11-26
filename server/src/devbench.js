@@ -52,9 +52,12 @@ export async function findDevbench({ ports = DEFAULT_PORTS, timeoutMs = 500 } = 
 // game restarted and seq began again at 1, so those events are re-read from 0.
 export async function readEvents(baseUrl, cursor, { timeoutMs = 2000 } = {}) {
   let body = await getJson(`${baseUrl}/api/events?since=${cursor}`, timeoutMs);
-  if (body.headSeq < cursor) body = await getJson(`${baseUrl}/api/events?since=0`, timeoutMs);
+  if (body?.headSeq < cursor) body = await getJson(`${baseUrl}/api/events?since=0`, timeoutMs);
+  if (!Array.isArray(body?.events) || !Number.isFinite(body.headSeq)) {
+    throw unreachable(new Error('malformed /api/events body'));
+  }
   const events = body.events
-    .filter((e) => e.topic === EVENT_TOPIC)
+    .filter((e) => e?.topic === EVENT_TOPIC && e.data && typeof e.data === 'object')
     .map((e) => ({ id: e.data.id, text: e.data.text, sentAt: e.data.sentAt }));
   return { events, cursor: body.headSeq };
 }
@@ -79,6 +82,12 @@ export async function post(baseUrl, args, { timeoutMs = 2000 } = {}) {
   }
   if (!res.ok) {
     const err = new Error(`${TOOL} failed: HTTP ${res.status}: ${body?.error ?? 'unknown'}`);
+    err.code = 'TOOL_ERROR';
+    err.status = res.status;
+    throw err;
+  }
+  if (typeof body?.accepted !== 'string') {
+    const err = new Error(`${TOOL} returned no accepted instance id`);
     err.code = 'TOOL_ERROR';
     err.status = res.status;
     throw err;
