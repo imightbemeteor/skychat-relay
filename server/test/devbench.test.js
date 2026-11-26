@@ -1,0 +1,65 @@
+import { test, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { startFakeDevbench } from './fake-devbench.js';
+import { findDevbench, health, readEvents, post } from '../src/devbench.js';
+
+const closers = [];
+const track = (s) => { closers.push(() => s.close()); return s; };
+afterEach(async () => {
+  while (closers.length) await closers.pop()();
+});
+
+test('findDevbench skips a wrong exe on 8920 and finds Skyrim on 8921', async () => {
+  track(await startFakeDevbench({ port: 8920, exe: 'C:\\x\\SkyrimVR.exe' }));
+  track(await startFakeDevbench({ port: 8921 }));
+  assert.equal(await findDevbench(), 'http://127.0.0.1:8921');
+});
+
+test('findDevbench accepts a bare file name as devbench really reports it', async () => {
+  track(await startFakeDevbench({ port: 8920, exe: 'SkyrimSE.exe' }));
+  assert.equal(await findDevbench(), 'http://127.0.0.1:8920');
+});
+
+test('findDevbench returns null when nothing answers', async () => {
+  assert.equal(await findDevbench({ ports: [8928, 8929] }), null);
+});
+
+test('findDevbench skips a listener that answers non-JSON', async () => {
+  const plain = http.createServer((req, res) => { res.end('hi'); });
+  await new Promise((r) => plain.listen(8920, '127.0.0.1', r));
+  closers.push(() => new Promise((r) => { plain.close(() => r()); plain.closeAllConnections(); }));
+  track(await startFakeDevbench({ port: 8921 }));
+  assert.equal(await findDevbench(), 'http://127.0.0.1:8921');
+});
+
+test('readEvents returns only claudechat.message events after the cursor', async () => {
+  const game = track(await startFakeDevbench({ port: 8921 }));
+  game.emit('menu', { x: 1 });
+  game.emit('claudechat.message', { id: 1, text: 'hi', sentAt: 5 });
+  const { events, cursor } = await readEvents(game.url, 0);
+  assert.deepEqual(events, [{ id: 1, text: 'hi', sentAt: 5 }]);
+  assert.deepEqual((await readEvents(game.url, cursor)).events, []);
+});
+
+test('post returns the accepted instance and health returns the pid', async () => {
+  const game = track(await startFakeDevbench({ port: 8921 }));
+  assert.deepEqual(await post(game.url, { role: 'status', text: 'ready', server: 'A' }), { accepted: 'A' });
+  assert.deepEqual(game.toolCalls, [{ role: 'status', text: 'ready', server: 'A' }]);
+  assert.equal((await health(game.url)).pid, 1000);
+});
+
+test('post rejects with code GAME_UNREACHABLE when the game is gone', async () => {
+  await assert.rejects(
+    post('http://127.0.0.1:8929', { role: 'status', text: 'x', server: 'A' }),
+    { code: 'GAME_UNREACHABLE' },
+  );
+});
+
+test('readEvents re-reads from 0 when the game restarted and seq reset', async () => {
+  const game = track(await startFakeDevbench({ port: 8921 }));
+  game.emit('claudechat.message', { id: 1, text: 'after restart', sentAt: 9 });
+  const { events, cursor } = await readEvents(game.url, 50);
+  assert.deepEqual(events, [{ id: 1, text: 'after restart', sentAt: 9 }]);
+  assert.equal(cursor, 1);
+});
