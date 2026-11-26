@@ -2,12 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRelay } from '../src/relay.js';
 
-function setup({ found = true } = {}) {
-  const t = { now: 1_000_000, pid: 100, events: [], head: 0, accepted: 'A', postError: null, found };
+function setup({ found = true, sendFails = false } = {}) {
+  const t = { findCalls: 0, sendFails, now: 1_000_000, pid: 100, events: [], head: 0, accepted: 'A', postError: null, found };
   const channel = [];
   const posts = [];
+  const errors = [];
   const devbench = {
-    findDevbench: async () => (t.found ? 'http://fake' : null),
+    findDevbench: async () => (t.findCalls++, t.found ? 'http://fake' : null),
     health: async () => ({ pid: t.pid, exe: 'SkyrimSE.exe' }),
     readEvents: async (_url, cursor) => ({ events: t.events.filter((e) => e.seq > cursor).map(({ seq, ...e }) => e), cursor: t.head }),
     post: async (_url, args) => {
@@ -20,11 +21,12 @@ function setup({ found = true } = {}) {
     instanceId: 'A',
     now: () => t.now,
     devbench,
-    sendChannel: (content, meta) => { channel.push({ content, meta }); },
+    onError: (e) => errors.push(e),
+    sendChannel: (content, meta) => { if (t.sendFails && meta.id) throw new Error('channel down'); channel.push({ content, meta }); },
   });
   const emit = (id, text, sentAt = t.now) => { t.head += 1; t.events.push({ seq: t.head, id, text, sentAt }); };
   const acks = () => posts.filter((p) => 'ackId' in p);
-  return { t, relay, channel, posts, emit, acks };
+  return { t, relay, channel, posts, emit, acks, errors };
 }
 const err = (code, status) => Object.assign(new Error(code), { code, status });
 
@@ -126,7 +128,7 @@ test('reply with no devbench found, and a TOOL_ERROR from post, resolve errors w
   assert.match(r2.error, /500/);
 });
 
-test('heartbeat result naming another instance makes the relay inert', async () => {
+test('heartbeat result naming another instance makes the relay inert but it keeps heartbeating', async () => {
   const { t, relay, channel, emit, posts } = setup();
   relay.ready();
   t.accepted = 'B';
@@ -135,7 +137,8 @@ test('heartbeat result naming another instance makes the relay inert', async () 
   const before = posts.length;
   await relay.tick();
   assert.equal(channel.length, 0);
-  assert.equal(posts.length, before);
+  assert.equal(posts.length, before + 1);
+  assert.equal(posts.at(-1).ackId, undefined);
   const r = await relay.reply('x');
   assert.equal(r.ok, false);
   assert.match(r.error, /another gamechat server/);
@@ -189,4 +192,79 @@ test('a tick that fails while the game is unreachable keeps state; the next tick
   emit(2, 'two');
   await relay.tick();
   assert.deepEqual(channel.map((c) => c.content), ['one', 'two']);
+});
+
+test('an inert relay becomes active again when a heartbeat result names it', async () => {
+  const { t, relay, channel, emit } = setup();
+  relay.ready();
+  t.accepted = 'B';
+  await relay.tick();
+  emit(1, 'hi');
+  await relay.tick();
+  assert.equal(channel.length, 0);
+  t.accepted = 'A';
+  await relay.tick();
+  assert.deepEqual(channel.map((c) => c.content), ['hi']);
+  assert.deepEqual(await relay.reply('x'), { ok: true });
+});
+
+test('inert is re-evaluated after a game pid change', async () => {
+  const { t, relay, channel, emit } = setup();
+  relay.ready();
+  t.accepted = 'B';
+  await relay.tick();
+  t.pid = 200;
+  t.accepted = 'A';
+  emit(1, 'new game');
+  await relay.tick();
+  assert.deepEqual(channel.map((c) => c.content), ['new game']);
+});
+
+test('an ack post result naming another instance makes the relay inert mid-batch', async () => {
+  const { t, relay, channel, emit } = setup();
+  relay.ready();
+  emit(1, 'one');
+  emit(2, 'two');
+  let n = 0; // heartbeat answers A, the first ack answers B
+  Object.defineProperty(t, 'accepted', { get: () => (n++ >= 1 ? 'B' : 'A') });
+  await relay.tick();
+  assert.deepEqual(channel.map((c) => c.content), ['one']);
+  assert.equal((await relay.reply('x')).ok, false);
+});
+
+test('a reply result naming another instance returns the another-server error', async () => {
+  const { t, relay } = setup();
+  await relay.tick();
+  t.accepted = 'B';
+  const r = await relay.reply('x');
+  assert.equal(r.ok, false);
+  assert.match(r.error, /another gamechat server/);
+});
+
+test('findDevbench is called again after GAME_UNREACHABLE', async () => {
+  const { t, relay } = setup();
+  await relay.tick();
+  assert.equal(t.findCalls, 1);
+  await relay.tick();
+  assert.equal(t.findCalls, 1);
+  t.postError = err('GAME_UNREACHABLE');
+  await relay.tick();
+  t.postError = null;
+  await relay.tick();
+  assert.equal(t.findCalls, 2);
+});
+
+test('a throwing sendChannel does not throw from tick; the message is not acked and is retried', async () => {
+  const { t, relay, channel, emit, acks, errors } = setup();
+  relay.ready();
+  emit(1, 'hi');
+  t.sendFails = true;
+  await relay.tick();
+  assert.equal(errors.length, 1);
+  assert.equal(acks().length, 0);
+  assert.equal(relay.status(), 'ready');
+  t.sendFails = false;
+  await relay.tick();
+  assert.deepEqual(channel.map((c) => c.content), ['hi']);
+  assert.deepEqual(acks().map((a) => a.ackId), [1]);
 });

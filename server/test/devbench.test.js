@@ -101,3 +101,14 @@ test('post rejects with TOOL_ERROR when a 2xx body lacks a string accepted', asy
   game.setToolResult(() => ({ nope: true }));
   await assert.rejects(post(game.url, { role: 'status', text: 'x', server: 'A' }), { code: 'TOOL_ERROR' });
 });
+
+test('readEvents skips events whose id, text or sentAt are missing or the wrong type', async () => {
+  const game = track(await startFakeDevbench({ port: 8921 }));
+  const m = (seq, data) => ({ seq, topic: 'claudechat.message', data });
+  game.setEventsBody({
+    headSeq: 5,
+    events: [m(1, {}), m(2, { id: 1, text: 'a' }), m(3, { id: '2', text: 'a', sentAt: 1 }),
+      m(4, { id: 3, text: 7, sentAt: 1 }), m(5, { id: 4, text: 'ok', sentAt: 1 })],
+  });
+  assert.deepEqual((await readEvents(game.url, 0)).events, [{ id: 4, text: 'ok', sentAt: 1 }]);
+});

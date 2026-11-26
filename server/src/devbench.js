@@ -48,6 +48,10 @@ export async function findDevbench({ ports = DEFAULT_PORTS, timeoutMs = 500 } = 
   return null;
 }
 
+function isMessage(d) {
+  return d && typeof d === 'object' && Number.isInteger(d.id) && typeof d.text === 'string' && Number.isFinite(d.sentAt);
+}
+
 // cursor is devbench's event seq (headSeq of the last read). A headSeq below the cursor means the
 // game restarted and seq began again at 1, so those events are re-read from 0.
 export async function readEvents(baseUrl, cursor, { timeoutMs = 2000 } = {}) {
@@ -57,7 +61,7 @@ export async function readEvents(baseUrl, cursor, { timeoutMs = 2000 } = {}) {
     throw unreachable(new Error('malformed /api/events body'));
   }
   const events = body.events
-    .filter((e) => e?.topic === EVENT_TOPIC && e.data && typeof e.data === 'object')
+    .filter((e) => e?.topic === EVENT_TOPIC && isMessage(e.data))
     .map((e) => ({ id: e.data.id, text: e.data.text, sentAt: e.data.sentAt }));
   return { events, cursor: body.headSeq };
 }

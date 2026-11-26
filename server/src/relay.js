@@ -6,7 +6,7 @@ const STALE_MS = 15_000;
 const NO_REPLY_MS = 5 * 60_000;
 const EXPECTED = new Set(['GAME_UNREACHABLE', 'TOOL_ERROR']);
 
-export function createRelay({ instanceId, now, devbench, sendChannel }) {
+export function createRelay({ instanceId, now, devbench, sendChannel, onError = () => {} }) {
   let baseUrl = null;
   let cursor = 0;
   let lastPid = null;
@@ -26,7 +26,7 @@ export function createRelay({ instanceId, now, devbench, sendChannel }) {
   }
 
   function noteAccepted(result) {
-    if (result?.accepted !== instanceId) inert = true;
+    inert = result?.accepted !== instanceId;
   }
 
   async function ensureBaseUrl() {
@@ -57,8 +57,8 @@ export function createRelay({ instanceId, now, devbench, sendChannel }) {
     }
   }
 
+  // An inert relay still heartbeats: the game plugin hands over to us once the accepted server goes silent.
   async function tick() {
-    if (inert) return;
     try {
       if (!(await ensureBaseUrl())) return;
       await checkPid();
@@ -71,8 +71,8 @@ export function createRelay({ instanceId, now, devbench, sendChannel }) {
       }
       cursor = read.cursor;
     } catch (e) {
-      if (!EXPECTED.has(e?.code)) throw e;
-      if (e.code === 'GAME_UNREACHABLE') baseUrl = null;
+      if (e?.code === 'GAME_UNREACHABLE') baseUrl = null;
+      else onError(e);
     }
   }
 
@@ -89,11 +89,12 @@ export function createRelay({ instanceId, now, devbench, sendChannel }) {
       if (e?.code === 'TOOL_ERROR') {
         return { ok: false, error: `the game rejected the reply${e.status ? ` (HTTP ${e.status})` : ''}: ${e.message}` };
       }
-      throw e;
+      onError(e);
+      return { ok: false, error: `reply failed: ${e?.message ?? e}` };
     }
+    if (inert) return { ok: false, error: 'another gamechat server is connected to the game; this one is inactive' };
     workingSince = null;
     permissionTool = null;
-    if (inert) return { ok: false, error: 'another gamechat server is connected to the game; this one is inactive' };
     return { ok: true };
   }
 
