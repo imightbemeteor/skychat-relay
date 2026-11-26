@@ -1,0 +1,65 @@
+#include "Json.h"
+
+#include <limits>
+
+#include <nlohmann/json.hpp>
+
+namespace ClaudeChat
+{
+	namespace
+	{
+		using Json = nlohmann::ordered_json;
+
+		std::string Dump(const Json& j)
+		{
+			return j.dump(-1, ' ', false, Json::error_handler_t::replace);
+		}
+	}
+
+	std::string MessageJson(int id, std::string_view text, int64_t sentAt)
+	{
+		Json j = Json::object();
+		j["id"] = id;
+		j["text"] = std::string{ text };
+		j["sentAt"] = sentAt;
+		return Dump(j);
+	}
+
+	std::optional<PostArgs> ParsePost(std::string_view json)
+	{
+		try {
+			const auto j = Json::parse(json.begin(), json.end(), nullptr, false);
+			if (j.is_discarded() || !j.is_object()) {
+				return std::nullopt;
+			}
+			const auto role = j.find("role");
+			if (role == j.end() || !role->is_string()) {
+				return std::nullopt;
+			}
+			PostArgs args;
+			args.role = role->get<std::string>();
+			if (const auto it = j.find("text"); it != j.end() && it->is_string()) {
+				args.text = it->get<std::string>();
+			}
+			if (const auto it = j.find("server"); it != j.end() && it->is_string()) {
+				args.server = it->get<std::string>();
+			}
+			if (const auto it = j.find("ackId"); it != j.end() && it->is_number_integer()) {
+				const auto v = it->get<int64_t>();
+				if (v >= std::numeric_limits<int>::min() && v <= std::numeric_limits<int>::max()) {
+					args.ackId = static_cast<int>(v);
+				}
+			}
+			return args;
+		} catch (...) {
+			return std::nullopt;
+		}
+	}
+
+	std::string PostResultJson(std::string_view acceptedServer)
+	{
+		Json j = Json::object();
+		j["accepted"] = std::string{ acceptedServer };
+		return Dump(j);
+	}
+}

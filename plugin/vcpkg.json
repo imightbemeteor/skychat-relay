@@ -6,6 +6,7 @@
   "dependencies": [
     "commonlibsse-ng-fork",
     "spdlog",
+    "nlohmann-json",
     "catch2"
   ],
   "vcpkg-configuration": {

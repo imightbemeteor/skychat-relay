@@ -1,0 +1,60 @@
+#include "Json.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+using namespace ClaudeChat;
+
+TEST_CASE("MessageJson escapes quotes, backslashes, newlines and control characters and keeps UTF-8")
+{
+	CHECK(MessageJson(1, "a\"b\\c\nd \xC3\xA9", 5) == "{\"id\":1,\"text\":\"a\\\"b\\\\c\\nd \xC3\xA9\",\"sentAt\":5}");
+	CHECK(MessageJson(2, std::string_view{ "\x01\t", 2 }, 0) == R"({"id":2,"text":"\u0001\t","sentAt":0})");
+}
+
+TEST_CASE("MessageJson replaces invalid UTF-8 instead of throwing")
+{
+	std::string out;
+	REQUIRE_NOTHROW(out = MessageJson(1, "a\xFF" "b", 1));
+	CHECK(out.starts_with(R"({"id":1,"text":"a)"));
+	CHECK(out.find("b\"") != std::string::npos);
+}
+
+TEST_CASE("ParsePost reads role, text, ackId and server; ackId is optional")
+{
+	auto p = ParsePost(R"({"role":"assistant","text":"hi \u00e9","ackId":7,"server":"s1"})");
+	REQUIRE(p);
+	CHECK(p->role == "assistant");
+	CHECK(p->text == "hi \xC3\xA9");
+	CHECK(p->ackId == 7);
+	CHECK(p->server == "s1");
+
+	p = ParsePost(R"({"role":"status","text":"ready","server":"s1"})");
+	REQUIRE(p);
+	CHECK_FALSE(p->ackId);
+
+	p = ParsePost(R"({"role":"status","ackId":"7","server":5})");
+	REQUIRE(p);
+	CHECK(p->text.empty());
+	CHECK(p->server.empty());
+	CHECK_FALSE(p->ackId);
+
+	p = ParsePost(R"({"role":"status","ackId":1.5})");
+	REQUIRE(p);
+	CHECK_FALSE(p->ackId);
+	p = ParsePost(R"({"role":"status","ackId":99999999999})");
+	REQUIRE(p);
+	CHECK_FALSE(p->ackId);
+}
+
+TEST_CASE("ParsePost of malformed JSON or a missing role returns nullopt")
+{
+	CHECK_FALSE(ParsePost("{not json"));
+	CHECK_FALSE(ParsePost(""));
+	CHECK_FALSE(ParsePost("[1,2]"));
+	CHECK_FALSE(ParsePost(R"({"text":"x"})"));
+	CHECK_FALSE(ParsePost(R"({"role":3})"));
+}
+
+TEST_CASE("PostResultJson wraps the accepted id")
+{
+	CHECK(PostResultJson("abc") == R"({"accepted":"abc"})");
+}
