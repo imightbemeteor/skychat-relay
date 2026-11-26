@@ -60,7 +60,7 @@ Close Skyrim first. The fake game uses the same port as the real devbench (8920)
 3. Terminal 1 should print `[session] connected`, then `[status] channel not confirmed`, then `[status] ready`.
 4. Type a line in terminal 1, such as `hello`. Expect `[ack] 1`, and after a moment `[assistant] ...` with Claude's reply.
 
-The fake game prints a status only when it changes. It prints `[no session] no heartbeat for 10 s` if the server goes quiet. Close stdin (Ctrl+Z, Enter on Windows) to stop it.
+The fake game prints a status only when it changes. It prints `[no session] no heartbeat for 10 s` if the server goes quiet. Press Ctrl+C to stop it.
 
 ## Status line
 

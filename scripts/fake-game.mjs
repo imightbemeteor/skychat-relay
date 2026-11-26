@@ -13,7 +13,7 @@ const out = (line) => process.stdout.write(`${line}\n`);
 
 let fake;
 try {
-  fake = await startFakeDevbench({ port, exe: 'C:\Games\SkyrimSE.exe' });
+  fake = await startFakeDevbench({ port });
 } catch (e) {
   if (e.code === 'EADDRINUSE') {
     console.error(`Port ${port} is already in use. The real game (devbench) may be running; close it, or stop whatever holds the port.`);
