@@ -1,0 +1,56 @@
+cmake_minimum_required(VERSION 3.25)
+
+project(ClaudeChat VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Flags shared by every target we own. Third-party headers come in as SYSTEM
+# includes (vcpkg imported targets, extern/), so /W4 applies to our code only.
+add_library(claudechat_options INTERFACE)
+target_compile_options(claudechat_options INTERFACE
+    /W4 /permissive- /Zc:preprocessor /Zc:__cplusplus /utf-8 /EHsc /external:W0)
+target_compile_definitions(claudechat_options INTERFACE
+    WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+
+# ---------------------------------------------------------------------------
+# claudechat_core: game-free logic (no CommonLibSSE, no ImGui), unit-tested.
+# ---------------------------------------------------------------------------
+add_library(claudechat_core STATIC
+    src/Version.cpp)
+target_include_directories(claudechat_core PUBLIC src)
+target_compile_definitions(claudechat_core PRIVATE
+    CLAUDECHAT_VERSION="${PROJECT_VERSION}")
+target_link_libraries(claudechat_core PUBLIC claudechat_options)
+
+# ---------------------------------------------------------------------------
+# ClaudeChat.dll: the SKSE plugin.
+# ---------------------------------------------------------------------------
+# CommonLibSSE's exported target links Microsoft::DirectXTK but its config does not
+# find it, so find it first.
+find_package(directxtk CONFIG REQUIRED)
+find_package(CommonLibSSE CONFIG REQUIRED)
+find_package(spdlog CONFIG REQUIRED)
+
+add_commonlibsse_plugin(ClaudeChat
+    NAME ClaudeChat
+    VERSION ${PROJECT_VERSION}
+    SOURCES
+        src/main.cpp
+        extern/DevBenchAPI.cpp)
+target_include_directories(ClaudeChat SYSTEM PRIVATE extern)
+target_precompile_headers(ClaudeChat PRIVATE src/PCH.h)
+target_link_libraries(ClaudeChat PRIVATE claudechat_core spdlog::spdlog)
+
+# ---------------------------------------------------------------------------
+# Tests (Catch2, run through ctest).
+# ---------------------------------------------------------------------------
+enable_testing()
+find_package(Catch2 3 CONFIG REQUIRED)
+include(Catch)
+
+add_executable(claudechat_tests
+    test/Version.test.cpp)
+target_link_libraries(claudechat_tests PRIVATE claudechat_core Catch2::Catch2WithMain)
+catch_discover_tests(claudechat_tests)
