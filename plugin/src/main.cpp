@@ -29,7 +29,8 @@ namespace
 
 SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 {
-	SKSE::Init(a_skse);
+	// false: skip CommonLib's own logger, which would open the same ClaudeChat.log.
+	SKSE::Init(a_skse, false);
 	InitializeLogging();
 	spdlog::info("ClaudeChat {} loaded", ClaudeChat::VersionString());
 	return true;
