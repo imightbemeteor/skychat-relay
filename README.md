@@ -91,13 +91,13 @@ If devbench or the framework is missing, the plugin logs one "Not active" line a
 
 ### Build
 
-    powershell -NoProfile -File scripts/build-plugin.ps1 -Test
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-plugin.ps1 -Test
 
 This needs Visual Studio 2022 Build Tools with the C++ workload. The first build is long, because it builds CommonLibSSE-NG through vcpkg. A long checkout path breaks that build. Keep the repo in a short path, or map one with `subst`. The result is `plugin/build/release/ClaudeChat.dll`.
 
 ### Package
 
-    powershell -NoProfile -File scripts/package.ps1
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1
 
 This copies the DLL and `ClaudeChat.ini` into `dist/Claude Chat/SKSE/Plugins/` and prints each file's size and SHA256. It does not build. Build first.
 
