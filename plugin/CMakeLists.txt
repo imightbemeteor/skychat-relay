@@ -20,6 +20,7 @@ target_compile_definitions(claudechat_options INTERFACE
 find_package(nlohmann_json CONFIG REQUIRED)
 add_library(claudechat_core STATIC
     src/ChatModel.cpp
+    src/Hotkey.cpp
     src/Json.cpp
     src/Version.cpp)
 target_include_directories(claudechat_core PUBLIC src)
@@ -42,10 +43,13 @@ add_commonlibsse_plugin(ClaudeChat
     VERSION ${PROJECT_VERSION}
     SOURCES
         src/main.cpp
+        src/Bridge.cpp
+        src/HotkeyInput.cpp
+        src/Window.cpp
         extern/DevBenchAPI.cpp)
 target_include_directories(ClaudeChat SYSTEM PRIVATE extern)
 target_precompile_headers(ClaudeChat PRIVATE src/PCH.h)
-target_link_libraries(ClaudeChat PRIVATE claudechat_core spdlog::spdlog)
+target_link_libraries(ClaudeChat PRIVATE claudechat_options claudechat_core spdlog::spdlog)
 
 # ---------------------------------------------------------------------------
 # Tests (Catch2, run through ctest).
@@ -56,6 +60,7 @@ include(Catch)
 
 add_executable(claudechat_tests
     test/ChatModel.test.cpp
+    test/Hotkey.test.cpp
     test/Json.test.cpp
     test/Version.test.cpp)
 target_link_libraries(claudechat_tests PRIVATE claudechat_core Catch2::Catch2WithMain)

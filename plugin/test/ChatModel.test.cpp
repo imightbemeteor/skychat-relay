@@ -135,7 +135,7 @@ TEST_CASE("Resend of a truncated entry sends the full text")
 	CHECK(again->text == big);
 }
 
-TEST_CASE("Post role assistant appends a reply and sets unread when the window is closed")
+TEST_CASE("Post role assistant appends a reply and counts unread replies while the window is closed")
 {
 	Fixture f;
 	f.model.Post({ "assistant", "reply", std::nullopt, "A" });
@@ -145,6 +145,13 @@ TEST_CASE("Post role assistant appends a reply and sets unread when the window i
 	CHECK(view.entries[0].text == "reply");
 	CHECK(f.model.TakeUnreadNotice());
 	CHECK_FALSE(f.model.TakeUnreadNotice());  // once per reply
+
+	f.model.Post({ "assistant", "two", std::nullopt, "A" });
+	f.model.Post({ "assistant", "three", std::nullopt, "A" });
+	f.model.Post({ "status", "ready", std::nullopt, "A" });  // a status post is not a reply
+	CHECK(f.model.TakeUnreadNotice());
+	CHECK(f.model.TakeUnreadNotice());  // two replies, two notices
+	CHECK_FALSE(f.model.TakeUnreadNotice());
 
 	f.model.SetWindowOpen(true);
 	f.model.Post({ "assistant", "again", std::nullopt, "A" });
@@ -222,6 +229,26 @@ TEST_CASE("the accepted server is replaced after 10000 ms of silence")
 	CHECK(f.Heartbeat("B", "Claude is working") == "B");
 	CHECK(f.model.Snapshot().status == "Claude is working");
 	CHECK(f.Heartbeat("A") == "B");
+}
+
+TEST_CASE("a newly accepted server starts at 'channel not confirmed', not the old server's status")
+{
+	Fixture f;
+	f.Heartbeat("A", "Claude is working");
+	f.now += 10000;  // A silent
+	f.model.Post({ "assistant", "hello from B", std::nullopt, "B" });
+	CHECK(f.model.Snapshot().status == "channel not confirmed");
+	f.Heartbeat("B", "ready");
+	CHECK(f.model.Snapshot().status == "ready");
+}
+
+TEST_CASE("the same server coming back after silence keeps its status text")
+{
+	Fixture f;
+	f.Heartbeat("A", "Claude is working");
+	f.now += 10000;
+	f.model.Post({ "bogus", "", std::nullopt, "A" });
+	CHECK(f.model.Snapshot().status == "Claude is working");
 }
 
 TEST_CASE("history is capped at 200 entries, oldest dropped")

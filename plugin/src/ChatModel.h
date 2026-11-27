@@ -52,7 +52,7 @@ namespace ClaudeChat
 		std::optional<Outgoing> Resend(int id);
 		std::string Post(const PostArgs& args);  // returns the accepted server id
 		void SetWindowOpen(bool open);           // opening clears unread
-		bool TakeUnreadNotice();                 // true once per reply that arrived while closed
+		bool TakeUnreadNotice();                 // true once per reply that arrived while closed (counted)
 
 		struct View
 		{
@@ -78,7 +78,7 @@ namespace ClaudeChat
 		std::vector<Stored> _history;
 		int _nextId{ 1 };
 		bool _windowOpen{ false };
-		bool _unread{ false };
+		int _unread{ 0 };  // replies that arrived while the window was closed and have not been noticed
 		bool _hasServer{ false };
 		std::string _server;
 		int64_t _lastPostAt{ 0 };

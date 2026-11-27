@@ -7,6 +7,10 @@
     Ninja and vcpkg are called by full path; none of them needs to be on PATH.
     Output: plugin/build/release/ClaudeChat.dll.
     Works in Windows PowerShell 5.1 and PowerShell 7.
+
+    Keep the checkout path short: a long checkout path breaks the CommonLibSSE
+    build. If yours is long, clone into a short folder or map one with `subst`,
+    e.g. `subst X: C:\long\path\ingame-claude-chat`, and build from X:.
 .PARAMETER Test
     Also builds the Catch2 test executable and runs ctest.
 .EXAMPLE
@@ -36,21 +40,36 @@ foreach ($tool in @($vsDevCmd, $cmake, $ctest, $ninja, $vcpkg)) {
 
 $pluginDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'plugin'
 
+# Native tools report failure through their exit code. Under Windows PowerShell 5.1
+# with $ErrorActionPreference = 'Stop', a line they write to stderr can become a
+# terminating error even when they exit 0, so the preference is relaxed around the
+# call and only $LASTEXITCODE decides.
 function Invoke-Checked {
     param([string]$Exe, [string[]]$Arguments)
     Write-Host "> $Exe $($Arguments -join ' ')"
-    & $Exe @Arguments
-    if ($LASTEXITCODE -ne 0) {
-        throw "$Exe exited with code $LASTEXITCODE"
+    $saved = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $Exe @Arguments
+        $code = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $saved
+    }
+    if ($code -ne 0) {
+        throw "$Exe exited with code $code"
     }
 }
 
 # Import the VS 2022 x64 developer environment (cl.exe, link.exe, rc.exe, the
 # Windows SDK) into this process. VsDevCmd's own chatter is discarded; only the
 # resulting `set` dump is parsed.
+$ErrorActionPreference = 'Continue'
 $envDump = & cmd.exe /d /c "call `"$vsDevCmd`" -arch=x64 -host_arch=x64 -no_logo >nul 2>&1 && set"
-if ($LASTEXITCODE -ne 0) {
-    throw "VsDevCmd.bat failed with code $LASTEXITCODE"
+$envCode = $LASTEXITCODE
+$ErrorActionPreference = 'Stop'
+if ($envCode -ne 0) {
+    throw "VsDevCmd.bat failed with code $envCode"
 }
 foreach ($line in $envDump) {
     $eq = $line.IndexOf('=')

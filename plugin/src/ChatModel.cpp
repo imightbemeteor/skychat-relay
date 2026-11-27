@@ -96,6 +96,9 @@ namespace ClaudeChat
 		const auto now = _clock();
 
 		if (!_hasServer || (args.server != _server && !ConnectedLocked(now))) {
+			if (_hasServer && args.server != _server) {
+				_status = "channel not confirmed";  // the old server's status says nothing about the new one
+			}
 			_hasServer = true;
 			_server = args.server;
 		} else if (args.server != _server) {
@@ -118,7 +121,7 @@ namespace ClaudeChat
 		} else if (args.role == "assistant") {
 			AppendLocked({ { EntryKind::Assistant, 0, Truncate(args.text), Delivery::None, now }, {} });
 			if (!_windowOpen) {
-				_unread = true;
+				++_unread;
 			}
 		}
 		// Any other role: heartbeat and ackId only.
@@ -130,14 +133,18 @@ namespace ClaudeChat
 		std::scoped_lock lock{ _mutex };
 		_windowOpen = open;
 		if (open) {
-			_unread = false;
+			_unread = 0;
 		}
 	}
 
 	bool ChatModel::TakeUnreadNotice()
 	{
 		std::scoped_lock lock{ _mutex };
-		return std::exchange(_unread, false);
+		if (_unread == 0) {
+			return false;
+		}
+		--_unread;
+		return true;
 	}
 
 	ChatModel::View ChatModel::Snapshot()
