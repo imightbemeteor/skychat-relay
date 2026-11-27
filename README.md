@@ -79,7 +79,51 @@ Each message you send also shows its own state: "sending", then "sent to session
 
 ## Game plugin
 
-Not built yet. The window will open with Shift+F8.
+`plugin/` is the SKSE plugin `ClaudeChat.dll`. It draws the chat window and talks to the server through devbench. It has not been tested in the game yet. The checks to do are listed in the modlist workspace's `docs/in-game-checks.md`.
+
+### What it needs
+
+- Skyrim SE 1.6.1170 with SKSE and Address Library.
+- devbench (Nexus mod 181326).
+- SKSE Menu Framework 3.x (Nexus mod 120352).
+
+If devbench or the framework is missing, the plugin logs one "Not active" line and does nothing.
+
+### Build
+
+    powershell -NoProfile -File scripts/build-plugin.ps1 -Test
+
+This needs Visual Studio 2022 Build Tools with the C++ workload. The first build is long, because it builds CommonLibSSE-NG through vcpkg. A long checkout path breaks that build. Keep the repo in a short path, or map one with `subst`. The result is `plugin/build/release/ClaudeChat.dll`.
+
+### Package
+
+    powershell -NoProfile -File scripts/package.ps1
+
+This copies the DLL and `ClaudeChat.ini` into `dist/Claude Chat/SKSE/Plugins/` and prints each file's size and SHA256. It does not build. Build first.
+
+### Install
+
+1. Close Skyrim.
+2. Copy `dist/Claude Chat` into the MO2 instance's `mods` folder.
+3. Refresh MO2 and enable the mod.
+
+It is a personal dev tool. Disable it before a Wabbajack compile. The plugin writes `ClaudeChat.log` to the SKSE log folder.
+
+### Use
+
+- Press Shift+F8 in the game to open the window. Press it again to close it.
+- Type in the box. Enter sends. Shift+Enter adds a line.
+- Escape, Shift+F8, the title bar's X or the Close button closes the window. A draft you have typed is kept.
+- While the window is open, the keyboard goes to the window and not to the game. The window does nothing if the console, or a game text box, has the keyboard.
+- If a reply arrives while the window is closed, a HUD notice says "Claude replied".
+- A message with no acknowledgement after 15 seconds shows "not delivered", with a Resend button.
+- Start the Claude Code session with `scripts\chat-session.ps1` first. Without it the status reads `no session connected`.
+
+To change the hotkey, edit `SKSE/Plugins/ClaudeChat.ini` and restart the game. `Key` is a DirectInput scan code (0x42 is F8) and `Modifier` is `none`, `shift`, `ctrl` or `alt`. A missing file or a bad value gives Shift+F8. Shift+F8 is the default because F8 alone belongs to PGLite. The hotkey closes the window only if it is an F-key, Pause or Scroll Lock. For any other key, use Escape or Close.
+
+### Tested
+
+Not tested in the game yet.
 
 ## Security
 

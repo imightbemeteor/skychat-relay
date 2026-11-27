@@ -1,0 +1,38 @@
+<#
+.SYNOPSIS
+    Packages the built ClaudeChat plugin as the loose mod "Claude Chat" under dist/.
+.DESCRIPTION
+    Copies plugin/build/release/ClaudeChat.dll and plugin/dist/SKSE/Plugins/ClaudeChat.ini
+    into dist/Claude Chat/SKSE/Plugins/. It does not build (run scripts/build-plugin.ps1
+    first) and does not install anything: copying the folder into a mod manager is up to you.
+    Works in Windows PowerShell 5.1 and PowerShell 7.
+.EXAMPLE
+    powershell -NoProfile -File scripts/package.ps1
+#>
+[CmdletBinding()]
+param()
+
+$ErrorActionPreference = 'Stop'
+
+$repo   = Split-Path -Parent $PSScriptRoot
+$dll    = Join-Path $repo 'plugin\build\release\ClaudeChat.dll'
+$ini    = Join-Path $repo 'plugin\dist\SKSE\Plugins\ClaudeChat.ini'
+$outDir = Join-Path $repo 'dist\Claude Chat\SKSE\Plugins'
+
+if (-not (Test-Path -LiteralPath $dll)) {
+    throw "ClaudeChat.dll has not been built: $dll is missing. Run scripts\build-plugin.ps1 first."
+}
+if (-not (Test-Path -LiteralPath $ini)) {
+    throw "ClaudeChat.ini is missing: $ini"
+}
+
+New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+Copy-Item -LiteralPath $dll -Destination $outDir -Force
+Copy-Item -LiteralPath $ini -Destination $outDir -Force
+
+Write-Host "Packaged into: $(Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $outDir)))\Claude Chat"
+foreach ($name in 'ClaudeChat.dll', 'ClaudeChat.ini') {
+    $path = Join-Path $outDir $name
+    $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+    '{0}  {1,9} bytes  SHA256 {2}' -f $name, (Get-Item -LiteralPath $path).Length, $hash | Write-Host
+}
