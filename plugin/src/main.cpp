@@ -20,7 +20,8 @@ namespace
 	constexpr auto kIniPath = "Data/SKSE/Plugins/ClaudeChat.ini";  // beside the DLL
 
 	HotkeyConfig g_hotkey;
-	bool g_active = false;  // devbench and the framework were found and everything registered
+	bool g_active = false;          // devbench and the framework were found and everything registered
+	bool g_setupDone = false;       // Setup ran to a decision (installed, or gave up): it never runs again
 
 	int64_t NowMs()
 	{
@@ -48,10 +49,21 @@ namespace
 		}
 	}
 
-	void OnPostLoad()
+	// Runs at kPostLoad and, if devbench was not found then, once more at kPostPostLoad: devbench
+	// answers the interface request from its SKSE message listener, which may not be listening yet
+	// when our kPostLoad arrives first. Installs at most once.
+	void Setup(bool lastChance)
 	{
+		if (g_setupDone) {
+			return;
+		}
 		const bool hasDevbench = DevBenchAPI::GetDevBenchInterface001() != nullptr;
 		const bool hasFramework = Window::FrameworkInstalled();
+		if (!hasDevbench && hasFramework && !lastChance) {
+			spdlog::info("devbench not found at kPostLoad; trying again at kPostPostLoad");
+			return;
+		}
+		g_setupDone = true;
 		if (!hasDevbench || !hasFramework) {
 			spdlog::warn("Not active: {} not found",
 				!hasDevbench && !hasFramework ? "devbench and SKSE Menu Framework" :
@@ -70,7 +82,7 @@ namespace
 		if (!Window::Install(*model, *bridge, g_hotkey)) {
 			return;
 		}
-		if (!bridge->Install(*model)) {
+		if (!bridge->Install(*model, &Window::IsOpen)) {
 			spdlog::error("Not active: devbench's interface went away before the tool was registered");
 			return;
 		}
@@ -99,7 +111,10 @@ namespace
 		try {
 			switch (a_message->type) {
 			case SKSE::MessagingInterface::kPostLoad:
-				OnPostLoad();
+				Setup(false);
+				break;
+			case SKSE::MessagingInterface::kPostPostLoad:
+				Setup(true);
 				break;
 			case SKSE::MessagingInterface::kInputLoaded:
 				OnInputLoaded();

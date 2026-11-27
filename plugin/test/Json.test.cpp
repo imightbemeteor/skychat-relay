@@ -31,16 +31,15 @@ TEST_CASE("ParsePost reads role, text, ackId and server; ackId is optional")
 	REQUIRE(p);
 	CHECK_FALSE(p->ackId);
 
-	p = ParsePost(R"({"role":"status","ackId":"7","server":5})");
+	p = ParsePost(R"({"role":"status","ackId":"7","server":"s1"})");
 	REQUIRE(p);
 	CHECK(p->text.empty());
-	CHECK(p->server.empty());
 	CHECK_FALSE(p->ackId);
 
-	p = ParsePost(R"({"role":"status","ackId":1.5})");
+	p = ParsePost(R"({"role":"status","ackId":1.5,"server":"s1"})");
 	REQUIRE(p);
 	CHECK_FALSE(p->ackId);
-	p = ParsePost(R"({"role":"status","ackId":99999999999})");
+	p = ParsePost(R"({"role":"status","ackId":99999999999,"server":"s1"})");
 	REQUIRE(p);
 	CHECK_FALSE(p->ackId);
 }
@@ -50,8 +49,17 @@ TEST_CASE("ParsePost of malformed JSON or a missing role returns nullopt")
 	CHECK_FALSE(ParsePost("{not json"));
 	CHECK_FALSE(ParsePost(""));
 	CHECK_FALSE(ParsePost("[1,2]"));
-	CHECK_FALSE(ParsePost(R"({"text":"x"})"));
-	CHECK_FALSE(ParsePost(R"({"role":3})"));
+	CHECK_FALSE(ParsePost(R"({"text":"x","server":"s1"})"));
+	CHECK_FALSE(ParsePost(R"({"role":3,"server":"s1"})"));
+}
+
+TEST_CASE("ParsePost of a missing, empty or non-string server returns nullopt")
+{
+	// An instance id of "" could otherwise take the accepted slot.
+	CHECK_FALSE(ParsePost(R"({"role":"status","text":"ready"})"));
+	CHECK_FALSE(ParsePost(R"({"role":"status","text":"ready","server":""})"));
+	CHECK_FALSE(ParsePost(R"({"role":"status","text":"ready","server":5})"));
+	CHECK_FALSE(ParsePost(R"({"role":"assistant","text":"hi","server":null})"));
 }
 
 TEST_CASE("PostResultJson wraps the accepted id")

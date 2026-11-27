@@ -29,7 +29,7 @@ namespace ClaudeChat
 "readOnly": false
 })json";
 
-		constexpr auto kBadArgs = R"({"error":"claudechat.post: arguments must be an object with a string 'role'"})";
+		constexpr auto kBadArgs = R"({"error":"claudechat.post: arguments must be an object with a string 'role' and a non-empty string 'server'"})";
 		constexpr auto kInternal = R"({"error":"claudechat.post: internal error"})";
 
 		// Runs on the main thread; one notice per call.
@@ -54,13 +54,18 @@ namespace ClaudeChat
 			std::string result;
 			const char* reply = kInternal;
 			try {
-				const auto model = static_cast<ChatModel*>(a_ctx);
+				const auto ctx = static_cast<const Bridge::PostContext*>(a_ctx);
+				const auto model = ctx ? ctx->model : nullptr;
 				const auto args = ParsePost(a_argsJson ? a_argsJson : "");
 				if (!model) {
 					reply = kInternal;
 				} else if (!args) {
 					reply = kBadArgs;
 				} else {
+					// The framework's flag is the truth: a close we did not make must still give a notice.
+					if (ctx->windowOpen) {
+						model->SetWindowOpen(ctx->windowOpen());
+					}
 					result = PostResultJson(model->Post(*args));
 					reply = result.c_str();
 					while (model->TakeUnreadNotice()) {
@@ -74,15 +79,15 @@ namespace ClaudeChat
 		}
 	}
 
-	bool Bridge::Install(ChatModel& model)
+	bool Bridge::Install(ChatModel& model, WindowOpenFn windowOpen)
 	{
 		const auto api = DevBenchAPI::GetDevBenchInterface001();
 		if (!api) {
 			return false;
 		}
 		_api = api;
-		_model = &model;
-		const bool isNew = api->RegisterTool(kToolName, kDescriptor, &HandlePost, _model);
+		_post = PostContext{ &model, windowOpen };
+		const bool isNew = api->RegisterTool(kToolName, kDescriptor, &HandlePost, &_post);
 		spdlog::info("Registered devbench tool {}{} (devbench build {}); events go to topic {}", kToolName,
 			isNew ? "" : " (devbench reports a tool of that name already existed; it is replaced)",
 			api->GetBuildNumber(), kEventTopic);

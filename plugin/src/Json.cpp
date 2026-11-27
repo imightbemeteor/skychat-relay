@@ -36,13 +36,16 @@ namespace ClaudeChat
 			if (role == j.end() || !role->is_string()) {
 				return std::nullopt;
 			}
+			// An empty instance id could take the accepted slot, so a post must name its server.
+			const auto server = j.find("server");
+			if (server == j.end() || !server->is_string() || server->get_ref<const std::string&>().empty()) {
+				return std::nullopt;
+			}
 			PostArgs args;
 			args.role = role->get<std::string>();
+			args.server = server->get<std::string>();
 			if (const auto it = j.find("text"); it != j.end() && it->is_string()) {
 				args.text = it->get<std::string>();
-			}
-			if (const auto it = j.find("server"); it != j.end() && it->is_string()) {
-				args.server = it->get<std::string>();
 			}
 			if (const auto it = j.find("ackId"); it != j.end() && it->is_number_integer()) {
 				const auto v = it->get<int64_t>();

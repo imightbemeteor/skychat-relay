@@ -364,6 +364,8 @@ namespace ClaudeChat::Window
 			if (!g_window || !g_model || !g_bridge) {
 				return;
 			}
+			// The framework's flag, not our own bookkeeping, says whether the window is open.
+			g_model->SetWindowOpen(g_window->IsOpen.load());
 			if (g_openRequested.exchange(false)) {
 				g_closeStage = 0;
 				g_closeRequested.store(false);
@@ -387,8 +389,8 @@ namespace ClaudeChat::Window
 			}
 			if (g_closeStage == 2) {
 				g_closeStage = 0;
-				g_model->SetWindowOpen(false);
 				g_window->IsOpen = false;
+				g_model->SetWindowOpen(g_window->IsOpen.load());
 				return;
 			}
 
@@ -465,6 +467,11 @@ namespace ClaudeChat::Window
 		return true;
 	}
 
+	bool IsOpen()
+	{
+		return g_window && g_window->IsOpen.load();
+	}
+
 	void Toggle()
 	{
 		if (!g_window || !g_model || !TakeToggleSlot()) {
@@ -474,8 +481,8 @@ namespace ClaudeChat::Window
 			g_closeRequested.store(true);
 			return;
 		}
-		g_model->SetWindowOpen(true);
 		g_openRequested.store(true);
 		g_window->IsOpen = true;
+		g_model->SetWindowOpen(g_window->IsOpen.load());
 	}
 }
