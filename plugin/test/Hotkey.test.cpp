@@ -2,6 +2,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <process.h>
+
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -10,6 +12,13 @@ using namespace ClaudeChat;
 
 namespace
 {
+	// ctest runs each test case in its own process, possibly in parallel: the process id keeps
+	// their temp files apart.
+	unsigned long ProcessId()
+	{
+		return static_cast<unsigned long>(_getpid());
+	}
+
 	// Writes `text` to a fresh file in the temp directory and removes it afterwards.
 	struct TempIni
 	{
@@ -18,7 +27,7 @@ namespace
 		explicit TempIni(const std::string& text)
 		{
 			path = std::filesystem::temp_directory_path() /
-			       ("ClaudeChat.Hotkey.test." + std::to_string(++counter) + ".ini");
+			       ("ClaudeChat.Hotkey.test." + std::to_string(ProcessId()) + "." + std::to_string(++counter) + ".ini");
 			std::ofstream out{ path, std::ios::binary | std::ios::trunc };
 			out << text;
 		}

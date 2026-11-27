@@ -7,6 +7,7 @@
 #include <cstring>
 #include <filesystem>
 #include <limits>
+#include <string>
 #include <string_view>
 
 // The v3 header looks the framework DLL up on first use and caches each function pointer in a
@@ -62,6 +63,55 @@ namespace ClaudeChat::Window
 			bool close = false;
 			int resendId = 0;
 		};
+
+		// Every framework export this file uses: AddWindow plus the export behind each ImGuiMCP::
+		// wrapper called below (see plugin/extern/README.md, whose table must list the same names).
+		// The wrappers call their export without a null check, so Install refuses to register the
+		// window unless all of them exist. Keep this list in step with the im:: calls in this file.
+		constexpr const char* kRequiredExports[] = {
+			"AddWindow",
+			"igBegin",
+			"igBeginChild_Str",
+			"igButton",
+			"igEnd",
+			"igEndChild",
+			"igGetFrameHeight",
+			"igGetFrameHeightWithSpacing",
+			"igGetMainViewport",
+			"igGetScrollMaxY",
+			"igGetScrollY",
+			"igInputTextMultiline",
+			"igIsItemActive",
+			"igIsKeyDown_Nil",
+			"igIsKeyPressed_Bool",
+			"igPopID",
+			"igPushID_Int",
+			"igSameLine",
+			"igSeparator",
+			"igSetKeyboardFocusHere",
+			"igSetNextWindowFocus",
+			"igSetNextWindowPos",
+			"igSetNextWindowSize",
+			"igSetScrollHereY",
+			"igSmallButton",
+			"igSpacing",
+			"igTextDisabledV",
+			"igTextUnformatted",
+			"igTextWrappedV",
+		};
+
+		// Names from kRequiredExports the loaded framework DLL does not export, comma-separated.
+		std::string MissingExports()
+		{
+			std::string missing;
+			for (const auto* name : kRequiredExports) {
+				if (!GetMenuFrameworkFunction<FARPROC>(name)) {
+					missing += missing.empty() ? "" : ", ";
+					missing += name;
+				}
+			}
+			return missing;
+		}
 
 		int64_t SteadyMs()
 		{
@@ -379,12 +429,20 @@ namespace ClaudeChat::Window
 
 	bool Install(ChatModel& model, Bridge& bridge, const HotkeyConfig& hotkey)
 	{
+		if (!GetMenuFrameworkModule()) {
+			spdlog::error("SKSEMenuFramework.dll is installed but not loaded; the chat window is not available");
+			return false;
+		}
+		if (const auto missing = MissingExports(); !missing.empty()) {
+			spdlog::error("SKSE Menu Framework lacks export(s) {}; the chat window is not available", missing);
+			return false;
+		}
 		// The header's AddWindow dereferences the framework's result without a check; look the
 		// export up through the header's own helper and check both pointers instead.
 		using SKSEMenuFramework::Model::AddWindowFunction;
 		const auto addWindow = GetMenuFrameworkFunction<AddWindowFunction>("AddWindow");
 		if (!addWindow) {
-			spdlog::error("SKSE Menu Framework has no AddWindow export; the chat window is not available");
+			spdlog::error("SKSE Menu Framework lacks export(s) AddWindow; the chat window is not available");
 			return false;
 		}
 		g_model = &model;

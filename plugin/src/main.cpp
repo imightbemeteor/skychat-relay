@@ -133,7 +133,11 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 			spdlog::error("Not active: could not register for SKSE messages");
 		}
 		return true;
+	} catch (const std::exception& e) {
+		spdlog::error("Load failed: {}", e.what());  // lost if the log file was not opened yet
+		return false;
 	} catch (...) {
+		spdlog::error("Load failed");
 		return false;
 	}
 }

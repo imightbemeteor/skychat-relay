@@ -38,7 +38,10 @@ call into the header before `kPostLoad`. The `ImGuiMCP::` wrappers call the look
 without a null check (they only run inside the framework's own render call, so the DLL is there),
 and `SKSEMenuFramework::AddWindow` dereferences the framework's result without one; `Window.cpp`
 therefore looks `AddWindow` up itself, through the header's `GetMenuFrameworkFunction`, and checks
-both pointers.
+both pointers. Before registering anything, `Window::Install` also checks that the framework DLL is
+loaded and that every export in its `kRequiredExports` array (the export column of the table below)
+exists; if not, it logs the missing names and the plugin stays inert. The array and the table must
+list the same names.
 
 ## Export check against the installed SKSE Menu Framework
 
