@@ -26,7 +26,7 @@ Install the server's packages once:
 
     scripts\chat-session.ps1
 
-This runs, from `c:\repos\imightbemeteor\ns3-pbr-dev`:
+This sets `GAMECHAT_ACTIVE=1` for the session (restoring the previous value when it ends), then runs, from `c:\repos\imightbemeteor\ns3-pbr-dev`:
 
     claude --mcp-config <this repo>\scripts\gamechat.mcp.json --dangerously-load-development-channels server:gamechat
 
@@ -34,7 +34,7 @@ Options:
 
 - `-Resume` adds `--resume`. `-Continue` adds `--continue`.
 - `-ProjectDir <path>` runs it from another folder.
-- `-WhatIf` prints the command and runs nothing.
+- `-WhatIf` prints what it would set and run, and does nothing.
 
 If `--resume` does not deliver messages, start a fresh session instead.
 
@@ -46,10 +46,11 @@ If you cannot use `--mcp-config`, add this to the project's `.mcp.json`:
 
     "gamechat": {
       "command": "node",
-      "args": ["C:/repos/imightbemeteor/ingame-claude-chat/server/src/index.js"]
+      "args": ["C:/repos/imightbemeteor/ingame-claude-chat/server/src/index.js"],
+      "env": { "GAMECHAT_ACTIVE": "${GAMECHAT_ACTIVE:-0}" }
     }
 
-Without `GAMECHAT_ACTIVE=1` the server is inert: it offers no tools and does not talk to the game. Set `"env": { "GAMECHAT_ACTIVE": "1" }` for the sessions that should chat. You still need the `--dangerously-load-development-channels server:gamechat` flag.
+Claude Code fills in `${GAMECHAT_ACTIVE:-0}` from its own environment, so the server is inert (no tools, no contact with the game) unless the session was started by `chat-session.ps1`, which sets `GAMECHAT_ACTIVE=1`. Do not put a plain `"1"` there: every ordinary session in the project would then start an active server, and one of them could take the game's chat over from the real chat session. You still need the `--dangerously-load-development-channels server:gamechat` flag, which the script passes.
 
 ## Smoke test without the game
 
@@ -72,7 +73,7 @@ The window shows one status line for the session.
 | `channel not confirmed` | The server is up, but Claude has not answered the handshake yet. |
 | `ready` | The handshake is done and nothing is pending. |
 | `Claude is working` | A message went to the session and no reply has come since. |
-| `needs approval in the terminal: <tool>` | A permission prompt is waiting. Answer it in the terminal. |
+| `may need approval in the terminal: <tool>` | A permission prompt appeared; it may still be waiting. Answer it in the terminal. Claude Code does not say when a prompt is answered, so this stays until Claude's next reply or your next message. |
 | `no reply yet; check the terminal` | Claude has been working for 5 minutes with no reply. |
 
 Each message you send also shows its own state: "sending", then "sent to session". If there is no acknowledgement within 15 seconds it shows "not delivered".

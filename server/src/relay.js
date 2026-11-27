@@ -4,6 +4,8 @@
 export const HANDSHAKE_TEXT = 'gamechat handshake: call the ready tool and nothing else.';
 const STALE_MS = 15_000;
 const NO_REPLY_MS = 5 * 60_000;
+const HANDSHAKE_EVERY_MS = 15_000;
+const HANDSHAKE_MAX_SENDS = 5; // in case Claude Code registers its channel listener late
 const EXPECTED = new Set(['GAME_UNREACHABLE', 'TOOL_ERROR']);
 
 export function createRelay({ instanceId, now, devbench, sendChannel, onError = () => {} }) {
@@ -15,10 +17,14 @@ export function createRelay({ instanceId, now, devbench, sendChannel, onError = 
   let inert = false;
   let workingSince = null;
   let permissionTool = null;
+  let handshakeSends = 0;
+  let handshakeAt = 0;
+  let lastErrorKey = null; // the previous tick's error, so a repeating one is reported once
 
   function status() {
     if (!isReady) return 'channel not confirmed';
-    if (permissionTool !== null) return `needs approval in the terminal: ${permissionTool}`;
+    // The channel sends no "resolved" signal, so this stays until the next reply or delivered message.
+    if (permissionTool !== null) return `may need approval in the terminal: ${permissionTool}`;
     if (workingSince !== null) {
       return now() - workingSince >= NO_REPLY_MS ? 'no reply yet; check the terminal' : 'Claude is working';
     }
@@ -29,6 +35,21 @@ export function createRelay({ instanceId, now, devbench, sendChannel, onError = 
     inert = result?.accepted !== instanceId;
   }
 
+  function sendHandshake() {
+    handshakeSends += 1;
+    handshakeAt = now();
+    try {
+      Promise.resolve(sendChannel(HANDSHAKE_TEXT, { kind: 'handshake' })).catch(() => {});
+    } catch {
+      // a failed send is retried on the next resend, if any are left
+    }
+  }
+
+  function resendHandshakeIfDue() {
+    if (isReady || handshakeSends === 0 || handshakeSends >= HANDSHAKE_MAX_SENDS) return;
+    if (now() - handshakeAt >= HANDSHAKE_EVERY_MS) sendHandshake();
+  }
+
   async function ensureBaseUrl() {
     if (!baseUrl) baseUrl = await devbench.findDevbench();
     return baseUrl;
@@ -37,8 +58,11 @@ export function createRelay({ instanceId, now, devbench, sendChannel, onError = 
   async function checkPid() {
     const { pid } = await devbench.health(baseUrl);
     if (lastPid !== null && pid !== lastPid) {
+      // A new game: its ids start again, and a turn the old game was waiting on is gone with it.
       highestId = 0;
       cursor = 0;
+      workingSince = null;
+      permissionTool = null;
     }
     lastPid = pid;
   }
@@ -59,6 +83,8 @@ export function createRelay({ instanceId, now, devbench, sendChannel, onError = 
 
   // An inert relay still heartbeats: the game plugin hands over to us once the accepted server goes silent.
   async function tick() {
+    resendHandshakeIfDue();
+    let errorKey = null;
     try {
       if (!(await ensureBaseUrl())) return;
       await checkPid();
@@ -71,8 +97,11 @@ export function createRelay({ instanceId, now, devbench, sendChannel, onError = 
       }
       cursor = read.cursor;
     } catch (e) {
+      errorKey = `${e?.code ?? ''}|${e?.status ?? ''}|${e?.message ?? e}`;
       if (e?.code === 'GAME_UNREACHABLE') baseUrl = null;
-      else onError(e);
+      else if (errorKey !== lastErrorKey) onError(e);
+    } finally {
+      lastErrorKey = errorKey;
     }
   }
 
@@ -100,7 +129,7 @@ export function createRelay({ instanceId, now, devbench, sendChannel, onError = 
 
   return {
     start() {
-      Promise.resolve(sendChannel(HANDSHAKE_TEXT, { kind: 'handshake' })).catch(() => {});
+      if (handshakeSends === 0) sendHandshake();
     },
     tick,
     ready() { isReady = true; },

@@ -88,11 +88,12 @@ mcp.setRequestHandler(CallToolRequestSchema, async (req) => {
 if (active) {
   const PermissionRequestSchema = z.object({
     method: z.literal('notifications/claude/channel/permission_request'),
+    // Only tool_name is shown; the rest is optional so a request without it still sets the status.
     params: z.object({
-      request_id: z.string(),
+      request_id: z.string().optional(),
       tool_name: z.string(),
-      description: z.string(),
-      input_preview: z.string(),
+      description: z.string().optional(),
+      input_preview: z.string().optional(),
     }),
   });
   // Shown, never answered: no verdict is ever sent back.

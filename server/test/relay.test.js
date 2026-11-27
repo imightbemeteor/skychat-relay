@@ -144,15 +144,28 @@ test('heartbeat result naming another instance makes the relay inert but it keep
   assert.match(r.error, /another gamechat server/);
 });
 
-test('permissionRequested("Bash") sets status "needs approval in the terminal: Bash"; the next reply clears it', async () => {
+test('permissionRequested("Bash") sets status "may need approval in the terminal: Bash"; the next reply clears it', async () => {
   const { relay, emit } = setup();
   relay.ready();
   emit(1, 'hi');
   await relay.tick();
   relay.permissionRequested('Bash');
-  assert.equal(relay.status(), 'needs approval in the terminal: Bash');
+  assert.equal(relay.status(), 'may need approval in the terminal: Bash');
+  await relay.tick();
+  assert.equal(relay.status(), 'may need approval in the terminal: Bash');
   await relay.reply('done');
   assert.equal(relay.status(), 'ready');
+});
+
+test('the approval status also clears when the next message is delivered', async () => {
+  const { relay, emit } = setup();
+  relay.ready();
+  emit(1, 'hi');
+  await relay.tick();
+  relay.permissionRequested('Bash');
+  emit(2, 'again');
+  await relay.tick();
+  assert.equal(relay.status(), 'Claude is working');
 });
 
 test('5 minutes of "Claude is working" becomes "no reply yet; check the terminal"', async () => {
@@ -267,4 +280,79 @@ test('a throwing sendChannel does not throw from tick; the message is not acked 
   await relay.tick();
   assert.deepEqual(channel.map((c) => c.content), ['hi']);
   assert.deepEqual(acks().map((a) => a.ackId), [1]);
+});
+
+test('a game pid change clears "Claude is working" and the approval notice', async () => {
+  const { t, relay, emit, posts } = setup();
+  relay.ready();
+  emit(1, 'hi');
+  await relay.tick();
+  relay.permissionRequested('Bash');
+  t.postError = err('GAME_UNREACHABLE'); // the game closes mid-turn: the reply fails
+  assert.equal((await relay.reply('late')).ok, false);
+  t.postError = null;
+  t.pid = 200;
+  t.events = [];
+  t.head = 0;
+  await relay.tick();
+  assert.equal(relay.status(), 'ready');
+  assert.equal(posts.at(-1).text, 'ready');
+  t.now += 5 * 60_000;
+  assert.equal(relay.status(), 'ready');
+});
+
+test('the handshake is re-sent every 15 s until ready, at most 5 sends in all', async () => {
+  const { t, relay, channel } = setup({ found: false });
+  const handshakes = () => channel.filter((c) => c.meta.kind === 'handshake').length;
+  await relay.tick(); // before start(): no handshake
+  assert.equal(handshakes(), 0);
+  relay.start();
+  assert.equal(handshakes(), 1);
+  t.now += 14_999;
+  await relay.tick();
+  assert.equal(handshakes(), 1);
+  t.now += 1;
+  await relay.tick();
+  assert.equal(handshakes(), 2);
+  await relay.tick(); // same instant: no extra send
+  assert.equal(handshakes(), 2);
+  for (let i = 0; i < 10; i++) {
+    t.now += 15_000;
+    await relay.tick();
+  }
+  assert.equal(handshakes(), 5);
+  assert.ok(channel.every((c) => c.content === channel[0].content));
+});
+
+test('the handshake is not re-sent after ready()', async () => {
+  const { t, relay, channel } = setup();
+  relay.start();
+  t.now += 15_000;
+  await relay.tick();
+  assert.equal(channel.length, 2);
+  relay.ready();
+  for (let i = 0; i < 5; i++) {
+    t.now += 15_000;
+    await relay.tick();
+  }
+  assert.equal(channel.length, 2);
+});
+
+test('a repeated heartbeat error is reported once, and again after it changes or a tick succeeds', async () => {
+  const { t, relay, errors } = setup();
+  t.postError = err('TOOL_ERROR', 404);
+  await relay.tick();
+  await relay.tick();
+  await relay.tick();
+  assert.equal(errors.length, 1);
+  t.postError = err('TOOL_ERROR', 500);
+  await relay.tick();
+  await relay.tick();
+  assert.equal(errors.length, 2);
+  t.postError = null;
+  await relay.tick();
+  t.postError = err('TOOL_ERROR', 500);
+  await relay.tick();
+  await relay.tick();
+  assert.equal(errors.length, 3);
 });

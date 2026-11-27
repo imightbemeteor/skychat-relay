@@ -3,6 +3,9 @@
   Starts a Claude Code session that is connected to the in-game chat (the gamechat channel).
 .DESCRIPTION
   Runs `claude` from -ProjectDir with the gamechat MCP config and the development-channel flag.
+  It sets GAMECHAT_ACTIVE=1 for that process only (the previous value is restored afterwards), so a
+  gamechat server registered in a project's .mcp.json with "${GAMECHAT_ACTIVE:-0}" is active only
+  in sessions started here.
   Claude Code shows a warning for that flag; you must accept it yourself.
   Use -WhatIf to print the command line without running it.
 #>
@@ -45,11 +48,15 @@ if ($Continue) { $claudeArgs += '--continue' }
 
 $commandLine = 'claude ' + (($claudeArgs | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' ')
 
-if ($PSCmdlet.ShouldProcess($ProjectDir, $commandLine)) {
+if ($PSCmdlet.ShouldProcess($ProjectDir, "set GAMECHAT_ACTIVE=1, then run $commandLine")) {
+  $previousActive = $env:GAMECHAT_ACTIVE
   Push-Location -LiteralPath $ProjectDir
   try {
+    $env:GAMECHAT_ACTIVE = '1'
     & claude @claudeArgs
   } finally {
+    # Restore what was there; assigning $null removes the variable.
+    $env:GAMECHAT_ACTIVE = $previousActive
     Pop-Location
   }
 }
