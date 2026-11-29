@@ -114,15 +114,15 @@ It is a personal dev tool. Disable it before a Wabbajack compile. The plugin wri
 
 ### Use
 
-- Press Shift+F8 in the game to open the window. Press it again to close it.
+- Press Shift+F10 in the game to open the window. Press it again to close it.
 - Type in the box. Enter sends. Shift+Enter adds a line.
-- Escape, Shift+F8, the title bar's X or the Close button closes the window. A draft you have typed is kept.
+- Escape, Shift+F10, the title bar's X or the Close button closes the window. A draft you have typed is kept.
 - While the window is open, the keyboard goes to the window and not to the game. The window does nothing if the console, or a game text box, has the keyboard.
 - If a reply arrives while the window is closed, a HUD notice says "Claude replied".
 - A message with no acknowledgement after 15 seconds shows "not delivered", with a Resend button.
 - Start the Claude Code session with `scripts\chat-session.ps1` first. Without it the status reads `no session connected`.
 
-To change the hotkey, edit `SKSE/Plugins/ClaudeChat.ini` and restart the game. `Key` is a DirectInput scan code (0x42 is F8) and `Modifier` is `none`, `shift`, `ctrl` or `alt`. A missing file or a bad value gives Shift+F8. Shift+F8 is the default because F8 alone belongs to PGLite. The hotkey closes the window only if it is an F-key, Pause or Scroll Lock. For any other key, use Escape or Close.
+To change the hotkey, edit `SKSE/Plugins/ClaudeChat.ini` and restart the game. `Key` is a DirectInput scan code (0x44 is F10) and `Modifier` is `none`, `shift`, `ctrl` or `alt`. A missing file or a bad value gives Shift+F10. It is not Shift+F8 because PGLite opens on F8 whether or not Shift is held, so both menus opened and PGLite took some of the input (found 2026-11-28). The hotkey closes the window only if it is an F-key, Pause or Scroll Lock. For any other key, use Escape or Close.
 
 ### Tested
 

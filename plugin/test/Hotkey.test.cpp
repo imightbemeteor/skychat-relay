@@ -48,29 +48,29 @@ namespace
 		return LoadHotkey(ini.path);
 	}
 
-	constexpr uint32_t kF8 = 0x42;
+	constexpr uint32_t kDefaultKey = 0x44;  // F10
 }
 
-TEST_CASE("a missing INI gives Shift+F8")
+TEST_CASE("a missing INI gives Shift+F10")
 {
 	const auto c = LoadHotkey(std::filesystem::temp_directory_path() / "ClaudeChat.Hotkey.test.does-not-exist.ini");
-	CHECK(c.key == kF8);
+	CHECK(c.key == kDefaultKey);
 	CHECK(c.modifier == HotkeyConfig::Shift);
 }
 
-TEST_CASE("an empty INI, or one without a [Hotkey] section, gives Shift+F8")
+TEST_CASE("an empty INI, or one without a [Hotkey] section, gives Shift+F10")
 {
 	for (const auto* text : { "", "\n\n", "[Other]\nKey = 0x3B\nModifier = ctrl\n", "Key = 0x3B\nModifier = ctrl\n" }) {
 		const auto c = Load(text);
-		CHECK(c.key == kF8);
+		CHECK(c.key == kDefaultKey);
 		CHECK(c.modifier == HotkeyConfig::Shift);
 	}
 }
 
-TEST_CASE("the shipped default reads as Shift+F8")
+TEST_CASE("the shipped default reads as Shift+F10")
 {
-	const auto c = Load("; comment\n[Hotkey]\n; DirectInput scan code\nKey = 0x42\nModifier = shift\n");
-	CHECK(c.key == kF8);
+	const auto c = Load("; comment\n[Hotkey]\n; DirectInput scan code\nKey = 0x44\nModifier = shift\n");
+	CHECK(c.key == kDefaultKey);
 	CHECK(c.modifier == HotkeyConfig::Shift);
 }
 
@@ -99,7 +99,7 @@ TEST_CASE("one setting falls back without disturbing the other")
 	CHECK(c.modifier == HotkeyConfig::Shift);
 
 	c = Load("[Hotkey]\nModifier = alt\n");
-	CHECK(c.key == kF8);
+	CHECK(c.key == kDefaultKey);
 	CHECK(c.modifier == HotkeyConfig::Alt);
 }
 
@@ -107,14 +107,14 @@ TEST_CASE("garbage values fall back to the defaults")
 {
 	for (const auto* key : { "", "F8", "0x", "0xZZ", "-5", "0", "0x100", "256", "99999999999999999999", "12abc", "0x42 0x43" }) {
 		CAPTURE(key);
-		CHECK(Load(std::string{ "[Hotkey]\nKey = " } + key + "\n").key == kF8);
+		CHECK(Load(std::string{ "[Hotkey]\nKey = " } + key + "\n").key == kDefaultKey);
 	}
 	for (const auto* mod : { "", "shft", "control", "shift+ctrl", "1" }) {
 		CAPTURE(mod);
 		CHECK(Load(std::string{ "[Hotkey]\nModifier = " } + mod + "\n").modifier == HotkeyConfig::Shift);
 	}
 	const auto c = Load("[Hotkey]\nthis is not a setting\n=\nKey\n");
-	CHECK(c.key == kF8);
+	CHECK(c.key == kDefaultKey);
 	CHECK(c.modifier == HotkeyConfig::Shift);
 }
 
