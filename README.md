@@ -110,22 +110,26 @@ This copies the DLL and `ClaudeChat.ini` into `dist/Claude Chat/SKSE/Plugins/` a
 2. Copy `dist/Claude Chat` into the MO2 instance's `mods` folder.
 3. Refresh MO2 and enable the mod.
 
-It is a personal dev tool. Disable it before a Wabbajack compile. The plugin writes `ClaudeChat.log` to the SKSE log folder.
+It is a personal dev tool. Disable it before a Wabbajack compile. The plugin writes `ClaudeChat.log` to the SKSE log folder, with a `Mode: <from> -> <to> (<reason>)` line for each switch and `Pause and blur cancelled` / `Blur given back` lines.
 
 ### Use
 
-- Press Shift+F10 in the game to open the window. Press it again to close it.
-- Type in the box. Enter sends. Ctrl+Enter adds a line (at the end of the text). Holding Enter sends once. Not Shift+Enter: Community Shaders' Effects 11 editor and ENB open on it, and CS then swallowed Enter's key-up, so the window sent blank returns until it was closed.
-- Escape, Shift+F10, the title bar's X or the Close button closes the window. A draft you have typed is kept.
-- While the window is open, the keyboard goes to the window and not to the game. The window does nothing if the console, or a game text box, has the keyboard.
+- The window has three modes: closed, typing and watching. Shift+F10 moves between them. Closed: it opens the window for typing. Typing: it switches to watching, on the key-up. Watching: it switches back to typing.
+- Typing: type in the box. The hint reads "Enter sends, Ctrl+Enter adds a line, Shift+F10 watches". Enter sends. Ctrl+Enter adds a line (at the end of the text). Holding Enter sends once. Not Shift+Enter: Community Shaders' Effects 11 editor and ENB open on it, and CS then swallowed Enter's key-up, so the window sent blank returns until it was closed. An empty Enter sends nothing and stays in typing.
+- Watching: the background drops to 50%, with no box, buttons or X, and the footer reads "Shift+F10 to type". The window takes no input. The game runs and has the keys, so you can play with the conversation visible.
+- Sending (Enter, the Send button, a gamepad validate or Resend) goes back to watching.
+- Escape, the title bar's X or the Close button closes the window, from typing only. A draft you have typed is kept. Escape while watching goes to the game, which opens its pause menu.
+- Typing never pauses or blurs the game. The plugin undoes only the pause and blur that SKSE Menu Framework puts on for its windows, and gives them back when typing ends. If the F1 menu locked first, the game stays paused and blurred while the chat types. If F1 opens while the chat types, F1's pause and blur come back when typing stops. If the framework's Freeze Time or Blur Background setting is off, nothing is left stuck.
+- While typing, the keyboard goes to the window and not to the game. The window does nothing if the console, or a game text box, has the keyboard.
 - If a reply arrives while the window is closed, a HUD notice says "Claude replied".
 - A message with no acknowledgement after 15 seconds shows "not delivered", with a Resend button.
 - Start the Claude Code session with `scripts\chat-session.ps1` first. Without it the status reads `no session connected`.
 
-To change the hotkey, edit `SKSE/Plugins/ClaudeChat.ini` and restart the game. `Key` is a DirectInput scan code (0x44 is F10) and `Modifier` is `none`, `shift`, `ctrl` or `alt`. A missing file or a bad value gives Shift+F10. It is not Shift+F8 because PGLite opens on F8 whether or not Shift is held, so both menus opened and PGLite took some of the input (found 2026-11-28). The hotkey closes the window only if it is an F-key, Pause or Scroll Lock. For any other key, use Escape or Close.
+To change the hotkey, edit `SKSE/Plugins/ClaudeChat.ini` and restart the game. `Key` is a DirectInput scan code (0x44 is F10) and `Modifier` is `none`, `shift`, `ctrl` or `alt`. A missing file or a bad value gives Shift+F10. It is not Shift+F8 because PGLite opens on F8 whether or not Shift is held, so both menus opened and PGLite took some of the input (found 2026-11-28). The hotkey switches modes on its key-up only if it is an F-key, Pause or Scroll Lock. For any other key, use Escape or Close to close from typing.
 
 ### Tested
 
+- 2026-11-29, watch mode: built and unit-tested (52 tests); not yet tested in game.
 - 2026-11-28, smoke test without the game, Claude Code 2.1.318: passed. Handshake to `[status] ready`, a message in and Claude's reply out, and a fake-game restart reconnected with a fresh handshake. `-Resume`: messages both ways work once the channel is confirmed, but all five handshakes were sent while the picker was open, so it stayed `channel not confirmed` until `ready` was called by hand. Fixed: the handshake is now re-sent every 60 s after the first five (not yet re-run with `-Resume`).
 - 2026-11-28, in the game (NS3 PBR, 1.6.1170, SKSE Menu Framework 3.23.0, devbench 1.39.0): loads; the window and its controls work; status reaches `ready`; a message reaches the session and the reply shows in the window. Key clashes found and fixed on the way: Shift+F8 also opened PGLite (now Shift+F10); Shift+Enter opened Community Shaders' Effects 11 editor and left Enter stuck (now Ctrl+Enter adds a line and a held Enter sends once); closing with Shift+F10 turned on CS's F10 performance overlay (now closes on key-up). All three fixes rechecked in game. A reply with the window closed shows the `Claude replied` notice, and restarting the game with the session kept running delivers and answers the first new message. The rest of the checks are in the modlist workspace's `docs/in-game-checks.md`.
 
