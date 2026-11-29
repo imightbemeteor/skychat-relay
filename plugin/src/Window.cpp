@@ -1,5 +1,7 @@
 #include "Window.h"
 
+#include "EnterKey.h"
+
 #include <algorithm>
 #include <atomic>
 #include <cfloat>
@@ -41,7 +43,7 @@ namespace ClaudeChat::Window
 		// Render thread only.
 		struct InputState
 		{
-			bool sendOnEnter = false;  // the char filter saw Enter without Shift
+			bool sendOnEnter = false;  // the char filter saw a fresh Enter press
 			bool captured = false;     // CallbackAlways moved the text out of the box
 			std::size_t capturedLen = 0;
 			char capturedText[kInputBytes] = {};
@@ -60,6 +62,7 @@ namespace ClaudeChat::Window
 		struct Actions
 		{
 			bool send = false;
+			bool newline = false;
 			bool close = false;
 			int resendId = 0;
 		};
@@ -174,17 +177,18 @@ namespace ClaudeChat::Window
 			       ModifierHeld(g_hotkey.modifier) && TakeToggleSlot();
 		}
 
-		bool EnterPressed()
+		bool EnterPressed(bool repeat)
 		{
-			return im::IsKeyPressed(im::ImGuiKey_Enter, true) || im::IsKeyPressed(im::ImGuiKey_KeypadEnter, true);
+			return im::IsKeyPressed(im::ImGuiKey_Enter, repeat) || im::IsKeyPressed(im::ImGuiKey_KeypadEnter, repeat);
 		}
 
-		// Enter sends; Shift+Enter adds a line. ImGui's multi-line box inserts '\n' on Enter and passes
-		// it through the char filter first, so the filter swallows a '\n' that comes from Enter without
-		// Shift and marks the text for sending. (A '\n' from a paste arrives without Enter pressed and
-		// is kept.) Later in the same InputTextMultiline call, CallbackAlways hands over the text and
-		// empties the box's own buffer: while the box is active ImGui ignores changes to ours.
-		// Called from inside the framework's ImGui; must not throw.
+		// Enter sends; Ctrl+Enter adds a line (in DrawWindow). Not Shift+Enter: Community Shaders
+		// (Effects 11 editor) and ENB open their menus on it, and CS then kept Enter's key-up from
+		// reaching the window, so Enter looked held. ImGui's multi-line box inserts '\n' on Enter and
+		// passes it through the char filter first, so the filter swallows it and marks the text for
+		// sending, on a fresh press only (OnNewlineChar). Later in the same InputTextMultiline call,
+		// CallbackAlways hands over the text and empties the box's own buffer: while the box is active
+		// ImGui ignores changes to ours. Called from inside the framework's ImGui; must not throw.
 		int InputCallback(im::ImGuiInputTextCallbackData* data)
 		{
 			auto* state = data ? static_cast<InputState*>(data->UserData) : nullptr;
@@ -192,9 +196,17 @@ namespace ClaudeChat::Window
 				return 0;
 			}
 			if (data->EventFlag == im::ImGuiInputTextFlags_CallbackCharFilter) {
-				if (data->EventChar == '\n' && EnterPressed() && !im::IsKeyDown(im::ImGuiMod_Shift)) {
+				if (data->EventChar != '\n') {
+					return 0;
+				}
+				switch (OnNewlineChar(EnterPressed(true), EnterPressed(false))) {
+				case NewlineAction::Send:
 					state->sendOnEnter = true;
 					return 1;  // discard the newline
+				case NewlineAction::Drop:
+					return 1;
+				case NewlineAction::Keep:
+					break;
 				}
 				return 0;
 			}
@@ -291,14 +303,18 @@ namespace ClaudeChat::Window
 				if (g_focusFrames > 0) {
 					im::SetKeyboardFocusHere(0);  // takes effect a frame later, so it is repeated until the box is active
 				}
-				// EnterReturnsTrue: InputTextMultiline returns true for Ctrl+Enter and a gamepad
-				// "validate", which also send. Plain Enter is handled in InputCallback.
+				// EnterReturnsTrue: InputTextMultiline returns true for Ctrl+Enter, which adds a line,
+				// and a gamepad "validate", which sends. Plain Enter is handled in InputCallback.
 				const im::ImGuiInputTextFlags flags = im::ImGuiInputTextFlags_EnterReturnsTrue |
 				                                      im::ImGuiInputTextFlags_CallbackCharFilter |
 				                                      im::ImGuiInputTextFlags_CallbackAlways;
 				if (im::InputTextMultiline("##message", g_input, sizeof g_input, im::ImVec2{ -FLT_MIN, inputHeight }, flags,
 						&InputCallback, &g_inputState)) {
-					actions.send = true;
+					if (im::IsKeyDown(im::ImGuiMod_Ctrl)) {
+						actions.newline = true;
+					} else {
+						actions.send = true;
+					}
 				}
 				g_inputState.sendOnEnter = false;
 				if (im::IsItemActive()) {
@@ -315,7 +331,7 @@ namespace ClaudeChat::Window
 					actions.close = true;
 				}
 				im::SameLine(0.0f, -1.0f);
-				im::TextDisabled("Enter sends, Shift+Enter adds a line");
+				im::TextDisabled("Enter sends, Ctrl+Enter adds a line");
 			}
 			im::End();
 
@@ -341,9 +357,16 @@ namespace ClaudeChat::Window
 				g_inputState.captured = false;
 				SendText(std::string_view{ g_inputState.capturedText, g_inputState.capturedLen });
 			}
-			if (actions.send) {  // Send button, Ctrl+Enter: the box has lost focus, so ours is the text
+			if (actions.send) {  // Send button, gamepad validate: the box has lost focus, so ours is the text
 				SendText(std::string_view{ g_input, std::strlen(g_input) });
 				g_input[0] = '\0';
+				g_focusFrames = 3;
+			}
+			if (actions.newline) {  // Ctrl+Enter validated the box, so it lost focus: add the line to ours
+				if (const auto len = std::strlen(g_input); len + 1 < sizeof g_input) {
+					g_input[len] = '\n';
+					g_input[len + 1] = '\0';
+				}
 				g_focusFrames = 3;
 			}
 			if (actions.resendId != 0) {

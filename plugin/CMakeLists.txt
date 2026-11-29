@@ -20,6 +20,7 @@ target_compile_definitions(claudechat_options INTERFACE
 find_package(nlohmann_json CONFIG REQUIRED)
 add_library(claudechat_core STATIC
     src/ChatModel.cpp
+    src/EnterKey.cpp
     src/Hotkey.cpp
     src/Json.cpp
     src/Version.cpp)
@@ -60,6 +61,7 @@ include(Catch)
 
 add_executable(claudechat_tests
     test/ChatModel.test.cpp
+    test/EnterKey.test.cpp
     test/Hotkey.test.cpp
     test/Json.test.cpp
     test/Version.test.cpp)

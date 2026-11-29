@@ -115,7 +115,7 @@ It is a personal dev tool. Disable it before a Wabbajack compile. The plugin wri
 ### Use
 
 - Press Shift+F10 in the game to open the window. Press it again to close it.
-- Type in the box. Enter sends. Shift+Enter adds a line.
+- Type in the box. Enter sends. Ctrl+Enter adds a line (at the end of the text). Holding Enter sends once. Not Shift+Enter: Community Shaders' Effects 11 editor and ENB open on it, and CS then swallowed Enter's key-up, so the window sent blank returns until it was closed.
 - Escape, Shift+F10, the title bar's X or the Close button closes the window. A draft you have typed is kept.
 - While the window is open, the keyboard goes to the window and not to the game. The window does nothing if the console, or a game text box, has the keyboard.
 - If a reply arrives while the window is closed, a HUD notice says "Claude replied".
