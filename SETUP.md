@@ -54,7 +54,10 @@ Then point the launcher's MCP config at this checkout.
 
 Build output isn't committed (`dist/` is ignored), so get `Claude Chat` one of these ways:
 
-1. **It may already be there.** If the instance is synced from the author's PC, `mods\Claude Chat\SKSE\Plugins\ClaudeChat.dll` may exist already. Check that it's there, and that `ClaudeChat.ini` is beside it.
+1. **On a PC that shares the instance's `mods` folder with the author's, it's already there.** Nordic Souls PBR development shares it this way. Check that `mods\Claude Chat\SKSE\Plugins\ClaudeChat.dll` exists, with `ClaudeChat.ini` beside it, and that `DevBench` and `SKSE Menu Framework` arrived the same way.
+   - New builds the author installs then reach this PC on their own, so don't build or copy a DLL over a shared one.
+   - `ClaudeChat.ini` is shared too, so a hotkey change applies on both PCs. Agree a change with the author first.
+   - The window's saved position (`ClaudeChat.window.ini`) is per machine, because it lives in the SKSE log folder, not in `mods`.
 2. **Otherwise the author can send the `Claude Chat` mod folder.** Copy it into `mods\`, with Skyrim closed.
 3. **Last resort: build it.**
    - Run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-plugin.ps1 -Test`, then `scripts/package.ps1`, then copy `dist\Claude Chat` into `mods\`.
