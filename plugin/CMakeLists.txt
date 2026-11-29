@@ -19,6 +19,7 @@ target_compile_definitions(claudechat_options INTERFACE
 # ---------------------------------------------------------------------------
 find_package(nlohmann_json CONFIG REQUIRED)
 add_library(claudechat_core STATIC
+    src/ChatMode.cpp
     src/ChatModel.cpp
     src/EnterKey.cpp
     src/Hotkey.cpp
@@ -60,6 +61,7 @@ find_package(Catch2 3 CONFIG REQUIRED)
 include(Catch)
 
 add_executable(claudechat_tests
+    test/ChatMode.test.cpp
     test/ChatModel.test.cpp
     test/EnterKey.test.cpp
     test/Hotkey.test.cpp
