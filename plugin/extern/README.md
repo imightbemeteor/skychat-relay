@@ -78,6 +78,7 @@ calls, the export it looks up, and whether the DLL exports it:
 | `ImGuiMCP::SameLine` | `igSameLine` | yes (1157) |
 | `ImGuiMCP::Separator` | `igSeparator` | yes (1169) |
 | `ImGuiMCP::SetKeyboardFocusHere` | `igSetKeyboardFocusHere` | yes (1196) |
+| `ImGuiMCP::SetNextWindowBgAlpha` | `igSetNextWindowBgAlpha` | yes (1210) |
 | `ImGuiMCP::SetNextWindowFocus` | `igSetNextWindowFocus` | yes (1215) |
 | `ImGuiMCP::SetNextWindowPos` | `igSetNextWindowPos` | yes (1216) |
 | `ImGuiMCP::SetNextWindowSize` | `igSetNextWindowSize` | yes (1219) |

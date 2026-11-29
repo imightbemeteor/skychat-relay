@@ -1,5 +1,6 @@
 #include "Window.h"
 
+#include "ChatMode.h"
 #include "EnterKey.h"
 
 #include <algorithm>
@@ -9,6 +10,7 @@
 #include <cstring>
 #include <filesystem>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -27,17 +29,18 @@ namespace ClaudeChat::Window
 		constexpr std::size_t kInputBytes = 16 * 1024;
 		constexpr int64_t kToggleDebounceMs = 300;
 		constexpr auto kSnapshotInterval = std::chrono::milliseconds{ 100 };
+		constexpr float kWatchingBgAlpha = 0.5f;  // 35% was a touch too light to read over the game
 
 		// Set once in Install (kPostLoad), read afterwards.
 		ChatModel* g_model = nullptr;
 		Bridge* g_bridge = nullptr;
 		SKSEMenuFramework::Model::WindowInterface* g_window = nullptr;
 		HotkeyConfig g_hotkey;
-		im::ImGuiKey g_hotkeyKey = im::ImGuiKey_None;  // None: the hotkey cannot close the window from inside
+		im::ImGuiKey g_hotkeyKey = im::ImGuiKey_None;  // None: the hotkey cannot leave typing from inside
 
 		// Shared between the hotkey's input sink and the render function.
 		std::atomic<bool> g_openRequested{ false };
-		std::atomic<bool> g_closeRequested{ false };
+		std::atomic<bool> g_focusRequested{ false };  // the hotkey while watching: switch to typing
 		std::atomic<int64_t> g_lastToggleMs{ std::numeric_limits<int64_t>::min() / 2 };
 
 		// Render thread only.
@@ -51,9 +54,13 @@ namespace ClaudeChat::Window
 		};
 		char g_input[kInputBytes] = {};
 		InputState g_inputState;
-		int g_closeStage = 0;  // 0 open; 1 skip a frame; 2 close (see RenderFrame)
-		bool g_hotkeyArmed = false;  // the hotkey went down while the window was open (CloseKeyPressed)
-		bool g_justOpened = false;
+		// What is drawn. Can go stale when the framework closes the window itself, which this code
+		// never sees; the open request resets it. The input sink reads the framework's flags instead.
+		Mode g_mode = Mode::Closed;
+		int g_leaveStage = 0;  // leaving typing: 0 not; 1 skip a frame; 2 apply g_leaveEvent (see RenderFrame)
+		ModeEvent g_leaveEvent = ModeEvent::Close;
+		bool g_hotkeyArmed = false;  // the hotkey went down while typing (LeaveKeyPressed)
+		bool g_focusWindow = false;  // bring the window to the front: it has just switched to typing
 		int g_focusFrames = 0;  // frames left in which to put keyboard focus on the input box
 		bool g_scrollToBottom = false;
 		bool g_snapshotDue = true;
@@ -95,6 +102,7 @@ namespace ClaudeChat::Window
 			"igSameLine",
 			"igSeparator",
 			"igSetKeyboardFocusHere",
+			"igSetNextWindowBgAlpha",
 			"igSetNextWindowFocus",
 			"igSetNextWindowPos",
 			"igSetNextWindowSize",
@@ -169,27 +177,30 @@ namespace ClaudeChat::Window
 			return false;
 		}
 
-		// While the window is open the framework feeds the keyboard to ImGui instead of the game, so
-		// the input sink never sees the hotkey; it is read here instead. The hotkey closes on its
-		// key-up, and only if it went down while the window was open: closing on key-down let the
+		// While typing the framework feeds the keyboard to ImGui instead of the game, so the input
+		// sink never sees the hotkey; it is read here instead. Escape closes. The hotkey switches to
+		// watching on its key-up, and only if it went down while typing: leaving on key-down let the
 		// key-up reach the game and other plugins (Community Shaders toggles its performance overlay
-		// on F10's key-up). Opening is on key-down, and the open window then keeps the key-up.
-		bool CloseKeyPressed()
+		// on F10's key-up). Opening and the switch to typing are on key-down, seen by the sink, and
+		// the typing window then keeps the key-up.
+		std::optional<ModeEvent> LeaveKeyPressed()
 		{
 			if (im::IsKeyPressed(im::ImGuiKey_Escape, false)) {
-				return true;
+				return ModeEvent::Close;
 			}
 			if (g_hotkeyKey == im::ImGuiKey_None) {
-				return false;
+				return std::nullopt;
 			}
 			if (im::IsKeyPressed(g_hotkeyKey, false) && ModifierHeld(g_hotkey.modifier)) {
 				g_hotkeyArmed = true;
 			}
 			if (g_hotkeyArmed && im::IsKeyReleased(g_hotkeyKey)) {
 				g_hotkeyArmed = false;
-				return TakeToggleSlot();
+				if (TakeToggleSlot()) {
+					return ModeEvent::Hotkey;
+				}
 			}
-			return false;
+			return std::nullopt;
 		}
 
 		bool EnterPressed(bool repeat)
@@ -259,6 +270,78 @@ namespace ClaudeChat::Window
 			return "";
 		}
 
+		const char* ModeName(Mode mode)
+		{
+			switch (mode) {
+			case Mode::Closed:
+				return "closed";
+			case Mode::Typing:
+				return "typing";
+			case Mode::Watching:
+				return "watching";
+			}
+			return "?";
+		}
+
+		const char* EventName(ModeEvent event)
+		{
+			switch (event) {
+			case ModeEvent::Hotkey:
+				return "hotkey";
+			case ModeEvent::Sent:
+				return "sent";
+			case ModeEvent::Close:
+				return "close";
+			}
+			return "?";
+		}
+
+		// Moves g_mode on by `event` and logs it, so the mode history can be read from the log.
+		void StepMode(ModeEvent event, const char* reason)
+		{
+			const auto from = g_mode;
+			g_mode = NextMode(from, event);
+			spdlog::info("Mode: {} -> {} ({})", ModeName(from), ModeName(g_mode), reason);
+		}
+
+		// StepMode, then makes the framework's flags agree with the new mode. BlockUserInput is true
+		// only while typing: false lets the game run and hands it the keyboard, mouse and controller,
+		// and the input sink then sees the hotkey again (Toggle). The framework re-reads the flag
+		// every frame. A focus request Toggle makes while a close is being written here is harmless:
+		// RenderFrame acts on one only while watching, and the next open clears it.
+		void SwitchMode(ModeEvent event)
+		{
+			StepMode(event, EventName(event));
+			switch (g_mode) {
+			case Mode::Typing:
+				g_window->BlockUserInput = true;
+				g_hotkeyArmed = false;  // the press that switched to typing does not count
+				g_focusWindow = true;
+				g_focusFrames = 3;
+				g_scrollToBottom = true;
+				g_snapshotDue = true;
+				break;
+			case Mode::Watching:
+				g_window->BlockUserInput = false;
+				break;
+			case Mode::Closed:
+				g_window->IsOpen = false;
+				g_window->BlockUserInput = false;
+				g_model->SetWindowOpen(g_window->IsOpen.load());
+				break;
+			}
+		}
+
+		// Leaving typing goes through the frame without the box (RenderFrame); a later request while
+		// one is pending is dropped.
+		void RequestLeave(ModeEvent event)
+		{
+			if (g_leaveStage == 0) {
+				g_leaveStage = 1;
+				g_leaveEvent = event;
+			}
+		}
+
 		void RefreshView()
 		{
 			const auto now = Clock::now();
@@ -270,11 +353,15 @@ namespace ClaudeChat::Window
 		}
 
 		// Between Begin and End only ImGui calls and reads of g_view: nothing that can throw, so End
-		// is always reached.
+		// is always reached. Watching draws the same window see-through, with the history and a
+		// footer only: the framework gives ImGui no input then, and the flags keep the window from
+		// taking clicks or focus should it get some, so nothing in it could be used.
 		void DrawWindow(Actions& actions)
 		{
+			const bool watching = g_mode == Mode::Watching;
 			const float inputHeight = im::GetFrameHeight() * 3.0f;
-			const float footerHeight = inputHeight + im::GetFrameHeightWithSpacing() * 2.0f;
+			const float footerHeight = watching ? im::GetFrameHeightWithSpacing() :
+			                                      inputHeight + im::GetFrameHeightWithSpacing() * 2.0f;
 
 			// First use: centred, 45% x 60% of the screen (the framework's font is large by default).
 			if (const auto viewport = im::GetMainViewport()) {
@@ -283,23 +370,32 @@ namespace ClaudeChat::Window
 				im::SetNextWindowPos(centre, im::ImGuiCond_FirstUseEver, im::ImVec2{ 0.5f, 0.5f });
 				im::SetNextWindowSize(size, im::ImGuiCond_FirstUseEver);
 			}
-			if (g_justOpened) {
+			if (g_focusWindow) {
 				im::SetNextWindowFocus();
 			}
+			im::ImGuiWindowFlags windowFlags = im::ImGuiWindowFlags_NoCollapse;
+			im::ImGuiWindowFlags historyFlags = im::ImGuiWindowFlags_None;
+			if (watching) {
+				im::SetNextWindowBgAlpha(kWatchingBgAlpha);
+				windowFlags |= im::ImGuiWindowFlags_NoInputs | im::ImGuiWindowFlags_NoFocusOnAppearing |
+				               im::ImGuiWindowFlags_NoBringToFrontOnFocus;
+				historyFlags = im::ImGuiWindowFlags_NoInputs;  // a child window does not inherit NoInputs
+			}
 			bool open = true;
-			if (im::Begin(kTitle, &open, im::ImGuiWindowFlags_NoCollapse)) {
+			// No p_open while watching: no X, since nothing in the window can be clicked then.
+			if (im::Begin(kTitle, watching ? nullptr : &open, windowFlags)) {
 				im::TextDisabled("Status:");
 				im::SameLine(0.0f, -1.0f);
 				im::TextUnformatted(g_view.status.c_str(), nullptr);
 				im::Separator();
 
-				if (im::BeginChild("##history", im::ImVec2{ 0.0f, -footerHeight }, im::ImGuiChildFlags_Border, im::ImGuiWindowFlags_None)) {
+				if (im::BeginChild("##history", im::ImVec2{ 0.0f, -footerHeight }, im::ImGuiChildFlags_Border, historyFlags)) {
 					int index = 0;
 					for (const auto& entry : g_view.entries) {
 						im::PushID(index++);
 						if (entry.kind == EntryKind::User) {
 							im::TextDisabled("You (%s)", DeliveryLabel(entry.delivery));
-							if (entry.delivery == Delivery::NotDelivered) {
+							if (!watching && entry.delivery == Delivery::NotDelivered) {
 								im::SameLine(0.0f, -1.0f);
 								if (im::SmallButton("Resend")) {
 									actions.resendId = entry.id;
@@ -313,71 +409,80 @@ namespace ClaudeChat::Window
 						im::PopID();
 					}
 					// Follow new entries while the view is at the bottom (ImGui's console-demo pattern).
-					if (g_scrollToBottom || im::GetScrollY() >= im::GetScrollMaxY()) {
+					// Always while watching, which cannot scroll.
+					if (watching || g_scrollToBottom || im::GetScrollY() >= im::GetScrollMaxY()) {
 						im::SetScrollHereY(1.0f);
 					}
 				}
 				im::EndChild();
 
-				if (g_focusFrames > 0) {
-					im::SetKeyboardFocusHere(0);  // takes effect a frame later, so it is repeated until the box is active
-				}
-				// EnterReturnsTrue: InputTextMultiline returns true for Ctrl+Enter, which adds a line,
-				// and a gamepad "validate", which sends. Plain Enter is handled in InputCallback.
-				const im::ImGuiInputTextFlags flags = im::ImGuiInputTextFlags_EnterReturnsTrue |
-				                                      im::ImGuiInputTextFlags_CallbackCharFilter |
-				                                      im::ImGuiInputTextFlags_CallbackAlways;
-				if (im::InputTextMultiline("##message", g_input, sizeof g_input, im::ImVec2{ -FLT_MIN, inputHeight }, flags,
-						&InputCallback, &g_inputState)) {
-					if (im::IsKeyDown(im::ImGuiMod_Ctrl)) {
-						actions.newline = true;
-					} else {
+				if (watching) {
+					im::TextDisabled("Shift+F10 to type");
+				} else {
+					if (g_focusFrames > 0) {
+						im::SetKeyboardFocusHere(0);  // takes effect a frame later, so it is repeated until the box is active
+					}
+					// EnterReturnsTrue: InputTextMultiline returns true for Ctrl+Enter, which adds a line,
+					// and a gamepad "validate", which sends. Plain Enter is handled in InputCallback.
+					const im::ImGuiInputTextFlags flags = im::ImGuiInputTextFlags_EnterReturnsTrue |
+					                                      im::ImGuiInputTextFlags_CallbackCharFilter |
+					                                      im::ImGuiInputTextFlags_CallbackAlways;
+					if (im::InputTextMultiline("##message", g_input, sizeof g_input, im::ImVec2{ -FLT_MIN, inputHeight }, flags,
+							&InputCallback, &g_inputState)) {
+						if (im::IsKeyDown(im::ImGuiMod_Ctrl)) {
+							actions.newline = true;
+						} else {
+							actions.send = true;
+						}
+					}
+					g_inputState.sendOnEnter = false;
+					if (im::IsItemActive()) {
+						g_focusFrames = 0;
+					} else if (g_focusFrames > 0) {
+						--g_focusFrames;
+					}
+
+					if (im::Button("Send", im::ImVec2{ 0.0f, 0.0f })) {
 						actions.send = true;
 					}
+					im::SameLine(0.0f, -1.0f);
+					if (im::Button("Close", im::ImVec2{ 0.0f, 0.0f })) {
+						actions.close = true;
+					}
+					im::SameLine(0.0f, -1.0f);
+					im::TextDisabled("Enter sends, Ctrl+Enter adds a line, Shift+F10 watches");
 				}
-				g_inputState.sendOnEnter = false;
-				if (im::IsItemActive()) {
-					g_focusFrames = 0;
-				} else if (g_focusFrames > 0) {
-					--g_focusFrames;
-				}
-
-				if (im::Button("Send", im::ImVec2{ 0.0f, 0.0f })) {
-					actions.send = true;
-				}
-				im::SameLine(0.0f, -1.0f);
-				if (im::Button("Close", im::ImVec2{ 0.0f, 0.0f })) {
-					actions.close = true;
-				}
-				im::SameLine(0.0f, -1.0f);
-				im::TextDisabled("Enter sends, Ctrl+Enter adds a line");
 			}
 			im::End();
 
 			if (!open) {
 				actions.close = true;  // the title bar's close button
 			}
-			g_justOpened = false;
+			g_focusWindow = false;
 			g_scrollToBottom = false;
 		}
 
-		void SendText(std::string_view text)
+		// True if the message went out (an empty or blank box sends nothing).
+		bool SendText(std::string_view text)
 		{
-			if (const auto out = g_model->Send(text)) {
+			const auto out = g_model->Send(text);
+			if (out) {
 				g_bridge->Emit(*out);
 				g_snapshotDue = true;
 				g_scrollToBottom = true;
 			}
+			return out.has_value();
 		}
 
 		void Apply(const Actions& actions)
 		{
+			bool sent = false;
 			if (g_inputState.captured) {  // Enter: the box kept focus and is already empty
 				g_inputState.captured = false;
-				SendText(std::string_view{ g_inputState.capturedText, g_inputState.capturedLen });
+				sent |= SendText(std::string_view{ g_inputState.capturedText, g_inputState.capturedLen });
 			}
 			if (actions.send) {  // Send button, gamepad validate: the box has lost focus, so ours is the text
-				SendText(std::string_view{ g_input, std::strlen(g_input) });
+				sent |= SendText(std::string_view{ g_input, std::strlen(g_input) });
 				g_input[0] = '\0';
 				g_focusFrames = 3;
 			}
@@ -394,11 +499,16 @@ namespace ClaudeChat::Window
 					g_bridge->Emit(*out);
 					g_snapshotDue = true;
 					g_scrollToBottom = true;
+					sent = true;
 				}
 				g_focusFrames = 3;  // the button took focus; give it back to the input box
 			}
-			if (actions.close && g_closeStage == 0) {
-				g_closeStage = 1;
+			// A sent message goes back to watching, so the reply can be read while playing. If nothing
+			// went out the window stays typing, and the focus frames above put the cursor back.
+			if (actions.close) {
+				RequestLeave(ModeEvent::Close);
+			} else if (sent) {
+				RequestLeave(ModeEvent::Sent);
 			}
 		}
 
@@ -407,35 +517,43 @@ namespace ClaudeChat::Window
 			if (!g_window || !g_model || !g_bridge) {
 				return;
 			}
-			// The framework's flag, not our own bookkeeping, says whether the window is open.
+			// The framework's flag, not our own bookkeeping, says whether the window is open; it stays
+			// true while watching, where the reply is on screen and needs no notice.
 			g_model->SetWindowOpen(g_window->IsOpen.load());
 			if (g_openRequested.exchange(false)) {
-				g_closeStage = 0;
-				g_closeRequested.store(false);
-				g_hotkeyArmed = false;  // the press that opened it does not count
-				g_justOpened = true;
-				g_focusFrames = 3;
-				g_scrollToBottom = true;
-				g_snapshotDue = true;
+				if (g_mode != Mode::Closed) {
+					StepMode(ModeEvent::Close, "closed by the framework");  // a close this code never saw
+				}
+				g_leaveStage = 0;
+				g_focusRequested.store(false);
+				SwitchMode(ModeEvent::Hotkey);
+			}
+			if (g_focusRequested.exchange(false) && g_mode == Mode::Watching) {
+				SwitchMode(ModeEvent::Hotkey);
 			}
 
-			// Closing takes two frames. The first draws nothing, so the input box is gone and ImGui
-			// stops asking for text input; the framework then turns the game's text entry off while
-			// the window still counts as open (builds before SKSE Menu Framework 3's 2026-11-04 fix
-			// only do it then). The second frame closes. Skipping the box also keeps ImGui from
+			// Leaving typing takes two frames, whether closing or switching to watching. The first
+			// draws nothing, so the input box is gone and ImGui stops asking for text input; the
+			// framework then turns the game's text entry off while the window still counts as open and
+			// takes the keyboard (builds before SKSE Menu Framework 3's 2026-11-04 fix only do it then).
+			// The second applies the pending event: a close closes, a switch to watching hands the
+			// input back and draws the see-through window. Skipping the box also keeps ImGui from
 			// treating Escape as "revert", so a draft survives Escape.
-			if (g_closeStage == 0 && (g_closeRequested.exchange(false) || CloseKeyPressed())) {
-				g_closeStage = 1;
+			if (g_mode == Mode::Typing && g_leaveStage == 0) {
+				if (const auto event = LeaveKeyPressed()) {
+					RequestLeave(*event);
+				}
 			}
-			if (g_closeStage == 1) {
-				g_closeStage = 2;
+			if (g_leaveStage == 1) {
+				g_leaveStage = 2;
 				return;
 			}
-			if (g_closeStage == 2) {
-				g_closeStage = 0;
-				g_window->IsOpen = false;
-				g_model->SetWindowOpen(g_window->IsOpen.load());
-				return;
+			if (g_leaveStage == 2) {
+				g_leaveStage = 0;
+				SwitchMode(g_leaveEvent);
+				if (g_mode == Mode::Closed) {
+					return;
+				}
 			}
 
 			RefreshView();
@@ -500,12 +618,13 @@ namespace ClaudeChat::Window
 			spdlog::error("SKSE Menu Framework returned no window; the chat window is not available");
 			return false;
 		}
-		window->BlockUserInput = true;  // keyboard goes to the window, not the game
+		window->BlockUserInput = false;  // closed; Toggle sets it as it opens the window for typing
 		g_window = window;
 		spdlog::info("Registered window \"{}\" with SKSE Menu Framework", kTitle);
 		if (g_hotkeyKey == im::ImGuiKey_None) {
-			spdlog::info("Hotkey 0x{:02X} is not an F-key, Pause or Scroll Lock, so it only opens the window; "
-			             "close it with Escape or its Close button",
+			spdlog::info("Hotkey 0x{:02X} is not an F-key, Pause or Scroll Lock, so it opens the window and switches "
+			             "it to typing but cannot switch back to watching; sending does, and Escape or the Close "
+			             "button closes it",
 				hotkey.key);
 		}
 		return true;
@@ -518,14 +637,26 @@ namespace ClaudeChat::Window
 
 	void Toggle()
 	{
-		if (!g_window || !g_model || !TakeToggleSlot()) {
+		if (!g_window || !g_model) {
 			return;
 		}
-		if (g_window->IsOpen.load()) {
-			g_closeRequested.store(true);
+		// The framework's own flags, not g_mode (render thread): open and not blocking input is
+		// watching. While typing the framework keeps the keyboard from this sink, and the window reads
+		// the hotkey's key-up itself (LeaveKeyPressed); a call here then is ignored and does not take
+		// the toggle slot that key-up needs.
+		const bool open = g_window->IsOpen.load();
+		if (open && g_window->BlockUserInput.load()) {
+			return;
+		}
+		if (!TakeToggleSlot()) {
+			return;
+		}
+		if (open) {
+			g_focusRequested.store(true);
 			return;
 		}
 		g_openRequested.store(true);
+		g_window->BlockUserInput = true;  // before IsOpen, so the framework never sees it open and watching
 		g_window->IsOpen = true;
 		g_model->SetWindowOpen(g_window->IsOpen.load());
 	}
