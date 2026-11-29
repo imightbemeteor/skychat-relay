@@ -11,8 +11,8 @@ namespace ClaudeChat
 	// e.g. "Consulting the Greybeards.. (12s)". No spinner glyph: the game font has no good one, and
 	// its ASCII stand-ins looked poor (tried 2026-11-29). Printable ASCII only (see the test). The
 	// window draws the parts separately, with room for three dots, so the seconds never move.
-	// Slowed from 4 s and 0.4 s on 2026-11-29 (the user: both moved too fast).
-	inline constexpr int64_t kWorkingVerbMs = 8000;
+	// Tuned in game 2026-11-29: 4 s and 0.4 s were too fast; 8 s was a touch slow, 0.6 s was right.
+	inline constexpr int64_t kWorkingVerbMs = 6000;
 	inline constexpr int64_t kWorkingDotMs = 600;
 
 	struct WorkingParts
