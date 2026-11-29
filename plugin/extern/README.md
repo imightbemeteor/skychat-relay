@@ -39,10 +39,11 @@ without a null check (they only run inside the framework's own render call, so t
 and `SKSEMenuFramework::AddWindow` dereferences the framework's result without one; `Window.cpp`
 therefore looks `AddWindow` up itself, through the header's `GetMenuFrameworkFunction`, and checks
 both pointers. It does the same for `RegisterHudElement` (the header's `HudElement` class hides the
-id and unregisters in its destructor), so it can keep the id. Before registering anything,
-`Window::Install` also checks that the framework DLL is loaded and that every export in its
-`kRequiredExports` array (the export column of the table below) exists; if not, it logs the missing
-names and the plugin stays inert. The array and the table must list the same names.
+id and unregisters in its destructor), so it can keep the id, and for `IsAnyBlockingWindowOpened`.
+Before registering anything, `Window::Install` also checks that the framework DLL is loaded and that
+every export in its `kRequiredExports` array (the export column of the table below) exists; if not,
+it logs the missing names and the plugin stays inert. The array and the table must list the same
+names.
 
 ## Export check against the installed SKSE Menu Framework
 
@@ -59,6 +60,7 @@ calls, the export it looks up, and whether the DLL exports it:
 | --- | --- | --- |
 | `GetMenuFrameworkFunction<AddWindowFunction>("AddWindow")` | `AddWindow` | yes (2) |
 | `GetMenuFrameworkFunction<RegisterHudElementFuction>("RegisterHudElement")` | `RegisterHudElement` | yes (484) |
+| `GetMenuFrameworkFunction<IsAnyBlockingWindowOpenedFuction>("IsAnyBlockingWindowOpened")` | `IsAnyBlockingWindowOpened` | yes (471) |
 | `SKSEMenuFramework::IsInstalled` | none (checks that the DLL file exists) | n/a |
 | `ImGuiMCP::Begin` | `igBegin` | yes (504) |
 | `ImGuiMCP::BeginChild(const char*, ...)` | `igBeginChild_Str` | yes (507) |
@@ -91,8 +93,8 @@ calls, the export it looks up, and whether the DLL exports it:
 | `ImGuiMCP::TextUnformatted` | `igTextUnformatted` | yes (1388) |
 | `ImGuiMCP::TextWrapped` | `igTextWrappedV` | yes (1391) |
 
-Missing names: none. (The `RegisterHudElement` row was added 2026-11-29, checked the same way
-against the same DLL, still 1430 named exports.) More broadly, of the 1401 distinct names this
+Missing names: none. (The `RegisterHudElement` and `IsAnyBlockingWindowOpened` rows were added
+2026-11-29, checked the same way against the same DLL, still 1430 named exports.) More broadly, of the 1401 distinct names this
 header looks up, the installed DLL exports all but `AddWindowWithView`, which the plugin does not
 use.
 

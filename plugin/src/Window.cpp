@@ -76,6 +76,22 @@ namespace ClaudeChat::Window
 		bool g_hudErrorLogged = false;
 		bool g_noMainLogged = false;
 		bool g_noBlurManagerLogged = false;
+		// What HudFrame saw before this frame's SetState.
+		struct HudSample
+		{
+			bool valid = false;  // both singletons were there
+			bool freezeTime = false;
+			std::uint32_t blurCount = 0;
+		};
+		HudSample g_hudSample;
+		// What the take took this stretch of typing; the give-back restores only that.
+		struct Taken
+		{
+			bool freeze = false;
+			bool blur = false;
+		};
+		Taken g_taken;
+		SKSEMenuFramework::Model::IsAnyBlockingWindowOpenedFuction g_isAnyBlockingWindowOpened = nullptr;
 
 		struct Actions
 		{
@@ -85,11 +101,11 @@ namespace ClaudeChat::Window
 			int resendId = 0;
 		};
 
-		// Every framework export this file uses: AddWindow, RegisterHudElement, and the export behind
-		// each ImGuiMCP:: wrapper called below (see plugin/extern/README.md, whose table must list the
-		// same names). The wrappers call their export without a null check, so Install refuses to
-		// register the window unless all of them exist. Keep this list in step with the im:: calls
-		// in this file.
+		// Every framework export this file uses: AddWindow, RegisterHudElement,
+		// IsAnyBlockingWindowOpened and the export behind each ImGuiMCP:: wrapper called below (see
+		// plugin/extern/README.md, whose table must list the same names). The wrappers call their
+		// export without a null check, so Install refuses to register the window unless all of them
+		// exist. Keep this list in step with the im:: calls in this file.
 		constexpr const char* kRequiredExports[] = {
 			"AddWindow",
 			"igBegin",
@@ -122,6 +138,7 @@ namespace ClaudeChat::Window
 			"igTextDisabledV",
 			"igTextUnformatted",
 			"igTextWrappedV",
+			"IsAnyBlockingWindowOpened",
 			"RegisterHudElement",
 		};
 
@@ -530,14 +547,18 @@ namespace ClaudeChat::Window
 		//   2. HudManager::Render: every HUD-element callback, so HudFrame below
 		//   3. GameLock::SetState: Locked if an open window blocks input, Resume if a window is open
 		//      but none blocks, Unlocked if none is open. It acts only on a change: into Locked it sets
-		//      Main::freezeTime and calls IncrementBlurCount once; out of Locked it clears freezeTime
-		//      and calls DecrementBlurCount once.
+		//      Main::freezeTime and, if its Blur Background setting is on, calls IncrementBlurCount
+		//      once; out of Locked it clears freezeTime and calls DecrementBlurCount once.
 		//   4. the windows' render functions, so RenderFrame
-		// The take (TakePauseAndBlur) is in RenderFrame because it must come after SetState locks:
-		// any earlier, the framework's freeze and increment would land after it and stay. The
-		// give-back (GiveBlurBack) is in HudFrame because it must come before SetState unlocks, on
-		// the first frame that is not typing: the framework's decrement then cancels it, and the
-		// count never dips below what the game and other menus hold. LockUndo decides when.
+		// HudFrame records the blur count and the freeze before SetState runs. The take
+		// (TakePauseAndBlur, in RenderFrame, after SetState) takes only what SetState put on this
+		// frame: a decrement only if the count rose, an unfreeze only if the freeze went from off to
+		// on. So with Blur Background off nothing is decremented (the count floors at 0, and the
+		// give-back would then leave a blur nothing removes), and if another framework window (such as
+		// the F1 menu) locked first, nothing rose and nothing is taken: that window keeps its pause and
+		// blur while ours types. The give-back (GiveBack, in HudFrame) runs before SetState unlocks,
+		// on the first frame that is not typing, and restores only what was taken: the framework's
+		// decrement then cancels the increment. LockUndo decides when; g_taken says what.
 
 		// Main and UIBlurManager are the game's own singletons (Address Library), not the
 		// framework's. A null one is logged once and the adjustment skipped.
@@ -552,26 +573,50 @@ namespace ClaudeChat::Window
 			return singleton;
 		}
 
-		// Called at the top of RenderFrame, after the framework's lock. Both singletons are checked
-		// before asking the ledger, so it never records a take that was not made: a later give-back
-		// would then add a blur the framework never put on.
+		// Called at the top of RenderFrame, after the framework's lock. Takes only the rise since
+		// HudFrame's sample this frame; a missing sample (a null singleton) takes nothing.
 		void TakePauseAndBlur()
 		{
-			auto* main = GameSingleton<RE::Main>("Main", g_noMainLogged);
-			auto* blur = GameSingleton<RE::UIBlurManager>("UIBlurManager", g_noBlurManagerLogged);
-			if (!main || !blur || !g_lockUndo.InWindow()) {
+			if (!g_lockUndo.InWindow()) {
 				return;
 			}
-			main->freezeTime = false;
-			blur->DecrementBlurCount();
-			spdlog::info("Pause and blur cancelled");
+			auto* main = GameSingleton<RE::Main>("Main", g_noMainLogged);
+			auto* blur = GameSingleton<RE::UIBlurManager>("UIBlurManager", g_noBlurManagerLogged);
+			if (main && g_hudSample.valid && !g_hudSample.freezeTime && main->freezeTime) {
+				main->freezeTime = false;
+				g_taken.freeze = true;
+			}
+			if (blur && g_hudSample.valid && blur->blurCount > g_hudSample.blurCount) {
+				blur->DecrementBlurCount();
+				g_taken.blur = true;
+			}
+			if (g_taken.freeze || g_taken.blur) {
+				spdlog::info("Pause and blur cancelled (pause {}, blur {})", g_taken.freeze ? "taken" : "not set",
+					g_taken.blur ? "taken" : "not added");
+			} else {
+				spdlog::info("Pause and blur not cancelled: the framework added neither this frame");
+			}
 		}
 
-		void GiveBlurBack()
+		// Called from HudFrame, before SetState, when LockUndo says typing has ended. The blur goes
+		// back if it was taken; the freeze goes back if it was taken and another framework window
+		// still blocks input (our flags already say not typing, so the export leaves ours out), since
+		// SetState then stays Locked and would not freeze again. Its later unlock clears the freeze.
+		void GiveBack()
 		{
-			if (auto* blur = GameSingleton<RE::UIBlurManager>("UIBlurManager", g_noBlurManagerLogged)) {
-				blur->IncrementBlurCount();
-				spdlog::info("Blur given back");
+			const auto taken = g_taken;
+			g_taken = {};
+			if (taken.blur) {
+				if (auto* blur = GameSingleton<RE::UIBlurManager>("UIBlurManager", g_noBlurManagerLogged)) {
+					blur->IncrementBlurCount();
+					spdlog::info("Blur given back");
+				}
+			}
+			if (taken.freeze && g_isAnyBlockingWindowOpened && g_isAnyBlockingWindowOpened()) {
+				if (auto* main = GameSingleton<RE::Main>("Main", g_noMainLogged)) {
+					main->freezeTime = true;
+					spdlog::info("Pause given back: another framework window blocks input");
+				}
 			}
 		}
 
@@ -584,8 +629,8 @@ namespace ClaudeChat::Window
 		}
 
 		// The HUD-element callback: runs every frame before the framework's SetState, the window
-		// closed or not, so a close the framework makes itself while typing gets its blur back on
-		// the next frame. "Typing" is what SetState will see: open and blocking input. Called from
+		// closed or not, so a close the framework makes itself while typing gets back what was taken
+		// on the next frame. "Typing" is what SetState will see: open and blocking input. Called from
 		// inside the framework's frame; must not throw.
 		void __stdcall HudFrame()
 		{
@@ -595,8 +640,14 @@ namespace ClaudeChat::Window
 				}
 				const bool typing = g_window->IsOpen.load() && g_window->BlockUserInput.load();
 				if (g_lockUndo.FrameStart(typing)) {
-					GiveBlurBack();
+					GiveBack();
 				}
+				// After any give-back, so the sample is what SetState starts from.
+				auto* main = GameSingleton<RE::Main>("Main", g_noMainLogged);
+				auto* blur = GameSingleton<RE::UIBlurManager>("UIBlurManager", g_noBlurManagerLogged);
+				g_hudSample.valid = main && blur;
+				g_hudSample.freezeTime = main && main->freezeTime;
+				g_hudSample.blurCount = blur ? blur->blurCount : 0;
 			} catch (const std::exception& e) {
 				LogHudError(e.what());
 			} catch (...) {
@@ -713,9 +764,17 @@ namespace ClaudeChat::Window
 			spdlog::error("SKSE Menu Framework lacks export(s) RegisterHudElement; the chat window is not available");
 			return false;
 		}
+		using SKSEMenuFramework::Model::IsAnyBlockingWindowOpenedFuction;
+		const auto isAnyBlockingWindowOpened =
+			GetMenuFrameworkFunction<IsAnyBlockingWindowOpenedFuction>("IsAnyBlockingWindowOpened");
+		if (!isAnyBlockingWindowOpened) {
+			spdlog::error("SKSE Menu Framework lacks export(s) IsAnyBlockingWindowOpened; the chat window is not available");
+			return false;
+		}
 		g_model = &model;
 		g_bridge = &bridge;
 		g_hotkey = hotkey;
+		g_isAnyBlockingWindowOpened = isAnyBlockingWindowOpened;
 		g_hotkeyKey = ToImGuiKey(hotkey.key);
 		const auto window = addWindow(&Render);
 		if (!window) {
