@@ -72,6 +72,7 @@ calls, the export it looks up, and whether the DLL exports it:
 | `ImGuiMCP::IsItemActive` | `igIsItemActive` | yes (990) |
 | `ImGuiMCP::IsKeyDown(ImGuiKey)` | `igIsKeyDown_Nil` | yes (1003) |
 | `ImGuiMCP::IsKeyPressed(ImGuiKey, bool)` | `igIsKeyPressed_Bool` | yes (1004) |
+| `ImGuiMCP::IsKeyReleased(ImGuiKey)` | `igIsKeyReleased_Nil` | yes (1007) |
 | `ImGuiMCP::PopID` | `igPopID` | yes (1104) |
 | `ImGuiMCP::PushID(int)` | `igPushID_Int` | yes (1118) |
 | `ImGuiMCP::SameLine` | `igSameLine` | yes (1157) |

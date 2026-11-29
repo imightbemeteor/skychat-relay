@@ -52,6 +52,7 @@ namespace ClaudeChat::Window
 		char g_input[kInputBytes] = {};
 		InputState g_inputState;
 		int g_closeStage = 0;  // 0 open; 1 skip a frame; 2 close (see RenderFrame)
+		bool g_hotkeyArmed = false;  // the hotkey went down while the window was open (CloseKeyPressed)
 		bool g_justOpened = false;
 		int g_focusFrames = 0;  // frames left in which to put keyboard focus on the input box
 		bool g_scrollToBottom = false;
@@ -88,6 +89,7 @@ namespace ClaudeChat::Window
 			"igIsItemActive",
 			"igIsKeyDown_Nil",
 			"igIsKeyPressed_Bool",
+			"igIsKeyReleased_Nil",
 			"igPopID",
 			"igPushID_Int",
 			"igSameLine",
@@ -168,14 +170,26 @@ namespace ClaudeChat::Window
 		}
 
 		// While the window is open the framework feeds the keyboard to ImGui instead of the game, so
-		// the input sink never sees the hotkey; it is read here instead.
+		// the input sink never sees the hotkey; it is read here instead. The hotkey closes on its
+		// key-up, and only if it went down while the window was open: closing on key-down let the
+		// key-up reach the game and other plugins (Community Shaders toggles its performance overlay
+		// on F10's key-up). Opening is on key-down, and the open window then keeps the key-up.
 		bool CloseKeyPressed()
 		{
 			if (im::IsKeyPressed(im::ImGuiKey_Escape, false)) {
 				return true;
 			}
-			return g_hotkeyKey != im::ImGuiKey_None && im::IsKeyPressed(g_hotkeyKey, false) &&
-			       ModifierHeld(g_hotkey.modifier) && TakeToggleSlot();
+			if (g_hotkeyKey == im::ImGuiKey_None) {
+				return false;
+			}
+			if (im::IsKeyPressed(g_hotkeyKey, false) && ModifierHeld(g_hotkey.modifier)) {
+				g_hotkeyArmed = true;
+			}
+			if (g_hotkeyArmed && im::IsKeyReleased(g_hotkeyKey)) {
+				g_hotkeyArmed = false;
+				return TakeToggleSlot();
+			}
+			return false;
 		}
 
 		bool EnterPressed(bool repeat)
@@ -398,6 +412,7 @@ namespace ClaudeChat::Window
 			if (g_openRequested.exchange(false)) {
 				g_closeStage = 0;
 				g_closeRequested.store(false);
+				g_hotkeyArmed = false;  // the press that opened it does not count
 				g_justOpened = true;
 				g_focusFrames = 3;
 				g_scrollToBottom = true;

@@ -127,7 +127,7 @@ To change the hotkey, edit `SKSE/Plugins/ClaudeChat.ini` and restart the game. `
 ### Tested
 
 - 2026-11-28, smoke test without the game, Claude Code 2.1.318: passed. Handshake to `[status] ready`, a message in and Claude's reply out, and a fake-game restart reconnected with a fresh handshake. `-Resume`: messages both ways work once the channel is confirmed, but all five handshakes were sent while the picker was open, so it stayed `channel not confirmed` until `ready` was called by hand. Fixed: the handshake is now re-sent every 60 s after the first five (not yet re-run with `-Resume`).
-- Not tested in the game yet.
+- 2026-11-28, in the game (NS3 PBR, 1.6.1170, SKSE Menu Framework 3.23.0, devbench 1.39.0): loads; the window and its controls work; status reaches `ready`; a message reaches the session and the reply shows in the window. Key clashes found and fixed on the way: Shift+F8 also opened PGLite (now Shift+F10); Shift+Enter opened Community Shaders' Effects 11 editor and left Enter stuck (now Ctrl+Enter adds a line and a held Enter sends once); closing with Shift+F10 turned on CS's F10 performance overlay (now closes on key-up). The rest of the checks are in the modlist workspace's `docs/in-game-checks.md`.
 
 ## Security
 
