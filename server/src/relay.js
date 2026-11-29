@@ -4,8 +4,11 @@
 export const HANDSHAKE_TEXT = 'gamechat handshake: call the ready tool and nothing else.';
 const STALE_MS = 15_000;
 const NO_REPLY_MS = 5 * 60_000;
+// Re-sent until answered: Claude Code can register its channel listener late, and a resumed
+// session (--resume) misses every handshake sent while its session picker is open.
 const HANDSHAKE_EVERY_MS = 15_000;
-const HANDSHAKE_MAX_SENDS = 5; // in case Claude Code registers its channel listener late
+const HANDSHAKE_FAST_SENDS = 5;
+const HANDSHAKE_SLOW_EVERY_MS = 60_000;
 const EXPECTED = new Set(['GAME_UNREACHABLE', 'TOOL_ERROR']);
 
 export function createRelay({ instanceId, now, devbench, sendChannel, onError = () => {} }) {
@@ -41,13 +44,14 @@ export function createRelay({ instanceId, now, devbench, sendChannel, onError = 
     try {
       Promise.resolve(sendChannel(HANDSHAKE_TEXT, { kind: 'handshake' })).catch(() => {});
     } catch {
-      // a failed send is retried on the next resend, if any are left
+      // a failed send is retried on the next resend
     }
   }
 
   function resendHandshakeIfDue() {
-    if (isReady || handshakeSends === 0 || handshakeSends >= HANDSHAKE_MAX_SENDS) return;
-    if (now() - handshakeAt >= HANDSHAKE_EVERY_MS) sendHandshake();
+    if (isReady || handshakeSends === 0) return;
+    const every = handshakeSends < HANDSHAKE_FAST_SENDS ? HANDSHAKE_EVERY_MS : HANDSHAKE_SLOW_EVERY_MS;
+    if (now() - handshakeAt >= every) sendHandshake();
   }
 
   async function ensureBaseUrl() {

@@ -301,7 +301,7 @@ test('a game pid change clears "Claude is working" and the approval notice', asy
   assert.equal(relay.status(), 'ready');
 });
 
-test('the handshake is re-sent every 15 s until ready, at most 5 sends in all', async () => {
+test('the handshake is re-sent every 15 s for the first 5 sends', async () => {
   const { t, relay, channel } = setup({ found: false });
   const handshakes = () => channel.filter((c) => c.meta.kind === 'handshake').length;
   await relay.tick(); // before start(): no handshake
@@ -316,12 +316,43 @@ test('the handshake is re-sent every 15 s until ready, at most 5 sends in all', 
   assert.equal(handshakes(), 2);
   await relay.tick(); // same instant: no extra send
   assert.equal(handshakes(), 2);
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 3; i++) {
     t.now += 15_000;
     await relay.tick();
   }
   assert.equal(handshakes(), 5);
+  t.now += 15_000;
+  await relay.tick(); // the 6th waits for the slower pace
+  assert.equal(handshakes(), 5);
   assert.ok(channel.every((c) => c.content === channel[0].content));
+});
+
+// A resumed session (claude --resume) sits in the session picker while the server starts, and
+// misses every handshake sent then; the server keeps trying, slowly, until the session answers.
+test('after 5 sends the handshake keeps being re-sent every 60 s until ready', async () => {
+  const { t, relay, channel } = setup({ found: false });
+  const handshakes = () => channel.filter((c) => c.meta.kind === 'handshake').length;
+  relay.start();
+  for (let i = 0; i < 4; i++) {
+    t.now += 15_000;
+    await relay.tick();
+  }
+  assert.equal(handshakes(), 5);
+  t.now += 59_999;
+  await relay.tick();
+  assert.equal(handshakes(), 5);
+  t.now += 1;
+  await relay.tick();
+  assert.equal(handshakes(), 6);
+  for (let i = 0; i < 30; i++) {
+    t.now += 60_000;
+    await relay.tick();
+  }
+  assert.equal(handshakes(), 36);
+  relay.ready();
+  t.now += 60_000;
+  await relay.tick();
+  assert.equal(handshakes(), 36);
 });
 
 test('the handshake is not re-sent after ready()', async () => {

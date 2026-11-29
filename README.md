@@ -36,7 +36,7 @@ Options:
 - `-ProjectDir <path>` runs it from another folder.
 - `-WhatIf` prints what it would set and run, and does nothing.
 
-If `--resume` does not deliver messages, start a fresh session instead.
+`--resume` works. The server starts while the session picker is still open and its first handshakes go nowhere, so the status stays `channel not confirmed` for up to a minute after you pick a session; the server re-sends the handshake every 15 s five times, then every 60 s until Claude answers. To skip the wait, tell the session `call the gamechat ready tool`.
 
 `scripts/gamechat.mcp.json` holds the absolute path to `server/src/index.js` (`C:/repos/imightbemeteor/ingame-claude-chat/server/src/index.js`). If you move the repo, edit that path. The launcher stops with a message if the file is missing.
 
@@ -126,7 +126,7 @@ To change the hotkey, edit `SKSE/Plugins/ClaudeChat.ini` and restart the game. `
 
 ### Tested
 
-- 2026-11-28, smoke test without the game, Claude Code 2.1.318: passed. Handshake to `[status] ready`, a message in and Claude's reply out, and a fake-game restart reconnected with a fresh handshake. `-Resume` not tried yet.
+- 2026-11-28, smoke test without the game, Claude Code 2.1.318: passed. Handshake to `[status] ready`, a message in and Claude's reply out, and a fake-game restart reconnected with a fresh handshake. `-Resume`: messages both ways work once the channel is confirmed, but all five handshakes were sent while the picker was open, so it stayed `channel not confirmed` until `ready` was called by hand. Fixed: the handshake is now re-sent every 60 s after the first five (not yet re-run with `-Resume`).
 - Not tested in the game yet.
 
 ## Security
