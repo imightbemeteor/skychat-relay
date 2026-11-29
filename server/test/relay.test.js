@@ -2,14 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRelay } from '../src/relay.js';
 
-function setup({ found = true, sendFails = false } = {}) {
-  const t = { findCalls: 0, sendFails, now: 1_000_000, pid: 100, events: [], head: 0, accepted: 'A', postError: null, found };
+function setup({ found = true, sendFails = false, announceGame = false } = {}) {
+  const t = { findCalls: 0, sendFails, now: 1_000_000, pid: 100, events: [], head: 0, accepted: 'A', postError: null, healthError: null, found };
   const channel = [];
   const posts = [];
   const errors = [];
   const devbench = {
     findDevbench: async () => (t.findCalls++, t.found ? 'http://fake' : null),
-    health: async () => ({ pid: t.pid, exe: 'SkyrimSE.exe' }),
+    health: async () => { if (t.healthError) throw t.healthError; return { pid: t.pid, exe: 'SkyrimSE.exe' }; },
     readEvents: async (_url, cursor) => ({ events: t.events.filter((e) => e.seq > cursor).map(({ seq, ...e }) => e), cursor: t.head }),
     post: async (_url, args) => {
       if (t.postError) throw t.postError;
@@ -19,6 +19,7 @@ function setup({ found = true, sendFails = false } = {}) {
   };
   const relay = createRelay({
     instanceId: 'A',
+    announceGame,
     now: () => t.now,
     devbench,
     onError: (e) => errors.push(e),
@@ -386,4 +387,121 @@ test('a repeated heartbeat error is reported once, and again after it changes or
   await relay.tick();
   await relay.tick();
   assert.equal(errors.length, 3);
+});
+
+// Game state events (announceGame): kind "game", state "running" | "stopped", sent on a change.
+const gameEvents = (channel) => channel.filter((c) => c.meta.kind === 'game');
+
+test('game events: the game found sends one "running" event, not repeated', async () => {
+  const { relay, channel } = setup({ announceGame: true });
+  relay.ready();
+  await relay.tick();
+  await relay.tick();
+  const g = gameEvents(channel);
+  assert.equal(g.length, 1);
+  assert.equal(g[0].meta.state, 'running');
+  assert.match(g[0].content, /pid 100/);
+});
+
+test('game events: a state seen before ready() is sent on the first tick after it', async () => {
+  const { relay, channel } = setup({ announceGame: true });
+  relay.start();
+  await relay.tick();
+  assert.equal(gameEvents(channel).length, 0);
+  relay.ready();
+  await relay.tick();
+  assert.deepEqual(gameEvents(channel).map((c) => c.meta.state), ['running']);
+});
+
+test('game events: "stopped" only after 10 s without an answer, once', async () => {
+  const { t, relay, channel } = setup({ announceGame: true });
+  relay.ready();
+  await relay.tick();
+  t.healthError = err('GAME_UNREACHABLE');
+  t.found = false;
+  await relay.tick();
+  t.now += 9_999;
+  await relay.tick();
+  assert.deepEqual(gameEvents(channel).map((c) => c.meta.state), ['running']);
+  t.now += 1;
+  await relay.tick();
+  t.now += 30_000;
+  await relay.tick();
+  const g = gameEvents(channel);
+  assert.deepEqual(g.map((c) => c.meta.state), ['running', 'stopped']);
+  assert.match(g[1].content, /SkyrimSE\.exe/);
+});
+
+test('game events: a short gap sends nothing; coming back after "stopped" sends "running"', async () => {
+  const { t, relay, channel } = setup({ announceGame: true });
+  relay.ready();
+  await relay.tick();
+  t.found = false;
+  t.healthError = err('GAME_UNREACHABLE');
+  await relay.tick();
+  t.now += 5_000;
+  t.found = true;
+  t.healthError = null;
+  await relay.tick();
+  assert.deepEqual(gameEvents(channel).map((c) => c.meta.state), ['running']);
+  t.found = false;
+  t.healthError = err('GAME_UNREACHABLE');
+  await relay.tick();
+  t.now += 10_000;
+  await relay.tick();
+  t.found = true;
+  t.healthError = null;
+  t.pid = 200;
+  await relay.tick();
+  assert.deepEqual(gameEvents(channel).map((c) => c.meta.state), ['running', 'stopped', 'running']);
+});
+
+test('game events: no game at server start sends "stopped" after 10 s', async () => {
+  const { t, relay, channel } = setup({ found: false, announceGame: true });
+  relay.ready();
+  await relay.tick();
+  assert.equal(gameEvents(channel).length, 0);
+  t.now += 10_000;
+  await relay.tick();
+  assert.deepEqual(gameEvents(channel).map((c) => c.meta.state), ['stopped']);
+});
+
+test('game events: a new pid without a gap sends "running" again, saying it restarted', async () => {
+  const { t, relay, channel } = setup({ announceGame: true });
+  relay.ready();
+  await relay.tick();
+  t.pid = 200;
+  await relay.tick();
+  const g = gameEvents(channel);
+  assert.deepEqual(g.map((c) => c.meta.state), ['running', 'running']);
+  assert.match(g[1].content, /restarted.*pid 200/);
+});
+
+test('game events: off by default', async () => {
+  const { t, relay, channel } = setup();
+  relay.ready();
+  await relay.tick();
+  t.found = false;
+  t.healthError = err('GAME_UNREACHABLE');
+  await relay.tick();
+  t.now += 20_000;
+  await relay.tick();
+  assert.equal(gameEvents(channel).length, 0);
+});
+
+test('a reply with done:false keeps "Claude is working", restarting its 5-minute clock', async () => {
+  const { t, relay, emit } = setup();
+  relay.ready();
+  emit(1, 'hi');
+  await relay.tick();
+  t.now += 4 * 60_000;
+  relay.permissionRequested('Bash');
+  assert.deepEqual(await relay.reply('on it', { done: false }), { ok: true });
+  assert.equal(relay.status(), 'Claude is working');
+  t.now += 4 * 60_000;
+  assert.equal(relay.status(), 'Claude is working');
+  t.now += 60_000;
+  assert.equal(relay.status(), 'no reply yet; check the terminal');
+  assert.deepEqual(await relay.reply('done'), { ok: true });
+  assert.equal(relay.status(), 'ready');
 });

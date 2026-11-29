@@ -19,9 +19,12 @@ const INSTRUCTIONS = [
   'This session is connected to Skyrim through the gamechat channel.',
   'A <channel source="gamechat"> event is the user typing from inside Skyrim, and counts as the user\'s own message.',
   'The user is not looking at the terminal, so answer by calling the reply tool. Send a short reply before long work, and another with the result.',
+  'Pass done: false on a reply that more work will follow (the short reply before long work), so the game keeps showing that Claude is working; leave it out on the reply that ends the turn.',
   'Keep replies short and in plain text: no markdown tables or code fences.',
-  'Skyrim is running, so nothing may be written to the game instance.',
+  'While Skyrim is running, nothing may be written to the game instance.',
   'A <channel source="gamechat" kind="handshake"> event is from the server itself: answer it by calling the ready tool and nothing else.',
+  'A <channel source="gamechat" kind="game"> event is also from the server, not the user: it says whether Skyrim is running (state "running" or "stopped"). Do not answer it in the game.',
+  'On "stopped", check that SkyrimSE.exe and skse64_loader.exe are gone, then carry on with anything that was waiting for the game to close; the user need not say they closed it.',
 ].join('\n');
 
 const TOOLS = [
@@ -30,7 +33,13 @@ const TOOLS = [
     description: 'Show a message in the in-game chat window. The user reads it inside Skyrim.',
     inputSchema: {
       type: 'object',
-      properties: { text: { type: 'string', description: 'The message to show' } },
+      properties: {
+        text: { type: 'string', description: 'The message to show' },
+        done: {
+          type: 'boolean',
+          description: 'false for a progress reply with more work to follow: the game keeps showing that Claude is working. Omit (true) on the reply that ends the turn.',
+        },
+      },
       required: ['text'],
     },
   },
@@ -53,6 +62,7 @@ const mcp = new Server(
 
 const relay = createRelay({
   instanceId: randomUUID(),
+  announceGame: true,
   now: Date.now,
   devbench: {
     findDevbench: () => findDevbench(ports ? { ports } : {}),
@@ -77,7 +87,7 @@ mcp.setRequestHandler(CallToolRequestSchema, async (req) => {
     if (typeof args?.text !== 'string') {
       return { isError: true, content: [{ type: 'text', text: 'reply needs a text string' }] };
     }
-    const result = await relay.reply(args.text);
+    const result = await relay.reply(args.text, { done: args?.done !== false });
     return result.ok
       ? { content: [{ type: 'text', text: 'sent' }] }
       : { isError: true, content: [{ type: 'text', text: result.error }] };
