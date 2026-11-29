@@ -45,6 +45,7 @@ namespace ClaudeChat::Window
 		{
 			bool sendOnEnter = false;  // the char filter saw a fresh Enter press
 			bool captured = false;     // CallbackAlways moved the text out of the box
+			bool cursorToEnd = false;  // Ctrl+Enter added a line; the box starts at 0 when refocused
 			std::size_t capturedLen = 0;
 			char capturedText[kInputBytes] = {};
 		};
@@ -210,6 +211,10 @@ namespace ClaudeChat::Window
 				}
 				return 0;
 			}
+			if (data->EventFlag == im::ImGuiInputTextFlags_CallbackAlways && state->cursorToEnd) {
+				state->cursorToEnd = false;
+				data->CursorPos = data->SelectionStart = data->SelectionEnd = data->BufTextLen;
+			}
 			if (data->EventFlag == im::ImGuiInputTextFlags_CallbackAlways && state->sendOnEnter && data->Buf) {
 				state->sendOnEnter = false;
 				const auto len = static_cast<std::size_t>(std::clamp(data->BufTextLen, 0, static_cast<int>(kInputBytes) - 1));
@@ -368,6 +373,7 @@ namespace ClaudeChat::Window
 					g_input[len + 1] = '\0';
 				}
 				g_focusFrames = 3;
+				g_inputState.cursorToEnd = true;  // applied by CallbackAlways once the box is active again
 			}
 			if (actions.resendId != 0) {
 				if (const auto out = g_model->Resend(actions.resendId)) {
