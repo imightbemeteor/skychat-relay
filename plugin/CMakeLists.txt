@@ -25,7 +25,9 @@ add_library(claudechat_core STATIC
     src/Hotkey.cpp
     src/Json.cpp
     src/LockUndo.cpp
-    src/Version.cpp)
+    src/Placement.cpp
+    src/Version.cpp
+    src/Working.cpp)
 target_include_directories(claudechat_core PUBLIC src)
 target_compile_definitions(claudechat_core PRIVATE
     CLAUDECHAT_VERSION="${PROJECT_VERSION}")
@@ -68,6 +70,8 @@ add_executable(claudechat_tests
     test/Hotkey.test.cpp
     test/Json.test.cpp
     test/LockUndo.test.cpp
-    test/Version.test.cpp)
+    test/Placement.test.cpp
+    test/Version.test.cpp
+    test/Working.test.cpp)
 target_link_libraries(claudechat_tests PRIVATE claudechat_core Catch2::Catch2WithMain)
 catch_discover_tests(claudechat_tests)

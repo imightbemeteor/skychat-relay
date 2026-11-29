@@ -3,6 +3,8 @@
 #include "ChatMode.h"
 #include "EnterKey.h"
 #include "LockUndo.h"
+#include "Placement.h"
+#include "Working.h"
 
 #include <algorithm>
 #include <atomic>
@@ -10,6 +12,8 @@
 #include <chrono>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <limits>
 #include <optional>
 #include <string>
@@ -69,6 +73,17 @@ namespace ClaudeChat::Window
 		bool g_snapshotDue = true;
 		Clock::time_point g_lastSnapshot{};
 		ChatModel::View g_view;
+		// Where the window was last left (Placement.h), in ClaudeChat.window.ini next to the log:
+		// outside the game's Data folder, so a mod manager never sees it.
+		std::filesystem::path g_placementPath;
+		std::optional<Placement> g_savedPlacement;
+		PlacementSaver g_placementSaver{ std::nullopt };
+		bool g_placementErrorLogged = false;
+		// The working line (Working.h): when this window first saw "Claude is working", and the verb seed.
+		constexpr std::string_view kWorkingStatus = "Claude is working";  // the relay's status text
+		bool g_working = false;
+		int64_t g_workingSince = 0;
+		std::uint32_t g_workingSeed = 0;
 		bool g_renderErrorLogged = false;
 
 		// Undoing the framework's pause and blur while typing (LockUndo.h). Render thread only: the
@@ -118,14 +133,21 @@ namespace ClaudeChat::Window
 			"AddWindow",
 			"igBegin",
 			"igBeginChild_Str",
+			"igBeginDisabled",
 			"igButton",
+			"igCalcTextSize",
 			"igEnd",
 			"igEndChild",
+			"igEndDisabled",
+			"igGetCursorPosX",
 			"igGetFrameHeight",
 			"igGetFrameHeightWithSpacing",
+			"igGetIO",
 			"igGetMainViewport",
 			"igGetScrollMaxY",
 			"igGetScrollY",
+			"igGetWindowPos",
+			"igGetWindowSize",
 			"igInputTextMultiline",
 			"igIsItemActive",
 			"igIsKeyDown_Nil",
@@ -146,6 +168,7 @@ namespace ClaudeChat::Window
 			"igTextDisabledV",
 			"igTextUnformatted",
 			"igTextWrappedV",
+			"ImGuiIO_ClearInputKeys",
 			"IsAnyBlockingWindowOpened",
 			"RegisterHudElement",
 		};
@@ -364,6 +387,15 @@ namespace ClaudeChat::Window
 				break;
 			case Mode::Watching:
 				g_window->BlockUserInput = false;
+				// From here the framework stops feeding the keyboard to ImGui, so a key still down
+				// (Enter, which sent on its key-down) never gets its key-up there. ImGui then kept
+				// Enter held: back in typing it auto-repeated a newline every 50 ms, each dropped as
+				// not fresh, and the first real Enter only released it (found 2026-11-29 from the
+				// Enter diagnostics: "it takes two Enters to send"). The framework does the same
+				// when the last window closes (GameLock::SetState, Unlocked).
+				if (auto* io = im::GetIO()) {
+					im::ImGuiIOManager::ClearInputKeys(io);
+				}
 				break;
 			case Mode::Closed:
 				g_window->IsOpen = false;
@@ -393,23 +425,72 @@ namespace ClaudeChat::Window
 			}
 		}
 
+		// Placement file I/O. Never throws; a failure is logged once and the window carries on.
+		void LoadPlacement()
+		{
+			try {
+				if (const auto directory = SKSE::log::log_directory()) {
+					g_placementPath = *directory / "ClaudeChat.window.ini";
+					std::ifstream in(g_placementPath, std::ios::binary);
+					if (in) {
+						std::stringstream text;
+						text << in.rdbuf();
+						g_savedPlacement = ParsePlacement(text.str());
+					}
+				}
+			} catch (...) {
+				g_savedPlacement.reset();
+			}
+			g_placementSaver = PlacementSaver{ g_savedPlacement };
+			if (g_savedPlacement) {
+				spdlog::info("Window placement loaded: {:.0f},{:.0f} {:.0f}x{:.0f}", g_savedPlacement->x, g_savedPlacement->y,
+					g_savedPlacement->width, g_savedPlacement->height);
+			}
+		}
+
+		void SavePlacement(const Placement& placement)
+		{
+			if (g_placementPath.empty()) {
+				return;
+			}
+			try {
+				std::ofstream out(g_placementPath, std::ios::binary | std::ios::trunc);
+				out << FormatPlacement(placement);
+				if (out) {
+					return;
+				}
+			} catch (...) {
+			}
+			if (!g_placementErrorLogged) {
+				g_placementErrorLogged = true;
+				spdlog::error("Could not save the window placement (logged once)");
+			}
+		}
+
 		// Between Begin and End only ImGui calls and reads of g_view: nothing that can throw, so End
-		// is always reached. Watching draws the same window see-through, with the history and a
-		// footer only: the framework gives ImGui no input then, and the flags keep the window from
-		// taking clicks or focus should it get some, so nothing in it could be used.
+		// is always reached. Watching draws the same window see-through and the same size,
+		// with the footer greyed out and read-only: the framework gives ImGui no input then, and the
+		// flags keep the window from taking clicks or focus should it get some, so nothing in it could be used.
 		void DrawWindow(Actions& actions)
 		{
 			const bool watching = g_mode == Mode::Watching;
 			const float inputHeight = im::GetFrameHeight() * 3.0f;
-			const float footerHeight = watching ? im::GetFrameHeightWithSpacing() :
-			                                      inputHeight + im::GetFrameHeightWithSpacing() * 2.0f;
+			// The same in both modes, so the history does not move when typing starts or stops.
+			const float footerHeight = inputHeight + im::GetFrameHeightWithSpacing() * 2.0f;
 
 			// First use: centred, 45% x 60% of the screen (the framework's font is large by default).
+			// Later launches: where it was last left, fitted onto the screen.
 			if (const auto viewport = im::GetMainViewport()) {
-				const im::ImVec2 size{ viewport->Size.x * 0.45f, viewport->Size.y * 0.6f };
-				const im::ImVec2 centre{ viewport->Pos.x + viewport->Size.x * 0.5f, viewport->Pos.y + viewport->Size.y * 0.5f };
-				im::SetNextWindowPos(centre, im::ImGuiCond_FirstUseEver, im::ImVec2{ 0.5f, 0.5f });
-				im::SetNextWindowSize(size, im::ImGuiCond_FirstUseEver);
+				if (g_savedPlacement) {
+					const auto p = FitPlacement(*g_savedPlacement, viewport->Pos.x, viewport->Pos.y, viewport->Size.x, viewport->Size.y);
+					im::SetNextWindowPos(im::ImVec2{ p.x, p.y }, im::ImGuiCond_FirstUseEver, im::ImVec2{ 0.0f, 0.0f });
+					im::SetNextWindowSize(im::ImVec2{ p.width, p.height }, im::ImGuiCond_FirstUseEver);
+				} else {
+					const im::ImVec2 size{ viewport->Size.x * 0.45f, viewport->Size.y * 0.6f };
+					const im::ImVec2 centre{ viewport->Pos.x + viewport->Size.x * 0.5f, viewport->Pos.y + viewport->Size.y * 0.5f };
+					im::SetNextWindowPos(centre, im::ImGuiCond_FirstUseEver, im::ImVec2{ 0.5f, 0.5f });
+					im::SetNextWindowSize(size, im::ImGuiCond_FirstUseEver);
+				}
 			}
 			if (g_focusWindow) {
 				im::SetNextWindowFocus();
@@ -424,12 +505,27 @@ namespace ClaudeChat::Window
 			}
 			bool open = true;
 			// No p_open while watching: no X, since nothing in the window can be clicked then.
-			if (im::Begin(kTitle, watching ? nullptr : &open, windowFlags)) {
+			const bool shown = im::Begin(kTitle, watching ? nullptr : &open, windowFlags);
+			{
+				const auto pos = im::GetWindowPos();
+				const auto size = im::GetWindowSize();
+				const Placement current{ pos.x, pos.y, size.x, size.y };
+				if (g_placementSaver.Observe(current, SteadyMs())) {
+					SavePlacement(current);
+				}
+			}
+			if (shown) {
 				im::TextDisabled("Status:");
 				im::SameLine(0.0f, -1.0f);
 				im::TextUnformatted(g_view.status.c_str(), nullptr);
 				im::Separator();
 
+				const bool working = g_view.status == kWorkingStatus;
+				if (working && !g_working) {
+					g_workingSince = SteadyMs();
+					g_workingSeed = static_cast<std::uint32_t>(g_workingSince / 7);
+				}
+				g_working = working;
 				if (im::BeginChild("##history", im::ImVec2{ 0.0f, -footerHeight }, im::ImGuiChildFlags_Border, historyFlags)) {
 					int index = 0;
 					for (const auto& entry : g_view.entries) {
@@ -449,6 +545,16 @@ namespace ClaudeChat::Window
 						im::Spacing();
 						im::PopID();
 					}
+					if (working) {
+						// The dots sit in a slot as wide as three, so the seconds after them stay still.
+						const auto parts = Working(SteadyMs() - g_workingSince, g_workingSeed);
+						im::TextDisabled("%s", parts.verb.c_str());
+						im::SameLine(0.0f, 0.0f);
+						const float dotsX = im::GetCursorPosX();
+						im::TextDisabled("%s", parts.dots.c_str());
+						im::SameLine(dotsX + im::CalcTextSize("...").x + im::CalcTextSize(" ").x, -1.0f);
+						im::TextDisabled("%s", parts.seconds.c_str());
+					}
 					// Follow new entries while the view is at the bottom (ImGui's console-demo pattern).
 					// Always while watching, which cannot scroll.
 					if (watching || g_scrollToBottom || im::GetScrollY() >= im::GetScrollMaxY()) {
@@ -458,6 +564,16 @@ namespace ClaudeChat::Window
 				im::EndChild();
 
 				if (watching) {
+					// The typing footer, greyed out and read-only, with the draft in the box. A different
+					// id from the typing box, so ImGui's state for that one is not touched.
+					im::BeginDisabled(true);
+					im::InputTextMultiline("##draft", g_input, sizeof g_input, im::ImVec2{ -FLT_MIN, inputHeight },
+						im::ImGuiInputTextFlags_ReadOnly, nullptr, nullptr);
+					im::Button("Send", im::ImVec2{ 0.0f, 0.0f });
+					im::SameLine(0.0f, -1.0f);
+					im::Button("Close", im::ImVec2{ 0.0f, 0.0f });
+					im::EndDisabled();
+					im::SameLine(0.0f, -1.0f);
 					im::TextDisabled("Shift+F10 to type");
 				} else {
 					if (g_focusFrames > 0) {
@@ -468,8 +584,8 @@ namespace ClaudeChat::Window
 					const im::ImGuiInputTextFlags flags = im::ImGuiInputTextFlags_EnterReturnsTrue |
 					                                      im::ImGuiInputTextFlags_CallbackCharFilter |
 					                                      im::ImGuiInputTextFlags_CallbackAlways;
-					if (im::InputTextMultiline("##message", g_input, sizeof g_input, im::ImVec2{ -FLT_MIN, inputHeight }, flags,
-							&InputCallback, &g_inputState)) {
+					if (im::InputTextMultiline("##message", g_input, sizeof g_input, im::ImVec2{ -FLT_MIN, inputHeight },
+							flags, &InputCallback, &g_inputState)) {
 						if (im::IsKeyDown(im::ImGuiMod_Ctrl)) {
 							actions.newline = true;
 						} else {
@@ -554,7 +670,8 @@ namespace ClaudeChat::Window
 		}
 
 		// The framework pauses and blurs the game while a window that blocks user input is open; this
-		// window blocks it only while typing, and is meant to let the game run then too. SKSE Menu
+		// window blocks it only while typing, and cancels the blur then (and the pause too, with
+		// kCancelPause on; it is off, so typing pauses). SKSE Menu
 		// Framework 3 does this each frame, in order (src/Hooks.cpp, src/GameLock.cpp):
 		//   1. ImGui::NewFrame
 		//   2. HudManager::Render: every HUD-element callback, so HudFrame below
@@ -597,6 +714,12 @@ namespace ClaudeChat::Window
 			return REL::RelocateMember<bool>(a_main, 0x16, 0x0E);
 		}
 
+		// Whether typing also cancels the framework's pause. Off since 2026-11-29: tried in game,
+		// typing with the world frozen is fine, since sending drops to watching and the game runs
+		// again; only the blur is unwanted. True brings back the unpaused typing that passed in game
+		// the same day (with the FreezeTime offset fix).
+		constexpr bool kCancelPause = false;
+
 		// Called at the top of RenderFrame, after the framework's lock. Takes only the rise since
 		// HudFrame's sample this frame; a missing sample (a null singleton) takes nothing.
 		void TakePauseAndBlur()
@@ -606,17 +729,19 @@ namespace ClaudeChat::Window
 			}
 			auto* main = GameSingleton<RE::Main>("Main", g_noMainLogged);
 			auto* blur = GameSingleton<RE::UIBlurManager>("UIBlurManager", g_noBlurManagerLogged);
-			if (main && g_hudSample.valid && !g_hudSample.freezeTime && FreezeTime(main)) {
-				FreezeTime(main) = false;
-				g_taken.freeze = true;
+			if constexpr (kCancelPause) {
+				if (main && g_hudSample.valid && !g_hudSample.freezeTime && FreezeTime(main)) {
+					FreezeTime(main) = false;
+					g_taken.freeze = true;
+				}
 			}
 			if (blur && g_hudSample.valid && blur->blurCount > g_hudSample.blurCount) {
 				blur->DecrementBlurCount();
 				g_taken.blur = true;
 			}
 			if (g_taken.freeze || g_taken.blur) {
-				spdlog::info("Pause and blur cancelled (pause {}, blur {})", g_taken.freeze ? "taken" : "not set",
-					g_taken.blur ? "taken" : "not added");
+				spdlog::info("Pause and blur cancelled (pause {}, blur {})",
+					g_taken.freeze ? "taken" : (kCancelPause ? "not set" : "left on"), g_taken.blur ? "taken" : "not added");
 			} else {
 				spdlog::info("Pause and blur not cancelled: the framework added neither this frame");
 			}
@@ -815,6 +940,7 @@ namespace ClaudeChat::Window
 		g_hotkey = hotkey;
 		g_isAnyBlockingWindowOpened = isAnyBlockingWindowOpened;
 		g_hotkeyKey = ToImGuiKey(hotkey.key);
+		LoadPlacement();
 		const auto window = addWindow(&Render);
 		if (!window) {
 			spdlog::error("SKSE Menu Framework returned no window; the chat window is not available");

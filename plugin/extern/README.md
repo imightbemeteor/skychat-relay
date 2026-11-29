@@ -64,14 +64,22 @@ calls, the export it looks up, and whether the DLL exports it:
 | `SKSEMenuFramework::IsInstalled` | none (checks that the DLL file exists) | n/a |
 | `ImGuiMCP::Begin` | `igBegin` | yes (504) |
 | `ImGuiMCP::BeginChild(const char*, ...)` | `igBeginChild_Str` | yes (507) |
+| `ImGuiMCP::BeginDisabled` | `igBeginDisabled` | yes (512) |
 | `ImGuiMCP::Button` | `igButton` | yes (549) |
+| `ImGuiMCP::CalcTextSize` | `igCalcTextSize` | yes (555) |
 | `ImGuiMCP::End` | `igEnd` | yes (694) |
 | `ImGuiMCP::EndChild` | `igEndChild` | yes (695) |
+| `ImGuiMCP::EndDisabled` | `igEndDisabled` | yes (699) |
+| `ImGuiMCP::GetCursorPosX` | `igGetCursorPosX` | yes (767) |
 | `ImGuiMCP::GetFrameHeight` | `igGetFrameHeight` | yes (783) |
 | `ImGuiMCP::GetFrameHeightWithSpacing` | `igGetFrameHeightWithSpacing` | yes (784) |
+| `ImGuiMCP::GetIO` | `igGetIO` | yes (791) |
+| `ImGuiMCP::ImGuiIOManager::ClearInputKeys` | `ImGuiIO_ClearInputKeys` | yes (214) |
 | `ImGuiMCP::GetMainViewport` | `igGetMainViewport` | yes (807) |
 | `ImGuiMCP::GetScrollMaxY` | `igGetScrollMaxY` | yes (817) |
 | `ImGuiMCP::GetScrollY` | `igGetScrollY` | yes (819) |
+| `ImGuiMCP::GetWindowPos` | `igGetWindowPos` | yes (844) |
+| `ImGuiMCP::GetWindowSize` | `igGetWindowSize` | yes (849) |
 | `ImGuiMCP::InputTextMultiline` | `igInputTextMultiline` | yes (976) |
 | `ImGuiMCP::IsItemActive` | `igIsItemActive` | yes (990) |
 | `ImGuiMCP::IsKeyDown(ImGuiKey)` | `igIsKeyDown_Nil` | yes (1003) |
@@ -94,7 +102,8 @@ calls, the export it looks up, and whether the DLL exports it:
 | `ImGuiMCP::TextWrapped` | `igTextWrappedV` | yes (1391) |
 
 Missing names: none. (The `RegisterHudElement` and `IsAnyBlockingWindowOpened` rows were added
-2026-11-29, checked the same way against the same DLL, still 1430 named exports.) More broadly, of the 1401 distinct names this
+2026-11-29, checked the same way against the same DLL, still 1430 named exports; so were the
+`BeginDisabled`, `EndDisabled`, `CalcTextSize`, `GetCursorPosX`, `GetIO`, `ClearInputKeys`, `GetWindowPos` and `GetWindowSize` rows, later that day.) More broadly, of the 1401 distinct names this
 header looks up, the installed DLL exports all but `AddWindowWithView`, which the plugin does not
 use.
 

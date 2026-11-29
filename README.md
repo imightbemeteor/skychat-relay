@@ -4,6 +4,8 @@ A chat window inside Skyrim SE for talking to a running Claude Code session.
 
 You type in the window in the game. The text goes to Claude Code as if you had typed it in the terminal. Claude's replies come back to the window. You can stay in the game while Claude works.
 
+Setting it up on another PC: see [SETUP.md](SETUP.md).
+
 ## How it fits together
 
 - `server/` is a small MCP server named `gamechat`. Claude Code loads it as a development channel. It asks the game for new messages every 2 seconds and passes them to Claude. It sends Claude's replies and a status line back.
@@ -61,7 +63,9 @@ Close Skyrim first. The fake game uses the same port as the real devbench (8920)
 3. Terminal 1 should print `[session] connected`, then `[status] channel not confirmed`, then `[status] ready`.
 4. Type a line in terminal 1, such as `hello`. Expect `[status] Claude is working` and `[ack] 1` (either order), and after a moment `[assistant] ...` with Claude's reply, then `[status] ready`.
 
-On startup Claude Code warns `server:gamechat · no MCP server configured with that name`. Ignore it: the server comes from `--mcp-config`, which the warning does not count, and the channel works. Restarting the fake game (or the game) makes the server send a fresh handshake, which the session answers on its own. Lines typed in terminal 2 stay in the terminal; only channel messages are answered with the reply tool. The session is told Skyrim is running, so it says so even with the fake game; that only keeps it from writing to the instance.
+On startup Claude Code warns `server:gamechat · no MCP server configured with that name`. Ignore it: the server comes from `--mcp-config`, which the warning does not count, and the channel works. Restarting the fake game (or the game) makes the server send a fresh handshake, which the session answers on its own. Lines typed in terminal 2 stay in the terminal; only channel messages are answered with the reply tool. The session is told not to write to the instance while Skyrim is running.
+
+The server also tells the session whether the game is running, as a `kind="game"` channel event with `state` `running` or `stopped`, sent when the state changes and only once the handshake is done. `running` is sent when devbench answers, and again, saying it restarted, when the game's pid changes. `stopped` is sent after devbench has not answered for 10 seconds, so a hitch does not flap it; a crash or a hang counts too. On `stopped` the session checks that `SkyrimSE.exe` and `skse64_loader.exe` are gone, then carries on with work that was waiting for the game to close, so you need not tell it you quit. The session does not answer these events in the game. The fake game counts as the game, so it sends `running` too.
 
 The fake game prints a status only when it changes. It prints `[no session] no heartbeat for 10 s` if the server goes quiet. Press Ctrl+C to stop it.
 
@@ -74,7 +78,7 @@ The window shows one status line for the session.
 | `no session connected` | The plugin has had no heartbeat from an accepted server for 10 seconds. |
 | `channel not confirmed` | The server is up, but Claude has not answered the handshake yet. |
 | `ready` | The handshake is done and nothing is pending. |
-| `Claude is working` | A message went to the session and no reply has come since. |
+| `Claude is working` | A message went to the session and no reply has come since, or only progress replies (`done: false`). |
 | `may need approval in the terminal: <tool>` | A permission prompt appeared; it may still be waiting. Answer it in the terminal. Claude Code does not say when a prompt is answered, so this stays until Claude's next reply or your next message. |
 | `no reply yet; check the terminal` | Claude has been working for 5 minutes with no reply. |
 
@@ -116,12 +120,14 @@ It is a personal dev tool. Disable it before a Wabbajack compile. The plugin wri
 
 - The window has three modes: closed, typing and watching. Shift+F10 moves between them. Closed: it opens the window for typing. Typing: it switches to watching, on the key-up. Watching: it switches back to typing.
 - Typing: type in the box. The hint reads "Enter sends, Ctrl+Enter adds a line, Shift+F10 watches". Enter sends. Ctrl+Enter adds a line (at the end of the text). Holding Enter sends once. Not Shift+Enter: Community Shaders' Effects 11 editor and ENB open on it, and CS then swallowed Enter's key-up, so the window sent blank returns until it was closed. An empty Enter sends nothing and stays in typing.
-- Watching: the background drops to 50%, with no box, buttons or X, and the footer reads "Shift+F10 to type". The window takes no input. The game runs and has the keys, so you can play with the conversation visible.
+- Watching: the background drops to 50%, and the window keeps its size and layout: the box (with any draft in it) and the Send and Close buttons stay where they are, greyed out, there is no X, and the footer reads "Shift+F10 to type". The window takes no input. The game runs and has the keys, so you can play with the conversation visible.
 - Sending (Enter, the Send button, a gamepad validate or Resend) goes back to watching.
 - Escape, the title bar's X or the Close button closes the window, from typing only. A draft you have typed is kept, through a close or a switch to watching, and typing picks up at its end. Escape while watching goes to the game, which opens its pause menu.
-- Typing never pauses or blurs the game. The plugin undoes only the pause and blur that SKSE Menu Framework puts on for its windows, and gives them back when typing ends. If the F1 menu locked first, the game stays paused and blurred while the chat types. If F1 opens while the chat types, F1's pause and blur come back when typing stops. If the framework's Freeze Time or Blur Background setting is off, nothing is left stuck.
+- Typing pauses the game (SKSE Menu Framework's Freeze Time, when that setting is on) but never blurs it; sending goes to watching, and the game runs again. The plugin undoes only the blur the framework puts on for its windows, and gives it back when typing ends. `kCancelPause` in `Window.cpp` (off) also undoes the pause, so the world keeps moving while you type; that passed in game on 2026-11-29 and was then turned off by preference. If the F1 menu locked first, the game stays paused and blurred while the chat types. If F1 opens while the chat types, the game is already paused, and F1's blur comes back when typing stops. If the framework's Freeze Time or Blur Background setting is off, nothing is left stuck.
 - While typing, the keyboard goes to the window and not to the game. The window does nothing if the console, or a game text box, has the keyboard.
+- While the status is `Claude is working`, the last line of the history shows a verb, like Claude Code's working line, and the seconds so far: Skyrim verbs ("Consulting the Greybeards...", "Haggling with Belethor...") and a few of Claude Code's own, shuffled each turn and changed every 8 seconds. The dots after the verb cycle none, `.`, `..`, `...` (a step every 0.6 s), in a slot three dots wide, so the seconds stay still. No spinner glyph: the game font has no good one. The session sends `done: false` on a progress reply, so the status (and the line) stays until the reply that ends the turn.
 - If a reply arrives while the window is closed, a HUD notice says "Claude replied".
+- The window opens where you last left it, at the same size: its position and size are saved, once a move or resize settles, to `ClaudeChat.window.ini` in the SKSE log folder (next to `ClaudeChat.log`, outside the game's Data folder). If the screen is smaller than when it was saved, the window is fitted onto it. Delete the file to centre the window again.
 - A message with no acknowledgement after 15 seconds shows "not delivered", with a Resend button.
 - Start the Claude Code session with `scripts\chat-session.ps1` first. Without it the status reads `no session connected`.
 
