@@ -38,10 +38,11 @@ call into the header before `kPostLoad`. The `ImGuiMCP::` wrappers call the look
 without a null check (they only run inside the framework's own render call, so the DLL is there),
 and `SKSEMenuFramework::AddWindow` dereferences the framework's result without one; `Window.cpp`
 therefore looks `AddWindow` up itself, through the header's `GetMenuFrameworkFunction`, and checks
-both pointers. Before registering anything, `Window::Install` also checks that the framework DLL is
-loaded and that every export in its `kRequiredExports` array (the export column of the table below)
-exists; if not, it logs the missing names and the plugin stays inert. The array and the table must
-list the same names.
+both pointers. It does the same for `RegisterHudElement` (the header's `HudElement` class hides the
+id and unregisters in its destructor), so it can keep the id. Before registering anything,
+`Window::Install` also checks that the framework DLL is loaded and that every export in its
+`kRequiredExports` array (the export column of the table below) exists; if not, it logs the missing
+names and the plugin stays inert. The array and the table must list the same names.
 
 ## Export check against the installed SKSE Menu Framework
 
@@ -57,6 +58,7 @@ calls, the export it looks up, and whether the DLL exports it:
 | Header function | Export looked up | In DLL (ordinal) |
 | --- | --- | --- |
 | `GetMenuFrameworkFunction<AddWindowFunction>("AddWindow")` | `AddWindow` | yes (2) |
+| `GetMenuFrameworkFunction<RegisterHudElementFuction>("RegisterHudElement")` | `RegisterHudElement` | yes (484) |
 | `SKSEMenuFramework::IsInstalled` | none (checks that the DLL file exists) | n/a |
 | `ImGuiMCP::Begin` | `igBegin` | yes (504) |
 | `ImGuiMCP::BeginChild(const char*, ...)` | `igBeginChild_Str` | yes (507) |
@@ -89,8 +91,10 @@ calls, the export it looks up, and whether the DLL exports it:
 | `ImGuiMCP::TextUnformatted` | `igTextUnformatted` | yes (1388) |
 | `ImGuiMCP::TextWrapped` | `igTextWrappedV` | yes (1391) |
 
-Missing names: none. More broadly, of the 1401 distinct names this header looks up, the installed
-DLL exports all but `AddWindowWithView`, which the plugin does not use.
+Missing names: none. (The `RegisterHudElement` row was added 2026-11-29, checked the same way
+against the same DLL, still 1430 named exports.) More broadly, of the 1401 distinct names this
+header looks up, the installed DLL exports all but `AddWindowWithView`, which the plugin does not
+use.
 
 Struct layouts the plugin reads or writes through this header must match ImGui 1.90.8 as the
 framework builds it: `ImGuiInputTextCallbackData` (the input box's callback) and `ImGuiViewport`

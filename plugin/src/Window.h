@@ -13,8 +13,9 @@ namespace ClaudeChat::Window
 	// Registers the chat window with SKSE Menu Framework (closed). Call at kPostLoad or later: the
 	// framework header caches each function it looks up on first use, so an earlier call would
 	// cache a null. `model` and `bridge` must outlive the game. `hotkey` also switches the window
-	// from typing to watching, read from inside it on the key-up. Returns false if the framework
-	// gave no window.
+	// from typing to watching, read from inside it on the key-up. Also registers a HUD element that,
+	// with the window's render, cancels the framework's pause and blur while typing. Returns false
+	// if the framework lacks an export the window needs or gave no window.
 	bool Install(ChatModel& model, Bridge& bridge, const HotkeyConfig& hotkey);
 
 	// The framework window's own IsOpen flag (false before Install). Any thread; never throws.
