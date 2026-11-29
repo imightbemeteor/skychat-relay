@@ -586,6 +586,17 @@ namespace ClaudeChat::Window
 			return singleton;
 		}
 
+		// Main::freezeTime at the running game's offset. This build supports SE, AE and VR at once,
+		// so the fork's Main.h uses the VR layout (one event-sink base, freezeTime at 0x0E). On SE
+		// and AE, Main has a second event-sink base and freezeTime sits at 0x16. The framework uses
+		// GetRuntimeData(), which resolves the same way. Reading main->freezeTime directly read a
+		// byte of the second vtable pointer on AE: always false, so the freeze was never taken
+		// (found in game 2026-11-29: the log said "pause not set" while the world stood still).
+		bool& FreezeTime(RE::Main* a_main)
+		{
+			return REL::RelocateMember<bool>(a_main, 0x16, 0x0E);
+		}
+
 		// Called at the top of RenderFrame, after the framework's lock. Takes only the rise since
 		// HudFrame's sample this frame; a missing sample (a null singleton) takes nothing.
 		void TakePauseAndBlur()
@@ -595,8 +606,8 @@ namespace ClaudeChat::Window
 			}
 			auto* main = GameSingleton<RE::Main>("Main", g_noMainLogged);
 			auto* blur = GameSingleton<RE::UIBlurManager>("UIBlurManager", g_noBlurManagerLogged);
-			if (main && g_hudSample.valid && !g_hudSample.freezeTime && main->freezeTime) {
-				main->freezeTime = false;
+			if (main && g_hudSample.valid && !g_hudSample.freezeTime && FreezeTime(main)) {
+				FreezeTime(main) = false;
 				g_taken.freeze = true;
 			}
 			if (blur && g_hudSample.valid && blur->blurCount > g_hudSample.blurCount) {
@@ -631,7 +642,7 @@ namespace ClaudeChat::Window
 			}
 			if (taken.freeze && g_isAnyBlockingWindowOpened && g_isAnyBlockingWindowOpened()) {
 				if (auto* main = GameSingleton<RE::Main>("Main", g_noMainLogged)) {
-					main->freezeTime = true;
+					FreezeTime(main) = true;
 					pauseBack = true;
 				}
 			}
@@ -665,7 +676,7 @@ namespace ClaudeChat::Window
 				auto* main = GameSingleton<RE::Main>("Main", g_noMainLogged);
 				auto* blur = GameSingleton<RE::UIBlurManager>("UIBlurManager", g_noBlurManagerLogged);
 				g_hudSample.valid = main && blur;
-				g_hudSample.freezeTime = main && main->freezeTime;
+				g_hudSample.freezeTime = main && FreezeTime(main);
 				g_hudSample.blurCount = blur ? blur->blurCount : 0;
 			} catch (const std::exception& e) {
 				LogHudError(e.what());
