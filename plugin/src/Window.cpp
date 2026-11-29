@@ -14,6 +14,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 // The v3 header looks the framework DLL up on first use and caches each function pointer in a
 // function-local static, so nothing in this file may call into it before kPostLoad.
@@ -49,7 +50,7 @@ namespace ClaudeChat::Window
 		{
 			bool sendOnEnter = false;  // the char filter saw a fresh Enter press
 			bool captured = false;     // CallbackAlways moved the text out of the box
-			bool cursorToEnd = false;  // Ctrl+Enter added a line; the box starts at 0 when refocused
+			bool cursorToEnd = false;  // Ctrl+Enter added a line, or typing began again; the box starts at 0 when refocused
 			std::size_t capturedLen = 0;
 			char capturedText[kInputBytes] = {};
 		};
@@ -61,6 +62,7 @@ namespace ClaudeChat::Window
 		int g_leaveStage = 0;  // leaving typing: 0 not; 1 skip a frame; 2 apply g_leaveEvent (see RenderFrame)
 		ModeEvent g_leaveEvent = ModeEvent::Close;
 		bool g_hotkeyArmed = false;  // the hotkey went down while typing (LeaveKeyPressed)
+		bool g_typingEntered = false;  // SwitchMode entered typing this frame: the hotkey cannot arm yet
 		bool g_focusWindow = false;  // bring the window to the front: it has just switched to typing
 		int g_focusFrames = 0;  // frames left in which to put keyboard focus on the input box
 		bool g_scrollToBottom = false;
@@ -74,6 +76,12 @@ namespace ClaudeChat::Window
 		LockUndo g_lockUndo;
 		int64_t g_hudElementId = 0;  // kept, never unregistered: the window lives as long as the game
 		bool g_hudErrorLogged = false;
+		// HudFrame counts its frames; RenderFrame checks the count moved since its last render. If
+		// it did not, a frame ran without HudFrame, so neither its give-back nor its sample happened,
+		// and the take and give-back may no longer balance.
+		std::uint64_t g_hudFrames = 0;
+		std::uint64_t g_hudFramesAtRender = 0;
+		bool g_hudSkippedLogged = false;
 		bool g_noMainLogged = false;
 		bool g_noBlurManagerLogged = false;
 		// What HudFrame saw before this frame's SetState.
@@ -160,8 +168,8 @@ namespace ClaudeChat::Window
 			return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
 		}
 
-		// Both toggle paths (the input sink and the in-window check) go through this, so one key press
-		// seen by both cannot open and then close the window.
+		// Both hotkey paths (the input sink and the in-window check) go through this, so one key press
+		// seen by both cannot switch to typing and straight back to watching.
 		bool TakeToggleSlot()
 		{
 			const auto now = SteadyMs();
@@ -210,8 +218,10 @@ namespace ClaudeChat::Window
 		// watching on its key-up, and only if it went down while typing: leaving on key-down let the
 		// key-up reach the game and other plugins (Community Shaders toggles its performance overlay
 		// on F10's key-up). Opening and the switch to typing are on key-down, seen by the sink, and
-		// the typing window then keeps the key-up.
-		std::optional<ModeEvent> LeaveKeyPressed()
+		// the typing window then keeps the key-up. mayArm is false on the frame that entered typing:
+		// ImGui can see that same press as fresh then, and arming on it would make its key-up switch
+		// straight back to watching once the debounce has run out (a hold of over 300 ms).
+		std::optional<ModeEvent> LeaveKeyPressed(bool mayArm)
 		{
 			if (im::IsKeyPressed(im::ImGuiKey_Escape, false)) {
 				return ModeEvent::Close;
@@ -219,7 +229,7 @@ namespace ClaudeChat::Window
 			if (g_hotkeyKey == im::ImGuiKey_None) {
 				return std::nullopt;
 			}
-			if (im::IsKeyPressed(g_hotkeyKey, false) && ModifierHeld(g_hotkey.modifier)) {
+			if (mayArm && im::IsKeyPressed(g_hotkeyKey, false) && ModifierHeld(g_hotkey.modifier)) {
 				g_hotkeyArmed = true;
 			}
 			if (g_hotkeyArmed && im::IsKeyReleased(g_hotkeyKey)) {
@@ -335,8 +345,7 @@ namespace ClaudeChat::Window
 		// StepMode, then makes the framework's flags agree with the new mode. BlockUserInput is true
 		// only while typing: false lets the game run and hands it the keyboard, mouse and controller,
 		// and the input sink then sees the hotkey again (Toggle). The framework re-reads the flag
-		// every frame. A focus request Toggle makes while a close is being written here is harmless:
-		// RenderFrame acts on one only while watching, and the next open clears it.
+		// every frame.
 		void SwitchMode(ModeEvent event)
 		{
 			StepMode(event, EventName(event));
@@ -344,6 +353,10 @@ namespace ClaudeChat::Window
 			case Mode::Typing:
 				g_window->BlockUserInput = true;
 				g_hotkeyArmed = false;  // the press that switched to typing does not count
+				g_typingEntered = true;  // nor may it arm this frame (LeaveKeyPressed)
+				// A draft kept through watching or a close: the box would otherwise start at 0 when
+				// refocused, and the next key would land before the text.
+				g_inputState.cursorToEnd = true;
 				g_focusWindow = true;
 				g_focusFrames = 3;
 				g_scrollToBottom = true;
@@ -602,22 +615,27 @@ namespace ClaudeChat::Window
 		// back if it was taken; the freeze goes back if it was taken and another framework window
 		// still blocks input (our flags already say not typing, so the export leaves ours out), since
 		// SetState then stays Locked and would not freeze again. Its later unlock clears the freeze.
+		// Always logs one line, so each "Pause and blur (not) cancelled" line at the start of a
+		// stretch of typing pairs with exactly one "Typing ended" line at its end.
 		void GiveBack()
 		{
 			const auto taken = g_taken;
 			g_taken = {};
+			bool blurBack = false;
+			bool pauseBack = false;
 			if (taken.blur) {
 				if (auto* blur = GameSingleton<RE::UIBlurManager>("UIBlurManager", g_noBlurManagerLogged)) {
 					blur->IncrementBlurCount();
-					spdlog::info("Blur given back");
+					blurBack = true;
 				}
 			}
 			if (taken.freeze && g_isAnyBlockingWindowOpened && g_isAnyBlockingWindowOpened()) {
 				if (auto* main = GameSingleton<RE::Main>("Main", g_noMainLogged)) {
 					main->freezeTime = true;
-					spdlog::info("Pause given back: another framework window blocks input");
+					pauseBack = true;
 				}
 			}
+			spdlog::info("Typing ended; gave back blur: {}, pause: {}", blurBack ? "yes" : "no", pauseBack ? "yes" : "no");
 		}
 
 		void LogHudError(const char* what)
@@ -635,6 +653,7 @@ namespace ClaudeChat::Window
 		void __stdcall HudFrame()
 		{
 			try {
+				++g_hudFrames;
 				if (!g_window) {
 					return;
 				}
@@ -660,6 +679,14 @@ namespace ClaudeChat::Window
 			if (!g_window || !g_model || !g_bridge) {
 				return;
 			}
+			// HudFrame runs every frame, the window open or not, so the count has moved by the first
+			// render after an open too.
+			if (g_hudFrames == g_hudFramesAtRender && !g_hudSkippedLogged) {
+				g_hudSkippedLogged = true;
+				spdlog::warn("HUD callback skipped: a frame rendered the chat window without it, so the pause and "
+				             "blur taken and given back may drift out of balance (logged once)");
+			}
+			g_hudFramesAtRender = g_hudFrames;
 			// First, before the mode logic: the framework has locked by now (see above), and a frame
 			// that leaves typing below still counts as typing to SetState until the next frame.
 			TakePauseAndBlur();
@@ -685,8 +712,9 @@ namespace ClaudeChat::Window
 			// The second applies the pending event: a close closes, a switch to watching hands the
 			// input back and draws the see-through window. Skipping the box also keeps ImGui from
 			// treating Escape as "revert", so a draft survives Escape.
+			const bool typingEntered = std::exchange(g_typingEntered, false);
 			if (g_mode == Mode::Typing && g_leaveStage == 0) {
-				if (const auto event = LeaveKeyPressed()) {
+				if (const auto event = LeaveKeyPressed(!typingEntered)) {
 					RequestLeave(*event);
 				}
 			}

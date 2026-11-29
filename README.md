@@ -110,7 +110,7 @@ This copies the DLL and `ClaudeChat.ini` into `dist/Claude Chat/SKSE/Plugins/` a
 2. Copy `dist/Claude Chat` into the MO2 instance's `mods` folder.
 3. Refresh MO2 and enable the mod.
 
-It is a personal dev tool. Disable it before a Wabbajack compile. The plugin writes `ClaudeChat.log` to the SKSE log folder, with a `Mode: <from> -> <to> (<reason>)` line for each switch and `Pause and blur cancelled` / `Blur given back` lines.
+It is a personal dev tool. Disable it before a Wabbajack compile. The plugin writes `ClaudeChat.log` to the SKSE log folder, with a `Mode: <from> -> <to> (<reason>)` line for each switch, a `Pause and blur cancelled (...)` or `Pause and blur not cancelled: ...` line when typing starts, and a `Typing ended; gave back blur: yes/no, pause: yes/no` line when it ends. A `HUD callback skipped` warning (logged once) means the framework rendered the window on a frame without the HUD callback, so the pause and blur may drift out of balance.
 
 ### Use
 
@@ -118,14 +118,14 @@ It is a personal dev tool. Disable it before a Wabbajack compile. The plugin wri
 - Typing: type in the box. The hint reads "Enter sends, Ctrl+Enter adds a line, Shift+F10 watches". Enter sends. Ctrl+Enter adds a line (at the end of the text). Holding Enter sends once. Not Shift+Enter: Community Shaders' Effects 11 editor and ENB open on it, and CS then swallowed Enter's key-up, so the window sent blank returns until it was closed. An empty Enter sends nothing and stays in typing.
 - Watching: the background drops to 50%, with no box, buttons or X, and the footer reads "Shift+F10 to type". The window takes no input. The game runs and has the keys, so you can play with the conversation visible.
 - Sending (Enter, the Send button, a gamepad validate or Resend) goes back to watching.
-- Escape, the title bar's X or the Close button closes the window, from typing only. A draft you have typed is kept. Escape while watching goes to the game, which opens its pause menu.
+- Escape, the title bar's X or the Close button closes the window, from typing only. A draft you have typed is kept, through a close or a switch to watching, and typing picks up at its end. Escape while watching goes to the game, which opens its pause menu.
 - Typing never pauses or blurs the game. The plugin undoes only the pause and blur that SKSE Menu Framework puts on for its windows, and gives them back when typing ends. If the F1 menu locked first, the game stays paused and blurred while the chat types. If F1 opens while the chat types, F1's pause and blur come back when typing stops. If the framework's Freeze Time or Blur Background setting is off, nothing is left stuck.
 - While typing, the keyboard goes to the window and not to the game. The window does nothing if the console, or a game text box, has the keyboard.
 - If a reply arrives while the window is closed, a HUD notice says "Claude replied".
 - A message with no acknowledgement after 15 seconds shows "not delivered", with a Resend button.
 - Start the Claude Code session with `scripts\chat-session.ps1` first. Without it the status reads `no session connected`.
 
-To change the hotkey, edit `SKSE/Plugins/ClaudeChat.ini` and restart the game. `Key` is a DirectInput scan code (0x44 is F10) and `Modifier` is `none`, `shift`, `ctrl` or `alt`. A missing file or a bad value gives Shift+F10. It is not Shift+F8 because PGLite opens on F8 whether or not Shift is held, so both menus opened and PGLite took some of the input (found 2026-11-28). The hotkey switches modes on its key-up only if it is an F-key, Pause or Scroll Lock. For any other key, use Escape or Close to close from typing.
+To change the hotkey, edit `SKSE/Plugins/ClaudeChat.ini` and restart the game. `Key` is a DirectInput scan code (0x44 is F10) and `Modifier` is `none`, `shift`, `ctrl` or `alt`. A missing file or a bad value gives Shift+F10. It is not Shift+F8 because PGLite opens on F8 whether or not Shift is held, so both menus opened and PGLite took some of the input (found 2026-11-28). From closed or watching, any key works, on its key-down. Only the switch from typing to watching needs an F-key, Pause or Scroll Lock, and it happens on the key-up. With any other key, sending goes back to watching, and Escape or Close closes from typing.
 
 ### Tested
 
