@@ -560,8 +560,8 @@ namespace ClaudeChat::Window
 		//   2. HudManager::Render: every HUD-element callback, so HudFrame below
 		//   3. GameLock::SetState: Locked if an open window blocks input, Resume if a window is open
 		//      but none blocks, Unlocked if none is open. It acts only on a change: into Locked it sets
-		//      Main::freezeTime and, if its Blur Background setting is on, calls IncrementBlurCount
-		//      once; out of Locked it clears freezeTime and calls DecrementBlurCount once.
+		//      Main::freezeTime if its Freeze Time setting is on, and calls IncrementBlurCount once if
+		//      its Blur Background setting is on; out of Locked it undoes only what it did.
 		//   4. the windows' render functions, so RenderFrame
 		// HudFrame records the blur count and the freeze before SetState runs. The take
 		// (TakePauseAndBlur, in RenderFrame, after SetState) takes only what SetState put on this

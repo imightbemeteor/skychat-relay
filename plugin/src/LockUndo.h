@@ -5,10 +5,10 @@ namespace ClaudeChat
 	// Decides when the plugin cancels SKSE Menu Framework's freeze and blur, and when it puts
 	// back what it took, so the framework's blur count stays balanced.
 	//
-	// The framework, whenever a window that takes the keyboard is open, freezes the game and,
-	// only if its Blur Background option is on, blurs the background. It acts once, when its
-	// lock state changes: IncrementBlurCount on lock (only with that option on),
-	// DecrementBlurCount on unlock. Its GameLock::SetState locks after the HUD-element callbacks
+	// The framework, whenever a window that takes the keyboard is open, freezes the game if its
+	// Freeze Time option is on and blurs the background if its Blur Background option is on. It
+	// acts once, when its lock state changes: on lock it sets freezeTime and calls
+	// IncrementBlurCount (each only with its option on); on unlock it undoes what it did. Its GameLock::SetState locks after the HUD-element callbacks
 	// run and before windows render.
 	//
 	// So each frame the caller does, in this order:
