@@ -59,7 +59,9 @@ Close Skyrim first. The fake game uses the same port as the real devbench (8920)
 1. Terminal 1, from this folder: `node scripts/fake-game.mjs`
 2. Terminal 2: `scripts\chat-session.ps1`. Accept the warning.
 3. Terminal 1 should print `[session] connected`, then `[status] channel not confirmed`, then `[status] ready`.
-4. Type a line in terminal 1, such as `hello`. Expect `[ack] 1`, and after a moment `[assistant] ...` with Claude's reply.
+4. Type a line in terminal 1, such as `hello`. Expect `[status] Claude is working` and `[ack] 1` (either order), and after a moment `[assistant] ...` with Claude's reply, then `[status] ready`.
+
+On startup Claude Code warns `server:gamechat · no MCP server configured with that name`. Ignore it: the server comes from `--mcp-config`, which the warning does not count, and the channel works. Restarting the fake game (or the game) makes the server send a fresh handshake, which the session answers on its own. Lines typed in terminal 2 stay in the terminal; only channel messages are answered with the reply tool. The session is told Skyrim is running, so it says so even with the fake game; that only keeps it from writing to the instance.
 
 The fake game prints a status only when it changes. It prints `[no session] no heartbeat for 10 s` if the server goes quiet. Press Ctrl+C to stop it.
 
@@ -124,7 +126,8 @@ To change the hotkey, edit `SKSE/Plugins/ClaudeChat.ini` and restart the game. `
 
 ### Tested
 
-Not tested in the game yet.
+- 2026-11-28, smoke test without the game, Claude Code 2.1.318: passed. Handshake to `[status] ready`, a message in and Claude's reply out, and a fake-game restart reconnected with a fresh handshake. `-Resume` not tried yet.
+- Not tested in the game yet.
 
 ## Security
 
