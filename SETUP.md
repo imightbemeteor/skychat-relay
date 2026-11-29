@@ -105,6 +105,7 @@ The plugin's log is `ClaudeChat.log` in the SKSE log folder (step 2), next to `s
 | Status `no session connected` | The chat session isn't running, or the server can't find the game. Start `chat-session.ps1` and check its terminal. |
 | Status stuck at `channel not confirmed` | Wait a minute; the server re-sends its handshake. Or tell the session: `call the gamechat ready tool`. |
 | `may need approval in the terminal: <tool>` | Claude is waiting for a permission answer in the terminal. Answer it there. |
+| The window opens in an odd place or size | Its position and size are saved per machine in `ClaudeChat.window.ini`, next to `ClaudeChat.log`. Delete that file (with the game closed) to centre it again. |
 | Another key does something odd with the window open | Another mod uses the same key. Change the hotkey in `ClaudeChat.ini`. |
 
 ## Know before you use it
