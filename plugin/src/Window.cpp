@@ -93,6 +93,10 @@ namespace ClaudeChat::Window
 		bool g_focusWindow = false;  // bring the window to the front: it has just switched to typing
 		int g_focusFrames = 0;  // frames left in which to put keyboard focus on the input box
 		bool g_scrollToBottom = false;
+		// The history pane at the end of the last frame it was drawn: its height, and whether it was
+		// at (or sent to) the bottom. A change of height keeps a view that was at the bottom there.
+		float g_historyHeight = -1.0f;
+		bool g_historyAtBottom = true;
 		bool g_snapshotDue = true;
 		Clock::time_point g_lastSnapshot{};
 		ChatModel::View g_view;
@@ -785,11 +789,18 @@ namespace ClaudeChat::Window
 			const float textWidth = std::floor(std::max(width - gutter, 1.0f));
 			const float radius = kDotRadius * body;
 			const im::ImVec2 dot{ std::floor(top.x + kDotX * body) + 0.5f, std::floor(top.y + 0.5f * body) + 0.5f };
-			if (previousDot) {
-				im::ImDrawListManager::AddLine(list, im::ImVec2{ dot.x, *previousDot + radius }, im::ImVec2{ dot.x, dot.y - radius },
-					U32(Look::kPanel), kTimelinePx);
+			// The dot and the line up from it, only when the span from the previous dot (or the dot
+			// alone) is on screen: a long history then adds nothing to the draw list for them. With
+			// one end on screen both are drawn whole and clipped, so the line still joins up.
+			const float halfWidth = std::max(radius, 0.5f * kTimelinePx);
+			const float spanTop = (previousDot ? *previousDot : dot.y) - radius;
+			if (im::IsRectVisible(im::ImVec2{ dot.x - halfWidth, spanTop }, im::ImVec2{ dot.x + halfWidth, dot.y + radius })) {
+				if (previousDot) {
+					im::ImDrawListManager::AddLine(list, im::ImVec2{ dot.x, *previousDot + radius },
+						im::ImVec2{ dot.x, dot.y - radius }, U32(Look::kPanel), kTimelinePx);
+				}
+				im::ImDrawListManager::AddCircleFilled(list, dot, radius, U32(Look::kDim), 0);
 			}
-			im::ImDrawListManager::AddCircleFilled(list, dot, radius, U32(Look::kDim), 0);
 			im::SetCursorScreenPos(im::ImVec2{ top.x + gutter, top.y });
 			if (entry.doc) {
 				float height = g_markdown.CachedHeight(entry.id, textWidth);
@@ -808,16 +819,20 @@ namespace ClaudeChat::Window
 		}
 
 		// A reply's answer chips: rounded boxes in a row that wraps, under the reply and past the
-		// gutter. Clickable only when `enabled` (typing, the last entry, nothing chosen); a click sets
-		// actions.choose. The chosen chip keeps an accent border; disabled chips' text goes dim. Off
-		// screen (and not enabled) the row is a Dummy of its last height.
+		// gutter. Drawn only on the last entry or a reply with a choice (DrawHistory decides, so the
+		// row is there or not alike on and off screen). Clickable only when `enabled` (typing, the
+		// last entry, nothing chosen); a click sets actions.choose. The chosen chip keeps an accent
+		// border; disabled chips' text goes dim. Off screen (and not enabled) the row is a Dummy of
+		// its height as last measured at this width and font size, so it is as tall as the row
+		// drawn; otherwise it is drawn, which measures it again.
 		void DrawChips(const Entry& entry, float width, bool enabled, Actions& actions) noexcept
 		{
 			const float body = im::GetFontSize();
 			const auto top = im::GetCursorScreenPos();
 			const auto found = g_measured.find(-entry.id);
 			Measured* const measured = found != g_measured.end() ? &found->second : nullptr;
-			if (!enabled && measured && measured->height >= 0.0f && !Visible(top, width, measured->height)) {
+			if (!enabled && measured && measured->height >= 0.0f && measured->width == width && measured->fontSize == body &&
+				!Visible(top, width, measured->height)) {
 				im::Dummy(im::ImVec2{ width, measured->height });
 				return;
 			}
@@ -933,8 +948,11 @@ namespace ClaudeChat::Window
 					previousDot.reset();
 				} else {
 					previousDot = DrawReply(entry, width, previousDot);
-					if (!entry.options.empty()) {
-						const bool enabled = !watching && i + 1 == entries.size() && entry.chosen < 0;
+					// Chips only on the latest reply, or on one answered by a click (it stays on
+					// record); an older reply's unanswered chips are gone, drawn or off screen alike.
+					const bool last = i + 1 == entries.size();
+					if (!entry.options.empty() && (last || entry.chosen >= 0)) {
+						const bool enabled = !watching && last && entry.chosen < 0;
 						DrawChips(entry, width, enabled, actions);
 					}
 				}
@@ -1290,8 +1308,16 @@ namespace ClaudeChat::Window
 							DrawWorkingLine();
 						}
 						// Follow new entries while the view is at the bottom (ImGui's console-demo pattern).
-						// Always while watching, which cannot scroll.
-						if (watching || g_scrollToBottom || im::GetScrollY() >= im::GetScrollMaxY()) {
+						// Always while watching, which cannot scroll. When the pane changes height (the
+						// banner comes or goes, the window is resized) the scroll limit moves but the
+						// scroll does not, so the last frame's answer decides: at the bottom then, kept
+						// at the bottom now.
+						const float paneHeight = im::GetWindowSize().y;
+						const bool resized = paneHeight != g_historyHeight;
+						g_historyHeight = paneHeight;
+						g_historyAtBottom = watching || g_scrollToBottom || (resized && g_historyAtBottom) ||
+						                    im::GetScrollY() >= im::GetScrollMaxY();
+						if (g_historyAtBottom) {
 							im::SetScrollHereY(1.0f);
 						}
 					}
