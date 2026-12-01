@@ -8,7 +8,7 @@ namespace ClaudeChat
 {
 	namespace
 	{
-		constexpr std::string_view kTruncated = " \xE2\x80\xA6[truncated]";  // " …[truncated]"
+		constexpr std::string_view kTruncated = " ...[truncated]";
 
 		std::string Truncate(std::string_view text)
 		{

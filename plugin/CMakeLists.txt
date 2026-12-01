@@ -25,6 +25,7 @@ add_library(claudechat_core STATIC
     src/EnterKey.cpp
     src/Hotkey.cpp
     src/Json.cpp
+    src/Latin1.cpp
     src/LockUndo.cpp
     src/Placement.cpp
     src/Version.cpp
@@ -70,6 +71,7 @@ add_executable(claudechat_tests
     test/EnterKey.test.cpp
     test/Hotkey.test.cpp
     test/Json.test.cpp
+    test/Latin1.test.cpp
     test/LockUndo.test.cpp
     test/Placement.test.cpp
     test/Version.test.cpp

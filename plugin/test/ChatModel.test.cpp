@@ -266,7 +266,7 @@ TEST_CASE("history is capped at 200 entries, oldest dropped")
 TEST_CASE("an entry over 8000 characters is truncated with the truncation marker")
 {
 	Fixture f;
-	const std::string suffix = " \xE2\x80\xA6[truncated]";
+	const std::string suffix = " ...[truncated]";
 
 	const std::string big(8001, 'x');
 	const auto out = f.model.Send(big);
@@ -287,5 +287,5 @@ TEST_CASE("truncation does not split a UTF-8 sequence")
 	const std::string text = std::string(7999, 'a') + "\xC3\xA9" + "tail";
 	f.model.Send(text);
 	const auto t = f.model.Snapshot().entries[0].text;
-	CHECK(t == std::string(7999, 'a') + " \xE2\x80\xA6[truncated]");
+	CHECK(t == std::string(7999, 'a') + " ...[truncated]");
 }
