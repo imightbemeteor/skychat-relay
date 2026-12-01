@@ -1013,13 +1013,6 @@ namespace ClaudeChat::Window
 		// Not in the palette: the send button hovered, a step lighter than the accent.
 		constexpr im::ImVec4 kSendHover = Look::Rgb(0xe3896b);
 
-		// ImGui's undo in the prompt box (Ctrl+Z, Ctrl+Y). On for the in-game check (spec section 6).
-		// ImGui 1.90.8 records each re-flow that changes bytes as an undo step and clears the redo
-		// stack (InputTextReconcileUndoStateAfterUserCallback), and undoing a wrap step brings back a
-		// text the next re-flow wraps again, so Ctrl+Z is expected to stop at the latest wrap change.
-		// If the game shows that, set this false (ImGuiInputTextFlags_NoUndoRedo) and say so in the README.
-		constexpr bool kUndoInBox = true;
-
 		// No banner for "ready" (nothing to say) or "Claude is working" (the working line says it).
 		bool ShowsBanner(std::string_view status)
 		{
@@ -1112,11 +1105,12 @@ namespace ClaudeChat::Window
 			}
 			// EnterReturnsTrue: InputTextMultiline returns true for Ctrl+Enter, which adds a line,
 			// and a gamepad "validate", which sends. Plain Enter is handled in InputCallback.
-			im::ImGuiInputTextFlags flags = im::ImGuiInputTextFlags_EnterReturnsTrue | im::ImGuiInputTextFlags_CallbackCharFilter |
-			                                im::ImGuiInputTextFlags_CallbackAlways | im::ImGuiInputTextFlags_CallbackEdit;
-			if constexpr (!kUndoInBox) {
-				flags |= im::ImGuiInputTextFlags_NoUndoRedo;
-			}
+			// NoUndoRedo (spec section 6): ImGui 1.90.8 records each re-flow as an undo step and flushes
+			// redo (InputTextReconcileUndoStateAfterUserCallback), so Ctrl+Z would re-wrap and stick.
+			const im::ImGuiInputTextFlags flags = im::ImGuiInputTextFlags_EnterReturnsTrue |
+			                                      im::ImGuiInputTextFlags_CallbackCharFilter |
+			                                      im::ImGuiInputTextFlags_CallbackAlways | im::ImGuiInputTextFlags_CallbackEdit |
+			                                      im::ImGuiInputTextFlags_NoUndoRedo;
 			if (im::InputTextMultiline("##message", g_input, sizeof g_input, size, flags, &InputCallback, &g_inputState)) {
 				if (im::IsKeyDown(im::ImGuiMod_Ctrl)) {
 					actions.newline = true;
