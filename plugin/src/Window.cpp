@@ -1,9 +1,11 @@
 #include "Window.h"
 
 #include "ChatMode.h"
+#include "Clock.h"
 #include "EnterKey.h"
 #include "LockUndo.h"
 #include "Look.h"
+#include "MarkdownView.h"
 #include "Placement.h"
 #include "Working.h"
 
@@ -11,15 +13,20 @@
 #include <atomic>
 #include <cfloat>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 #include <limits>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
+#include <vector>
 
 // The v3 header looks the framework DLL up on first use and caches each function pointer in a
 // function-local static, so nothing in this file may call into it before kPostLoad. (Look.h
@@ -80,12 +87,34 @@ namespace ClaudeChat::Window
 		std::optional<Placement> g_savedPlacement;
 		PlacementSaver g_placementSaver{ std::nullopt };
 		bool g_placementErrorLogged = false;
-		// The working line (Working.h): when this window first saw "Claude is working", and the verb seed.
+		// The working line (Working.h): when this window first saw "Claude is working", the verb
+		// seed, and this frame's parts (made in UpdateWorking, before Begin, since they allocate).
 		constexpr std::string_view kWorkingStatus = "Claude is working";  // the relay's status text
 		bool g_working = false;
 		int64_t g_workingSince = 0;
 		std::uint32_t g_workingSeed = 0;
+		WorkingParts g_workingParts;
 		bool g_renderErrorLogged = false;
+
+		// The history's drawing state, made in RefreshView (outside Begin/End) when a snapshot is
+		// taken, so the render path only reads it and never allocates.
+		// Each entry's time label ("11:17 PM"), or empty for no time row: above every user message and
+		// above the first reply of a turn. Parallel to g_view.entries (empty if it could not be made).
+		std::vector<std::string> g_times;
+		// The reply ids in g_view, ascending: the replies that leave the history are diffed out of it,
+		// and their Markdown layouts forgotten.
+		std::vector<int> g_replyIds;
+		// A measured height that is not a Markdown layout: a user box's text (key: the message id) and
+		// a reply's answer chips (key: minus the reply id). RefreshView adds a key for each in the
+		// view and drops the rest, so the render path only finds and writes. A height of -1 is unknown.
+		struct Measured
+		{
+			float width = -1.0f;
+			float fontSize = -1.0f;
+			float height = -1.0f;
+		};
+		std::unordered_map<int, Measured> g_measured;
+		MarkdownView g_markdown;
 
 		// Undoing the framework's pause and blur while typing (LockUndo.h). Render thread only: the
 		// HUD-element callback and the window's render both run inside the framework's frame.
@@ -123,6 +152,11 @@ namespace ClaudeChat::Window
 			bool newline = false;
 			bool close = false;
 			int resendId = 0;
+			struct Choice
+			{
+				int replyId = 0;  // 0: no answer chip was clicked (reply ids start at 1)
+				std::size_t option = 0;
+			} choose;
 		};
 
 		// Every framework export the DLL uses: AddWindow, RegisterHudElement,
@@ -160,7 +194,9 @@ namespace ClaudeChat::Window
 			"igGetWindowPos",
 			"igGetWindowSize",
 			"igInputTextMultiline",
+			"igInvisibleButton",
 			"igIsItemActive",
+			"igIsItemHovered",
 			"igIsKeyDown_Nil",
 			"igIsKeyPressed_Bool",
 			"igIsKeyReleased_Nil",
@@ -177,7 +213,6 @@ namespace ClaudeChat::Window
 			"igPushStyleVar_Float",
 			"igPushStyleVar_Vec2",
 			"igSameLine",
-			"igSeparator",
 			"igSetCursorScreenPos",
 			"igSetKeyboardFocusHere",
 			"igSetNextWindowFocus",
@@ -185,7 +220,6 @@ namespace ClaudeChat::Window
 			"igSetNextWindowSize",
 			"igSetScrollHereY",
 			"igSmallButton",
-			"igSpacing",
 			"igTableNextColumn",
 			"igTableNextRow",
 			"igTextDisabledV",
@@ -194,7 +228,9 @@ namespace ClaudeChat::Window
 			"ImDrawList_AddCircle",
 			"ImDrawList_AddCircleFilled",
 			"ImDrawList_AddLine",
+			"ImDrawList_AddRect",
 			"ImDrawList_AddRectFilled",
+			"ImDrawList_AddText_FontPtr",
 			"ImDrawList_AddText_Vec2",
 			"ImGuiIO_ClearInputKeys",
 			"IsAnyBlockingWindowOpened",
@@ -444,6 +480,50 @@ namespace ClaudeChat::Window
 			}
 		}
 
+		// Makes the history's drawing state for a new snapshot (see g_times). Outside Begin/End; a
+		// failure leaves the history without time rows and with nothing forgotten this time.
+		void PrepareHistory() noexcept
+		{
+			try {
+				const auto& entries = g_view.entries;
+				g_times.assign(entries.size(), std::string{});
+				std::vector<int> replyIds;
+				std::vector<int> keys;  // g_measured's keys for this view, ascending once sorted
+				replyIds.reserve(entries.size());
+				keys.reserve(entries.size());
+				for (std::size_t i = 0; i < entries.size(); ++i) {
+					const auto& entry = entries[i];
+					if (entry.kind == EntryKind::User) {
+						g_times[i] = ClockLabel(entry.at);
+						keys.push_back(entry.id);
+						continue;
+					}
+					if (i == 0 || entries[i - 1].kind == EntryKind::User) {
+						g_times[i] = ClockLabel(entry.at);  // the first reply of a turn
+					}
+					replyIds.push_back(entry.id);
+					if (!entry.options.empty()) {
+						keys.push_back(-entry.id);
+					}
+				}
+				std::ranges::sort(replyIds);
+				std::ranges::sort(keys);
+				// The replies that left the 200-entry history.
+				std::vector<int> gone;
+				std::ranges::set_difference(g_replyIds, replyIds, std::back_inserter(gone));
+				for (const int id : gone) {
+					g_markdown.Forget(id);
+				}
+				g_replyIds = std::move(replyIds);
+				std::erase_if(g_measured, [&](const auto& item) { return !std::ranges::binary_search(keys, item.first); });
+				for (const int key : keys) {
+					g_measured.try_emplace(key);
+				}
+			} catch (...) {
+				g_times.clear();
+			}
+		}
+
 		void RefreshView()
 		{
 			const auto now = Clock::now();
@@ -451,6 +531,21 @@ namespace ClaudeChat::Window
 				g_view = g_model->Snapshot();
 				g_lastSnapshot = now;
 				g_snapshotDue = false;
+				PrepareHistory();
+			}
+		}
+
+		// The working line's state and parts for this frame. Outside Begin/End: Working allocates.
+		void UpdateWorking()
+		{
+			const bool working = g_view.status == kWorkingStatus;
+			if (working && !g_working) {
+				g_workingSince = SteadyMs();
+				g_workingSeed = static_cast<std::uint32_t>(g_workingSince / 7);
+			}
+			g_working = working;
+			if (working) {
+				g_workingParts = Working(SteadyMs() - g_workingSince, g_workingSeed);
 			}
 		}
 
@@ -493,6 +588,301 @@ namespace ClaudeChat::Window
 			if (!g_placementErrorLogged) {
 				g_placementErrorLogged = true;
 				spdlog::error("Could not save the window placement (logged once)");
+			}
+		}
+
+		// ---------------------------------------------------------------------------------------
+		// The history (spec section 3): user boxes, replies on a timeline, answer chips and the
+		// working line. Render path: ImGui calls and reads of g_view and the state RefreshView made.
+		// ---------------------------------------------------------------------------------------
+
+		class ColourScope
+		{
+		public:
+			explicit ColourScope(const im::ImVec4& colour) noexcept { im::PushStyleColor(im::ImGuiCol_Text, colour); }
+			~ColourScope() { im::PopStyleColor(1); }
+			ColourScope(const ColourScope&) = delete;
+			ColourScope& operator=(const ColourScope&) = delete;
+		};
+
+		class IdScope
+		{
+		public:
+			explicit IdScope(int id) noexcept { im::PushID(id); }
+			~IdScope() { im::PopID(); }
+			IdScope(const IdScope&) = delete;
+			IdScope& operator=(const IdScope&) = delete;
+		};
+
+		constexpr const char* kStar = "\xEF\x81\xA9";  // FontAwesome's asterisk, U+F069, in the Icons face
+
+		// Measures in multiples of the body face's size, so they follow the font; "px" ones are pixels.
+		constexpr float kGutter = 1.1f;         // the replies' text and the working verb, right of the timeline
+		constexpr float kDotX = 0.4f;           // the timeline's dots and the star, from the pane's left
+		constexpr float kDotRadius = 0.12f;
+		constexpr float kTimelinePx = 1.5f;     // the line joining consecutive replies' dots
+		constexpr float kBoxPad = 0.4f;         // inside a user box
+		constexpr float kRoundingPx = 6.0f;     // user boxes and chips
+		constexpr float kEntryGap = 0.35f;      // below each entry
+		constexpr float kRowGap = 0.6f;         // the least room between a delivery state and the time
+		constexpr float kChipPadX = 0.45f;
+		constexpr float kChipPadY = 0.2f;
+		constexpr float kChipGap = 0.3f;        // between chips, across and down
+		constexpr float kChipBorderPx = 1.5f;   // the chosen chip's accent border
+		constexpr int64_t kPulseMs = 1200;      // the star's pulse
+
+		im::ImU32 U32(const im::ImVec4& colour) { return Look::ToU32(colour); }
+
+		bool Visible(im::ImVec2 min, float width, float height)
+		{
+			return im::IsRectVisible(min, im::ImVec2{ min.x + width, min.y + height });
+		}
+
+		// The row above a user message or the first reply of a turn: the time right-aligned in dim
+		// text and, for a user message, its delivery state on the left, with Resend while typing if it
+		// was not delivered. As tall as one line of text, drawn or not.
+		void DrawTimeRow(const Entry& entry, const char* time, float width, bool watching, Actions& actions) noexcept
+		{
+			const float lineHeight = im::GetFontSize();
+			const auto start = im::GetCursorScreenPos();
+			const bool user = entry.kind == EntryKind::User;
+			const bool resend = user && !watching && entry.delivery == Delivery::NotDelivered;
+			if (!resend && !Visible(start, width, lineHeight)) {
+				im::Dummy(im::ImVec2{ 0.0f, lineHeight });
+				return;
+			}
+			const float startLocalX = im::GetCursorPosX();
+			const char* delivery = user ? DeliveryLabel(entry.delivery) : "";
+			const bool left = *delivery != '\0';
+			float leftEnd = start.x;
+			if (left) {
+				im::TextDisabled("%s", delivery);  // TextDisabled is kDim in the theme
+				if (resend) {
+					im::SameLine(0.0f, -1.0f);
+					if (im::SmallButton("Resend")) {
+						actions.resendId = entry.id;
+					}
+				}
+				leftEnd = im::GetItemRectMax().x;
+			}
+			if (*time == '\0') {
+				if (!left) {
+					im::Dummy(im::ImVec2{ 0.0f, lineHeight });
+				}
+				return;
+			}
+			const float timeWidth = im::CalcTextSize(time, nullptr, false, -1.0f).x;
+			float x = std::max(start.x + width - timeWidth, start.x);
+			if (left) {
+				x = std::max(x, leftEnd + std::floor(kRowGap * lineHeight));
+				im::SameLine(startLocalX + (x - start.x), 0.0f);
+			} else {
+				im::SetCursorScreenPos(im::ImVec2{ x, start.y });
+			}
+			im::TextDisabled("%s", time);
+		}
+
+		// A user message: a full-width rounded box with its text wrapped inside. The text's height is
+		// kept in g_measured; off screen the box is a Dummy of the last known height.
+		void DrawUserBox(const Entry& entry, float width) noexcept
+		{
+			const float body = im::GetFontSize();
+			const auto top = im::GetCursorScreenPos();
+			const float pad = std::floor(kBoxPad * body);
+			const float textWidth = std::max(width - 2.0f * pad, 1.0f);
+			const auto found = g_measured.find(entry.id);
+			Measured* const measured = found != g_measured.end() ? &found->second : nullptr;
+			float textHeight = measured ? measured->height : -1.0f;
+			if (textHeight >= 0.0f && !Visible(top, width, textHeight + 2.0f * pad)) {
+				im::Dummy(im::ImVec2{ width, textHeight + 2.0f * pad });
+				return;
+			}
+			const char* begin = entry.text.data();
+			const char* end = begin + entry.text.size();
+			if (!measured || measured->height < 0.0f || measured->width != width || measured->fontSize != body) {
+				textHeight = im::CalcTextSize(begin, end, false, textWidth).y;
+				if (measured) {
+					*measured = Measured{ width, body, textHeight };
+				}
+			}
+			const float height = textHeight + 2.0f * pad;
+			auto* const list = im::GetWindowDrawList();
+			im::ImDrawListManager::AddRectFilled(list, top, im::ImVec2{ top.x + width, top.y + height }, U32(Look::kBox),
+				kRoundingPx, 0);
+			// Wrapped as CalcTextSize measured it (the same word wrap), in the body face.
+			im::ImDrawListManager::AddText(list, im::GetFont(), body, im::ImVec2{ top.x + pad, top.y + pad }, U32(Look::kText),
+				begin, end, textWidth, nullptr);
+			im::Dummy(im::ImVec2{ width, height });
+		}
+
+		// A reply: no label; a dim dot in the gutter at its first line, a line up to the previous
+		// reply's dot when the entry before was a reply too, and the text past the gutter, drawn by
+		// the Markdown view (plain if it did not parse). Off screen it is a Dummy of its cached height,
+		// or of the last built height after a resize; only a visible or never-built reply is drawn.
+		// Returns the dot's y.
+		float DrawReply(const Entry& entry, float width, std::optional<float> previousDot) noexcept
+		{
+			auto* const list = im::GetWindowDrawList();
+			const float body = im::GetFontSize();
+			const auto top = im::GetCursorScreenPos();
+			const float gutter = std::floor(kGutter * body);
+			const float textWidth = std::floor(std::max(width - gutter, 1.0f));
+			const float radius = kDotRadius * body;
+			const im::ImVec2 dot{ std::floor(top.x + kDotX * body) + 0.5f, std::floor(top.y + 0.5f * body) + 0.5f };
+			if (previousDot) {
+				im::ImDrawListManager::AddLine(list, im::ImVec2{ dot.x, *previousDot + radius }, im::ImVec2{ dot.x, dot.y - radius },
+					U32(Look::kPanel), kTimelinePx);
+			}
+			im::ImDrawListManager::AddCircleFilled(list, dot, radius, U32(Look::kDim), 0);
+			im::SetCursorScreenPos(im::ImVec2{ top.x + gutter, top.y });
+			if (entry.doc) {
+				float height = g_markdown.CachedHeight(entry.id, textWidth);
+				if (height < 0.0f) {
+					height = g_markdown.EstimatedHeight(entry.id);
+				}
+				if (height >= 0.0f && !Visible(top, width, height)) {
+					im::Dummy(im::ImVec2{ textWidth, height });
+				} else {
+					g_markdown.Draw(entry.id, *entry.doc, entry.text, textWidth);
+				}
+			} else {
+				im::TextWrapped("%s", entry.text.c_str());
+			}
+			return dot.y;
+		}
+
+		// A reply's answer chips: rounded boxes in a row that wraps, under the reply and past the
+		// gutter. Clickable only when `enabled` (typing, the last entry, nothing chosen); a click sets
+		// actions.choose. The chosen chip keeps an accent border; disabled chips' text goes dim. Off
+		// screen (and not enabled) the row is a Dummy of its last height.
+		void DrawChips(const Entry& entry, float width, bool enabled, Actions& actions) noexcept
+		{
+			const float body = im::GetFontSize();
+			const auto top = im::GetCursorScreenPos();
+			const auto found = g_measured.find(-entry.id);
+			Measured* const measured = found != g_measured.end() ? &found->second : nullptr;
+			if (!enabled && measured && measured->height >= 0.0f && !Visible(top, width, measured->height)) {
+				im::Dummy(im::ImVec2{ width, measured->height });
+				return;
+			}
+			auto* const list = im::GetWindowDrawList();
+			const im::ImFont* font = im::GetFont();
+			const float gutter = std::floor(kGutter * body);
+			const float left = top.x + gutter;
+			const float right = std::max(top.x + width, left + 1.0f);
+			const float padX = std::floor(kChipPadX * body);
+			const float padY = std::floor(kChipPadY * body);
+			const float chipHeight = body + 2.0f * padY;
+			const float gap = std::floor(kChipGap * body);
+			float x = left;
+			float y = top.y;
+			for (std::size_t i = 0; i < entry.options.size(); ++i) {
+				const auto& label = entry.options[i];
+				const char* begin = label.data();
+				const char* end = begin + label.size();
+				// A label too long for the pane is clipped at the chip's padding.
+				const float chipWidth =
+					std::clamp(std::ceil(im::CalcTextSize(begin, end, false, -1.0f).x) + 2.0f * padX, 1.0f, right - left);
+				if (x > left && x + chipWidth > right) {
+					x = left;
+					y += chipHeight + gap;
+				}
+				const im::ImVec2 min{ x, y };
+				const im::ImVec2 max{ x + chipWidth, y + chipHeight };
+				im::SetCursorScreenPos(min);
+				bool hovered = false;
+				if (enabled) {
+					const IdScope id{ static_cast<int>(i) };
+					if (im::InvisibleButton("##chip", im::ImVec2{ chipWidth, chipHeight }, 0)) {
+						actions.choose = Actions::Choice{ entry.id, i };
+					}
+					hovered = im::IsItemHovered(0);
+				} else {
+					im::Dummy(im::ImVec2{ chipWidth, chipHeight });
+				}
+				const bool chosen = entry.chosen >= 0 && static_cast<std::size_t>(entry.chosen) == i;
+				im::ImDrawListManager::AddRectFilled(list, min, max, U32(hovered ? Look::kBoxHover : Look::kBox), kRoundingPx, 0);
+				if (chosen) {
+					im::ImDrawListManager::AddRect(list, min, max, U32(Look::kAccent), kRoundingPx, 0, kChipBorderPx);
+				}
+				const im::ImVec4 clip{ min.x + padX, min.y, max.x - padX, max.y };
+				im::ImDrawListManager::AddText(list, font, body, im::ImVec2{ min.x + padX, min.y + padY },
+					U32(enabled || chosen ? Look::kText : Look::kDim), begin, end, 0.0f, &clip);
+				x += chipWidth + gap;
+			}
+			const float height = y + chipHeight - top.y;
+			if (measured) {
+				*measured = Measured{ width, body, height };
+			}
+			// One item for the row, as tall as the Dummy drawn for it off screen.
+			im::SetCursorScreenPos(top);
+			im::Dummy(im::ImVec2{ width, height });
+		}
+
+		// The working line: the accent star in the gutter, pulsing, then the verb in bold and the
+		// seconds in faint text (g_workingParts, made in UpdateWorking).
+		void DrawWorkingLine() noexcept
+		{
+			auto* const list = im::GetWindowDrawList();
+			const float body = im::GetFontSize();
+			const auto top = im::GetCursorScreenPos();
+			{
+				const Look::FaceScope icons{ Look::Face::Icons };
+				const float starWidth = im::CalcTextSize(kStar, nullptr, false, -1.0f).x;
+				const float starHeight = im::GetFontSize();
+				const float phase = static_cast<float>(SteadyMs() % kPulseMs) / static_cast<float>(kPulseMs);
+				const float pulse = 0.5f + 0.5f * std::sin(phase * 2.0f * std::numbers::pi_v<float>);
+				auto colour = Look::kAccent;
+				colour.w = 0.45f + 0.55f * pulse;
+				im::ImDrawListManager::AddText(list,
+					im::ImVec2{ std::floor(top.x + kDotX * body - starWidth * 0.5f), std::floor(top.y + (body - starHeight) * 0.5f) },
+					U32(colour), kStar, nullptr);
+			}
+			im::SetCursorScreenPos(im::ImVec2{ top.x + std::floor(kGutter * body), top.y });
+			{
+				const Look::FaceScope bold{ Look::Face::Bold };
+				// The body face is current here, so not pushed means the bold face did not load: fall
+				// back to brighter text (spec section 3).
+				std::optional<ColourScope> bright;
+				if (!bold.pushed()) {
+					bright.emplace(Look::kBright);
+				}
+				im::TextUnformatted(g_workingParts.verb.c_str(), nullptr);
+			}
+			im::SameLine(0.0f, -1.0f);
+			const ColourScope faint{ Look::kFaint };
+			im::TextUnformatted(g_workingParts.seconds.c_str(), nullptr);
+		}
+
+		// Every entry, top to bottom, at the full width of the pane (less its scrollbar).
+		void DrawHistory(bool watching, Actions& actions) noexcept
+		{
+			const auto& entries = g_view.entries;
+			const float width = std::floor(std::max(im::GetContentRegionAvail().x, 1.0f));
+			const float gap = std::floor(kEntryGap * im::GetFontSize());
+			const bool haveTimes = g_times.size() == entries.size();
+			std::optional<float> previousDot;  // the dot of the entry before, if it was a reply
+			for (std::size_t i = 0; i < entries.size(); ++i) {
+				const auto& entry = entries[i];
+				const bool user = entry.kind == EntryKind::User;
+				// Keyed by the entry, not its index, which shifts as the history drops its oldest:
+				// message ids positive, reply ids negative (both start at 1).
+				const IdScope id{ user ? entry.id : -entry.id };
+				const char* time = haveTimes ? g_times[i].c_str() : "";
+				if (user || *time != '\0') {
+					DrawTimeRow(entry, time, width, watching, actions);
+				}
+				if (user) {
+					DrawUserBox(entry, width);
+					previousDot.reset();
+				} else {
+					previousDot = DrawReply(entry, width, previousDot);
+					if (!entry.options.empty()) {
+						const bool enabled = !watching && i + 1 == entries.size() && entry.chosen < 0;
+						DrawChips(entry, width, enabled, actions);
+					}
+				}
+				im::Dummy(im::ImVec2{ 0.0f, gap });
 			}
 		}
 
@@ -553,45 +943,12 @@ namespace ClaudeChat::Window
 					}
 				}
 				if (shown) {
-					im::TextDisabled("Status:");
-					im::SameLine(0.0f, -1.0f);
-					im::TextUnformatted(g_view.status.c_str(), nullptr);
-					im::Separator();
-
-					const bool working = g_view.status == kWorkingStatus;
-					if (working && !g_working) {
-						g_workingSince = SteadyMs();
-						g_workingSeed = static_cast<std::uint32_t>(g_workingSince / 7);
-					}
-					g_working = working;
+					// No status line (spec section 3): the working line shows "Claude is working", and
+					// a banner over the prompt box the statuses that need attention.
 					if (im::BeginChild("##history", im::ImVec2{ 0.0f, -footerHeight }, im::ImGuiChildFlags_Border, historyFlags)) {
-						int index = 0;
-						for (const auto& entry : g_view.entries) {
-							im::PushID(index++);
-							if (entry.kind == EntryKind::User) {
-								im::TextDisabled("You (%s)", DeliveryLabel(entry.delivery));
-								if (!watching && entry.delivery == Delivery::NotDelivered) {
-									im::SameLine(0.0f, -1.0f);
-									if (im::SmallButton("Resend")) {
-										actions.resendId = entry.id;
-									}
-								}
-							} else {
-								im::TextDisabled("Claude");
-							}
-							im::TextWrapped("%s", entry.text.c_str());
-							im::Spacing();
-							im::PopID();
-						}
-						if (working) {
-							// The dots sit in a slot as wide as three, so the seconds after them stay still.
-							const auto parts = Working(SteadyMs() - g_workingSince, g_workingSeed);
-							im::TextDisabled("%s", parts.verb.c_str());
-							im::SameLine(0.0f, 0.0f);
-							const float dotsX = im::GetCursorPosX();
-							im::TextDisabled("%s", parts.dots.c_str());
-							im::SameLine(dotsX + im::CalcTextSize("...").x + im::CalcTextSize(" ").x, -1.0f);
-							im::TextDisabled("%s", parts.seconds.c_str());
+						DrawHistory(watching, actions);
+						if (g_working) {
+							DrawWorkingLine();
 						}
 						// Follow new entries while the view is at the bottom (ImGui's console-demo pattern).
 						// Always while watching, which cannot scroll.
@@ -698,6 +1055,15 @@ namespace ClaudeChat::Window
 					sent = true;
 				}
 				g_focusFrames = 3;  // the button took focus; give it back to the input box
+			}
+			if (actions.choose.replyId != 0) {  // an answer chip: its text goes out as a user message
+				if (const auto out = g_model->Choose(actions.choose.replyId, actions.choose.option)) {
+					g_bridge->Emit(*out);
+					g_snapshotDue = true;
+					g_scrollToBottom = true;
+					sent = true;
+				}
+				g_focusFrames = 3;  // the chip took focus; give it back to the input box
 			}
 			// A sent message goes back to watching, so the reply can be read while playing. If nothing
 			// went out the window stays typing, and the focus frames above put the cursor back.
@@ -906,6 +1272,7 @@ namespace ClaudeChat::Window
 			}
 
 			RefreshView();
+			UpdateWorking();
 			Actions actions;
 			DrawWindow(actions);
 			Apply(actions);

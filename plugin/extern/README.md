@@ -93,11 +93,15 @@ The header resolves every function by name with `GetProcAddress`. Each function 
 | `ImGuiMCP::ImDrawListManager::AddCircle` | `ImDrawList_AddCircle` | yes (46) |
 | `ImGuiMCP::ImDrawListManager::AddCircleFilled` | `ImDrawList_AddCircleFilled` | yes (47) |
 | `ImGuiMCP::ImDrawListManager::AddLine` | `ImDrawList_AddLine` | yes (56) |
+| `ImGuiMCP::ImDrawListManager::AddRect` | `ImDrawList_AddRect` | yes (62) |
 | `ImGuiMCP::ImDrawListManager::AddRectFilled` | `ImDrawList_AddRectFilled` | yes (63) |
 | `ImGuiMCP::ImDrawListManager::AddText(ImDrawList*, ImVec2, ImU32, const char*, const char*)` | `ImDrawList_AddText_Vec2` | yes (66) |
+| `ImGuiMCP::ImDrawListManager::AddText(ImDrawList*, const ImFont*, float, ImVec2, ImU32, const char*, const char*, float, const ImVec4*)` | `ImDrawList_AddText_FontPtr` | yes (65) |
 | `ImGuiMCP::ImGuiIOManager::ClearInputKeys` | `ImGuiIO_ClearInputKeys` | yes (214) |
 | `ImGuiMCP::InputTextMultiline` | `igInputTextMultiline` | yes (976) |
+| `ImGuiMCP::InvisibleButton` | `igInvisibleButton` | yes (978) |
 | `ImGuiMCP::IsItemActive` | `igIsItemActive` | yes (990) |
+| `ImGuiMCP::IsItemHovered` | `igIsItemHovered` | yes (996) |
 | `ImGuiMCP::IsKeyDown(ImGuiKey)` | `igIsKeyDown_Nil` | yes (1003) |
 | `ImGuiMCP::IsKeyPressed(ImGuiKey, bool)` | `igIsKeyPressed_Bool` | yes (1004) |
 | `ImGuiMCP::IsKeyReleased(ImGuiKey)` | `igIsKeyReleased_Nil` | yes (1007) |
@@ -114,7 +118,6 @@ The header resolves every function by name with `GetProcAddress`. Each function 
 | `ImGuiMCP::PushStyleVar(ImGuiStyleVar, float)` | `igPushStyleVar_Float` | yes (1128) |
 | `ImGuiMCP::PushStyleVar(ImGuiStyleVar, ImVec2)` | `igPushStyleVar_Vec2` | yes (1129) |
 | `ImGuiMCP::SameLine` | `igSameLine` | yes (1157) |
-| `ImGuiMCP::Separator` | `igSeparator` | yes (1169) |
 | `ImGuiMCP::SetCursorScreenPos` | `igSetCursorScreenPos` | yes (1186) |
 | `ImGuiMCP::SetKeyboardFocusHere` | `igSetKeyboardFocusHere` | yes (1196) |
 | `ImGuiMCP::SetNextWindowFocus` | `igSetNextWindowFocus` | yes (1215) |
@@ -122,7 +125,6 @@ The header resolves every function by name with `GetProcAddress`. Each function 
 | `ImGuiMCP::SetNextWindowSize` | `igSetNextWindowSize` | yes (1219) |
 | `ImGuiMCP::SetScrollHereY` | `igSetScrollHereY` | yes (1227) |
 | `ImGuiMCP::SmallButton` | `igSmallButton` | yes (1284) |
-| `ImGuiMCP::Spacing` | `igSpacing` | yes (1285) |
 | `ImGuiMCP::TableNextColumn` | `igTableNextColumn` | yes (1350) |
 | `ImGuiMCP::TableNextRow` | `igTableNextRow` | yes (1351) |
 | `ImGuiMCP::TextDisabled` | `igTextDisabledV` | yes (1386) |
@@ -138,7 +140,11 @@ Missing names: none. (The `RegisterHudElement` and `IsAnyBlockingWindowOpened` r
 `GetContentRegionAvail`, `GetCursorScreenPos`, `GetFontSize`, `GetItemRectMax`, `GetWindowDrawList`,
 `IsRectVisible`, `PopClipRect`, `PushClipRect`, `SetCursorScreenPos`, `TableNextColumn`, `TableNextRow`
 and the five `ImDrawListManager` rows were added 2026-12-01 for `MarkdownView.cpp`, checked the same
-way against the same DLL, still 1430 named exports.) More broadly, of the 1401 distinct names this
+way against the same DLL, still 1430 named exports. The `InvisibleButton`, `IsItemHovered`,
+`ImDrawListManager::AddRect` and `ImDrawListManager::AddText(ImDrawList*, const ImFont*, ...)` rows were
+added 2026-12-01 for the history's answer chips and user boxes, checked the same way against the same
+DLL, still 1430 named exports; the `Separator` and `Spacing` rows went then, since the status line and
+the old history layout that used them are gone.) More broadly, of the 1401 distinct names this
 header looks up, the installed DLL exports all but `AddWindowWithView`, which the plugin does not
 use.
 

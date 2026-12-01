@@ -41,6 +41,11 @@ namespace ClaudeChat::Look
 	inline constexpr ImGuiMCP::ImVec4 kBannerBg = Rgb(0x2a3043);
 	inline constexpr ImGuiMCP::ImVec4 kBannerText = Rgb(0x8b98be);
 	inline constexpr ImGuiMCP::ImVec4 kAccent = Rgb(0xd97757);  // spinner, prompt border while typing, send button
+	// Not in the palette: a step lighter than kBox, for hovered buttons, answer chips and grips.
+	inline constexpr ImGuiMCP::ImVec4 kBoxHover = Rgb(0x3c3c3c);
+	// Not in the palette: bold and headings when their face did not load (the text grey at full
+	// brightness; spec section 3's fallback).
+	inline constexpr ImGuiMCP::ImVec4 kBright = Rgb(0xffffff);
 
 	// The window background's alpha while watching (typing: opaque). 35% was a touch too light to
 	// read over the game.

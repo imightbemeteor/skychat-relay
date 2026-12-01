@@ -49,8 +49,8 @@ namespace ClaudeChat
 		constexpr int kMaxColumns = 64;
 
 		// Faces that did not load fall back by colour (spec section 3): bold and headings brighter
-		// than the text (the text grey at full brightness), italic dimmer.
-		constexpr im::ImVec4 kBright = Look::Rgb(0xffffff);
+		// than the text (Look::kBright), italic dimmer.
+		using Look::kBright;
 
 		constexpr im::ImU32 U32(const im::ImVec4& colour) { return Look::ToU32(colour); }
 
@@ -119,6 +119,7 @@ namespace ClaudeChat
 	struct DocLayout
 	{
 		float width = 0.0f;
+		float fontSize = 0.0f;  // GetFontSize when Draw built it (the body face's size); part of the cache key
 		std::size_t blockCount = 0;
 		bool failed = false;  // the build threw: draw the fallback text at this width
 		float height = 0.0f;
@@ -700,13 +701,19 @@ namespace ClaudeChat
 
 	void MarkdownView::Draw(int replyId, const Md::Document& doc, std::string_view fallback, float width) noexcept
 	{
+		// Whole pixels, so a sub-pixel change in the pane's width does not rebuild.
+		width = std::floor(width);
+		const float fontSize = im::GetFontSize();
+		const IdScope id{ replyId };
 		std::shared_ptr<DocLayout> layout;
 		try {
 			const auto it = _cache.find(replyId);
-			if (it != _cache.end() && it->second && it->second->width == width && it->second->blockCount == doc.blocks.size()) {
+			if (it != _cache.end() && it->second && it->second->width == width && it->second->fontSize == fontSize &&
+				it->second->blockCount == doc.blocks.size()) {
 				layout = it->second;
 			} else {
 				layout = Build(doc, width);
+				layout->fontSize = fontSize;
 				_cache[replyId] = layout;
 			}
 		} catch (...) {
@@ -714,6 +721,7 @@ namespace ClaudeChat
 			try {
 				auto failed = std::make_shared<DocLayout>();
 				failed->width = width;
+				failed->fontSize = fontSize;
 				failed->blockCount = doc.blocks.size();
 				failed->failed = true;
 				_cache[replyId] = std::move(failed);
@@ -731,7 +739,17 @@ namespace ClaudeChat
 	float MarkdownView::CachedHeight(int replyId, float width) const noexcept
 	{
 		const auto it = _cache.find(replyId);
-		if (it == _cache.end() || !it->second || it->second->failed || it->second->width != width) {
+		if (it == _cache.end() || !it->second || it->second->failed || it->second->width != std::floor(width) ||
+			it->second->fontSize != im::GetFontSize()) {
+			return -1.0f;
+		}
+		return it->second->height;
+	}
+
+	float MarkdownView::EstimatedHeight(int replyId) const noexcept
+	{
+		const auto it = _cache.find(replyId);
+		if (it == _cache.end() || !it->second || it->second->failed) {
 			return -1.0f;
 		}
 		return it->second->height;

@@ -157,9 +157,6 @@ namespace ClaudeChat::Look
 		// ---------------------------------------------------------------------------------------
 
 		constexpr im::ImVec4 kClear{ 0.0f, 0.0f, 0.0f, 0.0f };
-		// Not in the palette: a step lighter than kBox, for hovered buttons and grips.
-		constexpr im::ImVec4 kBoxHover = Rgb(0x3c3c3c);
-
 		struct Colour
 		{
 			im::ImGuiCol index;
