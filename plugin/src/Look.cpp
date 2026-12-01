@@ -16,9 +16,9 @@ namespace ClaudeChat::Look
 
 		enum class Status
 		{
-			Unknown,  // not used yet
+			Unknown,  // not probed yet
 			Loaded,
-			Failed,  // the framework had no font by that name; not tried again
+			Failed,  // the framework had no font by that name (or the probe could not tell); not tried again
 		};
 
 		struct FaceState
@@ -28,6 +28,7 @@ namespace ClaudeChat::Look
 			// The font the last push made current. Only compared, never dereferenced, so a stale
 			// pointer (the framework rebuilt its atlas) cannot crash; the next push refreshes it.
 			im::ImFont* font = nullptr;
+			bool inconclusive = false;  // Failed because the probe had nothing to tell the cases apart with
 		};
 
 		// Indexed by Face. Render thread only.
@@ -43,16 +44,111 @@ namespace ClaudeChat::Look
 
 		im::ImFont* g_iconsFont = nullptr;  // BeginFrame's record of the framework's default font
 		bool g_iconsMissingLogged = false;
+		bool g_probed = false;
 
-		void LogFirstUse(const FaceState& state) noexcept
+		constexpr std::size_t kFirstFileFace = static_cast<std::size_t>(Face::Body);
+
+		// The framework's PushFont by name. False if the wrapper threw: only its std::string can,
+		// before the export is called, so nothing was pushed then.
+		bool CallPushFont(const char* stem) noexcept
+		{
+			try {
+				SKSEMenuFramework::PushFont(stem);
+				return true;
+			} catch (...) {
+				return false;
+			}
+		}
+
+		void LogProbe(const FaceState& state) noexcept
 		{
 			try {
 				if (state.status == Status::Loaded) {
 					spdlog::info("Font {}: loaded", state.stem);
+				} else if (state.inconclusive) {
+					spdlog::warn("Font {}: not loaded; falling back (the probe was inconclusive: no other face "
+					             "loaded to compare with)",
+						state.stem);
 				} else {
 					spdlog::warn("Font {}: not loaded; falling back", state.stem);
 				}
 			} catch (...) {
+			}
+		}
+
+		// Finds out, once, which file faces the framework has loaded, without reading ImGui's font
+		// stack. The framework pushes exactly one font for a loaded name and nothing for an unknown
+		// one, so "the current font did not change" is ambiguous: either nothing was pushed, or the
+		// face IS the current font (say, chosen as the framework's primary font) and was pushed again.
+		//
+		// Pass 1 pushes each face by name. A changed font means loaded: record it and pop. An
+		// unchanged one is left pending, with possibly one push of the current font on the stack
+		// (every such push is the same font, so the current font stays the same through pass 1).
+		// Pass 2 tells each pending face apart by first pushing a loaded face whose font differs
+		// from the current one, then the pending face by name: if the font changes, the face is
+		// loaded (and is the current font), so pass 1 pushed it too: pop three (this push, the
+		// helper, pass 1's push; all pass 1 leftovers are the same font, so the count is what
+		// matters; two if pass 1's call threw before reaching the framework). If not, pop one (the
+		// helper). With no such helper the face is marked Failed and falls back; if it was in fact
+		// the current font, pass 1's push stays on the stack, once per session (accepted: it needs
+		// every loaded face to be the current font).
+		//
+		// Must run inside a window (after Begin): ImGui's PushFont touches the current window's
+		// draw list.
+		void Probe() noexcept
+		{
+			if (g_probed) {
+				return;
+			}
+			g_probed = true;
+			auto* const base = im::GetFont();
+			// Whether pass 1's call reached the framework, so may have left a push of `base`.
+			std::array<bool, std::tuple_size_v<decltype(g_faces)>> called{};
+			for (std::size_t i = kFirstFileFace; i < g_faces.size(); ++i) {
+				auto& state = g_faces[i];
+				called[i] = CallPushFont(state.stem);
+				auto* const after = im::GetFont();
+				if (after != base) {
+					state.status = Status::Loaded;
+					state.font = after;
+					im::PopFont();
+				}
+			}
+			im::ImFont* helper = nullptr;
+			for (std::size_t i = kFirstFileFace; i < g_faces.size(); ++i) {
+				if (g_faces[i].status == Status::Loaded && g_faces[i].font != base) {
+					helper = g_faces[i].font;
+					break;
+				}
+			}
+			for (std::size_t i = kFirstFileFace; i < g_faces.size(); ++i) {
+				auto& state = g_faces[i];
+				if (state.status != Status::Unknown) {
+					continue;
+				}
+				if (!helper) {
+					state.status = Status::Failed;
+					state.inconclusive = true;
+					continue;
+				}
+				im::PushFont(helper);
+				CallPushFont(state.stem);
+				auto* const after = im::GetFont();
+				if (after != helper) {
+					state.status = Status::Loaded;
+					state.font = after;
+					im::PopFont();  // this push
+					im::PopFont();  // the helper
+					if (called[i]) {
+						im::PopFont();  // pass 1's push of the same font
+					}
+				} else {
+					state.status = Status::Failed;
+					im::PopFont();
+				}
+			}
+			for (std::size_t i = kFirstFileFace; i < g_faces.size(); ++i) {
+				LogProbe(g_faces[i]);
 			}
 		}
 
@@ -137,6 +233,11 @@ namespace ClaudeChat::Look
 		g_iconsFont = im::GetFont();
 	}
 
+	void ProbeFaces() noexcept
+	{
+		Probe();
+	}
+
 	FaceScope::FaceScope(Face face) noexcept
 	{
 		auto* const current = im::GetFont();
@@ -154,28 +255,20 @@ namespace ClaudeChat::Look
 			return;
 		}
 
+		Probe();  // a no-op after the first frame
 		auto& state = g_faces[static_cast<std::size_t>(face)];
-		if (state.status == Status::Failed) {
+		if (state.status != Status::Loaded) {
 			return;
 		}
-		if (state.status == Status::Loaded && current == state.font) {
-			return;  // already current (a nested scope): nothing to push or pop
+		if (current == state.font) {
+			return;  // already current (a nested scope, or it is the framework's own font): nothing to push
 		}
-		// The framework pushes nothing for a name it has not loaded (and logs a warning), so success
-		// is the current font changing. Only the std::string the wrapper builds can throw, before
-		// the export is called; nothing is pushed then, and the comparison below says so.
-		try {
-			SKSEMenuFramework::PushFont(state.stem);
-		} catch (...) {
-		}
-		auto* const after = im::GetFont();
-		pushed_ = after != current;
-		if (pushed_) {
-			state.font = after;
-		}
-		if (state.status == Status::Unknown) {
-			state.status = pushed_ ? Status::Loaded : Status::Failed;
-			LogFirstUse(state);
+		// The probe found the name loaded, and the framework pushes exactly one font for a loaded
+		// name, so a call that did not throw pushed one. Its pointer is refreshed each time, in case
+		// the framework rebuilt its atlas.
+		if (CallPushFont(state.stem)) {
+			pushed_ = true;
+			state.font = im::GetFont();
 		}
 	}
 

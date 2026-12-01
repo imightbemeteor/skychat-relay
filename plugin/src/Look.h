@@ -62,10 +62,16 @@ namespace ClaudeChat::Look
 	// default, when our render callback starts) as the Icons face. Never throws.
 	void BeginFrame() noexcept;
 
+	// Once per session, on the first call: finds out which of the five file faces the framework has
+	// loaded (pushing and popping each, balanced), and logs one line per face, "Font <stem>: loaded"
+	// or "Font <stem>: not loaded; falling back". Call inside our window, right after Begin and
+	// before any FaceScope (ImGui's PushFont needs a current window); FaceScope also calls it, as a
+	// safety net. Render thread only; never throws.
+	void ProbeFaces() noexcept;
+
 	// Pushes a face for its lifetime if it is loaded and not already current, and pops only what it
-	// pushed. A face that did not load pushes nothing: the text falls back to the current font. The
-	// first use of each file face logs one line ("Font <stem>: loaded" or "...: not loaded; falling
-	// back"); a face that did not load is not tried again. Render thread only; never throws.
+	// pushed. A face that did not load pushes nothing: the text falls back to the current font, and
+	// the framework is not asked for it again. Render thread only; never throws.
 	class FaceScope
 	{
 	public:

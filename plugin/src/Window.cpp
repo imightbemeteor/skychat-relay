@@ -518,6 +518,7 @@ namespace ClaudeChat::Window
 			const Look::ThemeScope theme{ watching };
 			// No p_open while watching: no X, since nothing in the window can be clicked then.
 			const bool shown = im::Begin(kTitle, watching ? nullptr : &open, windowFlags);
+			Look::ProbeFaces();  // the first frame only: which fonts loaded (inside the window, before any face)
 			{
 				const Look::FaceScope body{ Look::Face::Body };
 				// Measured in the body font and the theme's frame padding, which the footer is drawn in.
