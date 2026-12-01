@@ -64,6 +64,10 @@ namespace ClaudeChat
 		if (last.kind != EntryKind::Assistant || last.id != replyId || last.chosen != -1 || option >= last.options.size()) {
 			return std::nullopt;
 		}
+		// Blank as Send judges it: it would send nothing, so nothing is chosen and the reply stays open.
+		if (IsBlank(last.options[option])) {
+			return std::nullopt;
+		}
 		last.chosen = static_cast<int>(option);
 		const std::string text = last.options[option];  // copy: AddUserLocked may invalidate the reference
 		return AddUserLocked(text, _clock(), true);

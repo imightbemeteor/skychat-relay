@@ -102,10 +102,10 @@ test('reply with options posts them; invalid options are a tool error', () =>
     assert.deepEqual(fake.toolCalls.find((c) => c.text === 'pick').options, ['a', 'b']);
     await client.callTool({ name: 'reply', arguments: { text: 'plain' } });
     assert.ok(!('options' in fake.toolCalls.find((c) => c.text === 'plain')));
-    for (const options of [['one'], ['a', 'b', 'c', 'd', 'e', 'f', 'g'], ['a', ''], ['a', 'x'.repeat(81)], ['a', 2], 'ab']) {
+    for (const options of [['one'], ['a', 'b', 'c', 'd', 'e', 'f', 'g'], ['a', ''], ['a', '   '], ['\t\n', 'b'], ['a', 'x'.repeat(81)], ['a', 2], 'ab']) {
       const res = await client.callTool({ name: 'reply', arguments: { text: 'bad', options } });
       assert.equal(res.isError, true, JSON.stringify(options));
-      assert.match(res.content[0].text, /options must be 2 to 6 strings of 1 to 80 characters/);
+      assert.match(res.content[0].text, /options must be 2 to 6 non-blank strings of 1 to 80 characters/);
     }
     assert.ok(!fake.toolCalls.some((c) => c.text === 'bad'));
   }));

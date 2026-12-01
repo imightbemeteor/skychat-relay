@@ -334,6 +334,23 @@ TEST_CASE("Choose rejects a bad option index")
 	CHECK_FALSE(f.model.Choose(1, 2));
 }
 
+TEST_CASE("Choose refuses a blank option and leaves the reply open")
+{
+	Fixture f;
+	f.model.Post({ "assistant", "pick", std::nullopt, "A", { "  \t", "", "yes" } });
+	CHECK_FALSE(f.model.Choose(1, 0));
+	CHECK_FALSE(f.model.Choose(1, 1));
+	auto view = f.model.Snapshot();
+	REQUIRE(view.entries.size() == 1);
+	CHECK(view.entries[0].chosen == -1);
+	const auto out = f.model.Choose(1, 2);
+	REQUIRE(out);
+	CHECK(out->text == "yes");
+	view = f.model.Snapshot();
+	REQUIRE(view.entries.size() == 2);
+	CHECK(view.entries[0].chosen == 2);
+}
+
 TEST_CASE("Resend of a choice keeps choice")
 {
 	Fixture f;

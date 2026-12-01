@@ -58,7 +58,8 @@ namespace ClaudeChat
 
 		std::optional<Outgoing> Send(std::string_view text);
 		std::optional<Outgoing> Resend(int id);
-		// Succeeds only if reply replyId is the last entry, nothing is chosen yet and option is valid.
+		// Succeeds only if reply replyId is the last entry, nothing is chosen yet and option is valid
+		// and not blank (as Send judges it).
 		std::optional<Outgoing> Choose(int replyId, std::size_t option);
 		std::string Post(const PostArgs& args);  // returns the accepted server id
 		void SetWindowOpen(bool open);           // opening clears unread

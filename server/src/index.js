@@ -47,7 +47,7 @@ const TOOLS = [
           items: { type: 'string', minLength: 1, maxLength: 80 },
           minItems: 2,
           maxItems: 6,
-          description: 'Answer options shown as buttons under the message (2 to 6 strings, up to 80 characters each). A click arrives as the user\'s message marked choice="true".',
+          description: 'Answer options shown as buttons under the message (2 to 6 non-blank strings, up to 80 characters each). A click arrives as the user\'s message marked choice="true".',
         },
       },
       required: ['text'],
