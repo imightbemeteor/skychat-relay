@@ -29,6 +29,7 @@ add_library(claudechat_core STATIC
     src/LockUndo.cpp
     src/Markdown.cpp
     src/Placement.cpp
+    src/SoftWrap.cpp
     src/Version.cpp
     src/Working.cpp)
 target_include_directories(claudechat_core PUBLIC src)
@@ -76,6 +77,7 @@ add_executable(claudechat_tests
     test/LockUndo.test.cpp
     test/Markdown.test.cpp
     test/Placement.test.cpp
+    test/SoftWrap.test.cpp
     test/Version.test.cpp
     test/Working.test.cpp)
 target_link_libraries(claudechat_tests PRIVATE claudechat_core Catch2::Catch2WithMain)

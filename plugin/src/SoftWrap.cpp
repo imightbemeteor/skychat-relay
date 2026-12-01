@@ -1,0 +1,132 @@
+#include "SoftWrap.h"
+
+#include <algorithm>
+#include <utility>
+
+namespace ClaudeChat
+{
+	namespace
+	{
+		// The soft breaks of old carried over to now, by one common prefix and one common suffix:
+		// kept before the changed span, dropped inside it, shifted after it. An offset that no
+		// longer holds '\n' in now is dropped. Keeps the order.
+		std::vector<std::size_t> CarrySoftBreaks(
+			std::string_view old, const std::vector<std::size_t>& soft, std::string_view now)
+		{
+			const std::size_t common = std::min(old.size(), now.size());
+			std::size_t prefix = 0;
+			while (prefix < common && old[prefix] == now[prefix]) {
+				++prefix;
+			}
+			// The suffix may not overlap the prefix in either text.
+			std::size_t suffix = 0;
+			while (suffix < common - prefix &&
+				   old[old.size() - 1 - suffix] == now[now.size() - 1 - suffix]) {
+				++suffix;
+			}
+			const std::size_t oldSuffixStart = old.size() - suffix;
+			const std::size_t nowSuffixStart = now.size() - suffix;
+
+			std::vector<std::size_t> carried;
+			carried.reserve(soft.size());
+			for (const std::size_t offset : soft) {
+				std::size_t moved;
+				if (offset < prefix) {
+					moved = offset;
+				} else if (offset >= oldSuffixStart) {
+					moved = offset - oldSuffixStart + nowSuffixStart;
+				} else {
+					continue;  // inside the changed span
+				}
+				if (moved < now.size() && now[moved] == '\n') {
+					carried.push_back(moved);
+				}
+			}
+			return carried;
+		}
+
+		// Wraps the hard line text[begin, end) greedily, writing soft breaks into text and their
+		// offsets, in order, into soft.
+		void WrapLine(std::span<char> text, std::size_t begin, std::size_t end, float width,
+			const SoftWrap::Measure& measure, std::vector<std::size_t>& soft)
+		{
+			std::size_t lineStart = begin;
+			bool lineHasWord = false;
+			std::size_t pos = begin;
+			while (pos < end) {
+				std::size_t wordStart = pos;
+				while (wordStart < end && text[wordStart] == ' ') {
+					++wordStart;
+				}
+				if (wordStart == end) {
+					return;  // only trailing spaces left
+				}
+				std::size_t wordEnd = wordStart;
+				while (wordEnd < end && text[wordEnd] != ' ') {
+					++wordEnd;
+				}
+				// The first word of a line always stays on it, however wide.
+				if (lineHasWord) {
+					const std::string_view candidate(text.data() + lineStart, wordEnd - lineStart);
+					if (measure(candidate) > width) {
+						// A word precedes this one on the line, so text[wordStart - 1] is a space.
+						text[wordStart - 1] = '\n';
+						soft.push_back(wordStart - 1);
+						lineStart = wordStart;
+					}
+				}
+				lineHasWord = true;
+				pos = wordEnd;
+			}
+		}
+	}
+
+	bool SoftWrap::Reflow(std::span<char> text, float width, const Measure& measure)
+	{
+		const std::string_view now(text.data(), text.size());
+		if (width == _width && now == _last) {
+			return false;
+		}
+
+		const std::string before(now);
+		std::vector<std::size_t> soft = CarrySoftBreaks(_last, _soft, before);
+
+		// Back to the text as typed, then wrap each hard line.
+		for (const std::size_t offset : soft) {
+			text[offset] = ' ';
+		}
+		soft.clear();
+		std::size_t lineBegin = 0;
+		while (lineBegin <= text.size()) {
+			std::size_t lineEnd = lineBegin;
+			while (lineEnd < text.size() && text[lineEnd] != '\n') {
+				++lineEnd;
+			}
+			WrapLine(text, lineBegin, lineEnd, width, measure, soft);
+			lineBegin = lineEnd + 1;
+		}
+
+		_last.assign(text.data(), text.size());
+		_soft = std::move(soft);
+		_width = width;
+		return _last != before;
+	}
+
+	std::string SoftWrap::Unwrap(std::string_view text) const
+	{
+		std::string typed(text);
+		for (const std::size_t offset : _soft) {
+			if (offset < typed.size() && typed[offset] == '\n') {
+				typed[offset] = ' ';
+			}
+		}
+		return typed;
+	}
+
+	void SoftWrap::Clear() noexcept
+	{
+		_last.clear();
+		_soft.clear();
+		_width = std::numeric_limits<float>::quiet_NaN();
+	}
+}
