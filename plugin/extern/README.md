@@ -68,7 +68,6 @@ The header resolves every function by name with `GetProcAddress`. Each function 
 | `ImGuiMCP::BeginChild(const char*, ...)` | `igBeginChild_Str` | yes (507) |
 | `ImGuiMCP::BeginDisabled` | `igBeginDisabled` | yes (512) |
 | `ImGuiMCP::BeginTable` | `igBeginTable` | yes (536) |
-| `ImGuiMCP::Button` | `igButton` | yes (549) |
 | `ImGuiMCP::CalcTextSize` | `igCalcTextSize` | yes (555) |
 | `ImGuiMCP::Dummy` | `igDummy` | yes (693) |
 | `ImGuiMCP::End` | `igEnd` | yes (694) |
@@ -81,12 +80,12 @@ The header resolves every function by name with `GetProcAddress`. Each function 
 | `ImGuiMCP::GetFont` | `igGetFont` | yes (776) |
 | `ImGuiMCP::GetFontSize` | `igGetFontSize` | yes (777) |
 | `ImGuiMCP::GetFrameHeight` | `igGetFrameHeight` | yes (783) |
-| `ImGuiMCP::GetFrameHeightWithSpacing` | `igGetFrameHeightWithSpacing` | yes (784) |
 | `ImGuiMCP::GetIO` | `igGetIO` | yes (791) |
 | `ImGuiMCP::GetItemRectMax` | `igGetItemRectMax` | yes (795) |
 | `ImGuiMCP::GetMainViewport` | `igGetMainViewport` | yes (807) |
 | `ImGuiMCP::GetScrollMaxY` | `igGetScrollMaxY` | yes (817) |
 | `ImGuiMCP::GetScrollY` | `igGetScrollY` | yes (819) |
+| `ImGuiMCP::GetStyle` | `igGetStyle` | yes (822) |
 | `ImGuiMCP::GetWindowDrawList` | `igGetWindowDrawList` | yes (842) |
 | `ImGuiMCP::GetWindowPos` | `igGetWindowPos` | yes (844) |
 | `ImGuiMCP::GetWindowSize` | `igGetWindowSize` | yes (849) |
@@ -144,13 +143,19 @@ way against the same DLL, still 1430 named exports. The `InvisibleButton`, `IsIt
 `ImDrawListManager::AddRect` and `ImDrawListManager::AddText(ImDrawList*, const ImFont*, ...)` rows were
 added 2026-12-01 for the history's answer chips and user boxes, checked the same way against the same
 DLL, still 1430 named exports; the `Separator` and `Spacing` rows went then, since the status line and
-the old history layout that used them are gone.) More broadly, of the 1401 distinct names this
+the old history layout that used them are gone. The `GetStyle` row was added 2026-12-01 for the
+prompt box (the wrap width and the footer's measures), checked the same way against the same DLL,
+still 1430 named exports; the `Button` and `GetFrameHeightWithSpacing` rows went then, since the
+Send and Close buttons and the old footer that used them are gone.) More broadly, of the 1401 distinct names this
 header looks up, the installed DLL exports all but `AddWindowWithView`, which the plugin does not
 use.
 
 Struct layouts the plugin reads or writes through this header must match ImGui 1.90.8 as the
 framework builds it: `ImGuiInputTextCallbackData` (the input box's callback) and `ImGuiViewport`
-(`Pos`, `Size`). Both match the framework's `imgui/imgui.h` field for field. `MarkdownView.cpp` also
+(`Pos`, `Size`). Both match the framework's `imgui/imgui.h` field for field. `Window.cpp` also reads
+`ImGuiStyle`'s `FramePadding`, `ItemSpacing` and `ScrollbarSize` (through `GetStyle()`, for the prompt
+box); the header's `ImGuiStyle` matches Dear ImGui v1.90.8's `imgui.h` field for field from `Alpha`
+through `ScrollbarSize`, on both the `v1.90.8` and `v1.90.8-docking` tags (checked 2026-12-01). `MarkdownView.cpp` also
 reads `ImFont`'s `FontSize` and `Ascent` (through `GetFont()`, to put runs of different faces on one
 baseline); the header's `ImFont` matches Dear ImGui v1.90.8's `imgui.h` field for field (checked
 2026-12-01 against the `v1.90.8` tag).

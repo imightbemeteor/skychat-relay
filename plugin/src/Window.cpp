@@ -7,10 +7,12 @@
 #include "Look.h"
 #include "MarkdownView.h"
 #include "Placement.h"
+#include "SoftWrap.h"
 #include "Working.h"
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cfloat>
 #include <chrono>
 #include <cmath>
@@ -22,6 +24,7 @@
 #include <limits>
 #include <numbers>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -61,13 +64,25 @@ namespace ClaudeChat::Window
 		struct InputState
 		{
 			bool sendOnEnter = false;  // the char filter saw a fresh Enter press
-			bool captured = false;     // CallbackAlways moved the text out of the box
+			bool captured = false;     // the frame's callback moved the text out of the box
 			bool cursorToEnd = false;  // Ctrl+Enter added a line, or typing began again; the box starts at 0 when refocused
 			std::size_t capturedLen = 0;
-			char capturedText[kInputBytes] = {};
+			char capturedText[kInputBytes] = {};  // as the last re-flow left it, soft breaks and all
+			// The soft wrap (spec section 6): the box's text width in the body face, set each frame
+			// before the box is drawn, and whether the next re-flow must redo every line (the font
+			// changed, so the same width measures differently).
+			float wrapWidth = 1.0f;
+			bool forceReflow = true;
 		};
 		char g_input[kInputBytes] = {};
 		InputState g_inputState;
+		// The draft's soft breaks (SoftWrap.h). Re-flowed in InputCallback while the box is active
+		// (ImGui edits its own copy of the text then) and on g_input directly while it is not.
+		SoftWrap g_softWrap;
+		bool g_boxActive = false;  // the typing box was active at the end of the last frame it was drawn
+		// The body face the draft was last wrapped in; a change forces a re-flow.
+		float g_wrapFontSize = -1.0f;
+		const void* g_wrapFont = nullptr;
 		// What is drawn. Can go stale when the framework closes the window itself, which this code
 		// never sees; the open request resets it. The input sink reads the framework's flags instead.
 		Mode g_mode = Mode::Closed;
@@ -171,7 +186,6 @@ namespace ClaudeChat::Window
 			"igBeginChild_Str",
 			"igBeginDisabled",
 			"igBeginTable",
-			"igButton",
 			"igCalcTextSize",
 			"igDummy",
 			"igEnd",
@@ -184,12 +198,12 @@ namespace ClaudeChat::Window
 			"igGetFont",
 			"igGetFontSize",
 			"igGetFrameHeight",
-			"igGetFrameHeightWithSpacing",
 			"igGetIO",
 			"igGetItemRectMax",
 			"igGetMainViewport",
 			"igGetScrollMaxY",
 			"igGetScrollY",
+			"igGetStyle",
 			"igGetWindowDrawList",
 			"igGetWindowPos",
 			"igGetWindowSize",
@@ -334,13 +348,40 @@ namespace ClaudeChat::Window
 			return im::IsKeyPressed(im::ImGuiKey_Enter, repeat) || im::IsKeyPressed(im::ImGuiKey_KeypadEnter, repeat);
 		}
 
+		// The width of a run of the draft in the current font, which is the face the box draws with.
+		float MeasureRun(std::string_view run)
+		{
+			return im::CalcTextSize(run.data(), run.data() + run.size(), false, -1.0f).x;
+		}
+
+		// Re-flows the draft text[0, length) in place at state.wrapWidth (SoftWrap.h): swaps only ' '
+		// and soft '\n', so the length, cursor and selection stay valid. True if any byte changed. A
+		// forced re-flow (the font changed) first unwraps at an unbounded width, since Reflow skips a
+		// text and width it has just seen. Never throws: a failure leaves the rest of the text as it is.
+		bool ReflowDraft(char* text, std::size_t length, InputState& state) noexcept
+		{
+			bool changed = false;
+			try {
+				const SoftWrap::Measure measure{ &MeasureRun };
+				const std::span<char> span{ text, length };
+				if (state.forceReflow) {
+					changed = g_softWrap.Reflow(span, std::numeric_limits<float>::infinity(), measure);
+					state.forceReflow = false;
+				}
+				changed = g_softWrap.Reflow(span, state.wrapWidth, measure) || changed;
+			} catch (...) {
+			}
+			return changed;
+		}
+
 		// Enter sends; Ctrl+Enter adds a line (in DrawWindow). Not Shift+Enter: Community Shaders
 		// (Effects 11 editor) and ENB open their menus on it, and CS then kept Enter's key-up from
 		// reaching the window, so Enter looked held. ImGui's multi-line box inserts '\n' on Enter and
 		// passes it through the char filter first, so the filter swallows it and marks the text for
 		// sending, on a fresh press only (OnNewlineChar). Later in the same InputTextMultiline call,
-		// CallbackAlways hands over the text and empties the box's own buffer: while the box is active
-		// ImGui ignores changes to ours. Called from inside the framework's ImGui; must not throw.
+		// the frame's callback re-flows the text, then hands it over and empties the box's own buffer:
+		// while the box is active ImGui ignores changes to ours. Called from inside the framework's
+		// ImGui; must not throw.
 		int InputCallback(im::ImGuiInputTextCallbackData* data)
 		{
 			auto* state = data ? static_cast<InputState*>(data->UserData) : nullptr;
@@ -362,11 +403,25 @@ namespace ClaudeChat::Window
 				}
 				return 0;
 			}
-			if (data->EventFlag == im::ImGuiInputTextFlags_CallbackAlways && state->cursorToEnd) {
+			// While the box is active ImGui 1.90.8 calls back once a frame after the keys: with
+			// CallbackEdit on a frame that edited the text, CallbackAlways on any other. Both do the
+			// frame's work.
+			if ((data->EventFlag != im::ImGuiInputTextFlags_CallbackAlways &&
+					data->EventFlag != im::ImGuiInputTextFlags_CallbackEdit) ||
+				!data->Buf) {
+				return 0;
+			}
+			if (state->cursorToEnd) {
 				state->cursorToEnd = false;
 				data->CursorPos = data->SelectionStart = data->SelectionEnd = data->BufTextLen;
 			}
-			if (data->EventFlag == im::ImGuiInputTextFlags_CallbackAlways && state->sendOnEnter && data->Buf) {
+			// The soft wrap, on ImGui's copy of the text. When bytes changed ImGui must re-read the
+			// buffer; the cursor and selection offsets it hands back stay valid.
+			const int length = std::clamp(data->BufTextLen, 0, std::max(data->BufSize - 1, 0));
+			if (ReflowDraft(data->Buf, static_cast<std::size_t>(length), *state)) {
+				data->BufDirty = true;
+			}
+			if (state->sendOnEnter) {
 				state->sendOnEnter = false;
 				const auto len = static_cast<std::size_t>(std::clamp(data->BufTextLen, 0, static_cast<int>(kInputBytes) - 1));
 				std::memcpy(state->capturedText, data->Buf, len);
@@ -437,6 +492,7 @@ namespace ClaudeChat::Window
 		void SwitchMode(ModeEvent event)
 		{
 			StepMode(event, EventName(event));
+			g_boxActive = false;  // a switch goes through a frame without the box, which ImGui then deactivates
 			switch (g_mode) {
 			case Mode::Typing:
 				g_window->BlockUserInput = true;
@@ -886,6 +942,297 @@ namespace ClaudeChat::Window
 			}
 		}
 
+		// ---------------------------------------------------------------------------------------
+		// The footer (spec section 3): the status banner, then the prompt box with the draft, its
+		// placeholder and a toolbar (the mode chip and the send button). Render path.
+		// ---------------------------------------------------------------------------------------
+
+		class StyleColour
+		{
+		public:
+			StyleColour(im::ImGuiCol index, const im::ImVec4& colour) noexcept { im::PushStyleColor(index, colour); }
+			~StyleColour() { im::PopStyleColor(1); }
+			StyleColour(const StyleColour&) = delete;
+			StyleColour& operator=(const StyleColour&) = delete;
+		};
+
+		class StyleVar
+		{
+		public:
+			StyleVar(im::ImGuiStyleVar index, float value) noexcept { im::PushStyleVar(index, value); }
+			StyleVar(im::ImGuiStyleVar index, const im::ImVec2& value) noexcept { im::PushStyleVar(index, value); }
+			~StyleVar() { im::PopStyleVar(1); }
+			StyleVar(const StyleVar&) = delete;
+			StyleVar& operator=(const StyleVar&) = delete;
+		};
+
+		// BeginDisabled(false) is balanced by EndDisabled too, so the scope pushes the same in both modes.
+		class DisabledScope
+		{
+		public:
+			explicit DisabledScope(bool disabled) noexcept { im::BeginDisabled(disabled); }
+			~DisabledScope() { im::EndDisabled(); }
+			DisabledScope(const DisabledScope&) = delete;
+			DisabledScope& operator=(const DisabledScope&) = delete;
+		};
+
+		// EndChild is called whatever BeginChild returned, as ImGui requires.
+		class ChildScope
+		{
+		public:
+			ChildScope(const char* id, const im::ImVec2& size, im::ImGuiChildFlags childFlags,
+				im::ImGuiWindowFlags windowFlags) noexcept :
+				open_{ im::BeginChild(id, size, childFlags, windowFlags) }
+			{}
+			~ChildScope() { im::EndChild(); }
+			ChildScope(const ChildScope&) = delete;
+			ChildScope& operator=(const ChildScope&) = delete;
+
+			bool open() const { return open_; }
+
+		private:
+			bool open_;
+		};
+
+		// The relay's status when nothing needs attention; the working line shows kWorkingStatus.
+		constexpr std::string_view kReadyStatus = "ready";
+		constexpr const char* kSendIcon = "\xEF\x81\xA2";  // FontAwesome's arrow-up, U+F062, in the Icons face
+		constexpr const char* kTypingHint = "Enter sends, Ctrl+Enter adds a line, Shift+F10 watches";
+		constexpr const char* kWatchingHint = "Shift+F10 to type";
+
+		// Measures in multiples of the body face's size, as for the history; "px" ones are pixels.
+		constexpr float kBannerPadX = 0.5f;
+		constexpr float kBannerPadY = 0.3f;
+		constexpr float kPromptPad = 0.25f;       // inside the prompt box, around the input and the toolbar
+		constexpr float kToolbarGap = 0.15f;      // between the input and the toolbar
+		constexpr float kSendSide = 1.25f;        // the send button, square; the toolbar's height
+		constexpr float kModeChipPadX = 0.35f;
+		constexpr float kModeChipPadY = 0.1f;
+		constexpr float kPromptBorderPx = 1.5f;   // the accent border while typing
+		constexpr float kInputLines = 3.0f;       // the input's height, in frame heights (as before)
+		// Not in the palette: the send button hovered, a step lighter than the accent.
+		constexpr im::ImVec4 kSendHover = Look::Rgb(0xe3896b);
+
+		// ImGui's undo in the prompt box (Ctrl+Z, Ctrl+Y). On for the in-game check (spec section 6).
+		// ImGui 1.90.8 records each re-flow that changes bytes as an undo step and clears the redo
+		// stack (InputTextReconcileUndoStateAfterUserCallback), and undoing a wrap step brings back a
+		// text the next re-flow wraps again, so Ctrl+Z is expected to stop at the latest wrap change.
+		// If the game shows that, set this false (ImGuiInputTextFlags_NoUndoRedo) and say so in the README.
+		constexpr bool kUndoInBox = true;
+
+		// No banner for "ready" (nothing to say) or "Claude is working" (the working line says it).
+		bool ShowsBanner(std::string_view status)
+		{
+			return !status.empty() && status != kReadyStatus && status != kWorkingStatus;
+		}
+
+		// Blank as ChatModel::Send judges it: nothing but white space, so sending would do nothing.
+		bool IsBlankDraft(const char* text)
+		{
+			for (; *text != '\0'; ++text) {
+				if (std::isspace(static_cast<unsigned char>(*text)) == 0) {
+					return false;
+				}
+			}
+			return true;
+		}
+
+		// The footer's measures, made before the history child, which takes the height left over.
+		// The same in both modes, so the history does not move when typing starts or stops; the
+		// banner adds its height whenever the status needs attention.
+		struct Footer
+		{
+			float width = 1.0f;
+			float bannerHeight = 0.0f;  // 0: no banner
+			float pad = 0.0f;           // the prompt box's padding
+			float inputHeight = 0.0f;
+			float toolbarHeight = 0.0f;
+			float boxHeight = 0.0f;
+			float height = 0.0f;        // below the history: spacing, banner and spacing, box
+		};
+
+		Footer MeasureFooter() noexcept
+		{
+			const auto& style = *im::GetStyle();
+			const float body = im::GetFontSize();
+			Footer footer;
+			footer.width = std::floor(std::max(im::GetContentRegionAvail().x, 1.0f));
+			footer.pad = std::floor(kPromptPad * body);
+			footer.inputHeight = std::floor(im::GetFrameHeight() * kInputLines);
+			footer.toolbarHeight = std::floor(kSendSide * body);
+			footer.boxHeight =
+				2.0f * footer.pad + footer.inputHeight + std::floor(kToolbarGap * body) + footer.toolbarHeight;
+			footer.height = style.ItemSpacing.y + footer.boxHeight;
+			const std::string& status = g_view.status;
+			if (ShowsBanner(status)) {
+				const float textWidth = std::max(footer.width - 2.0f * std::floor(kBannerPadX * body), 1.0f);
+				const float textHeight = im::CalcTextSize(status.data(), status.data() + status.size(), false, textWidth).y;
+				footer.bannerHeight = textHeight + 2.0f * std::floor(kBannerPadY * body);
+				footer.height += footer.bannerHeight + style.ItemSpacing.y;
+			}
+			return footer;
+		}
+
+		// The status banner: a rounded strip with the status wrapped inside, as MeasureFooter measured it.
+		void DrawBanner(const Footer& footer) noexcept
+		{
+			const std::string& status = g_view.status;
+			const float body = im::GetFontSize();
+			const auto top = im::GetCursorScreenPos();
+			const float padX = std::floor(kBannerPadX * body);
+			const float padY = std::floor(kBannerPadY * body);
+			auto* const list = im::GetWindowDrawList();
+			im::ImDrawListManager::AddRectFilled(list, top, im::ImVec2{ top.x + footer.width, top.y + footer.bannerHeight },
+				U32(Look::kBannerBg), kRoundingPx, 0);
+			im::ImDrawListManager::AddText(list, im::GetFont(), body, im::ImVec2{ top.x + padX, top.y + padY },
+				U32(Look::kBannerText), status.data(), status.data() + status.size(), std::max(footer.width - 2.0f * padX, 1.0f),
+				nullptr);
+			im::Dummy(im::ImVec2{ footer.width, footer.bannerHeight });
+		}
+
+		// The draft box itself, inside the prompt box at the cursor: transparent, so the prompt box
+		// shows through. Typing: the live box (focus frames, Enter, Ctrl+Enter, gamepad validate).
+		// Watching: a read-only copy under another id, so ImGui's state for the live one is untouched.
+		void DrawInput(const Footer& footer, bool watching, Actions& actions) noexcept
+		{
+			const StyleColour frame{ im::ImGuiCol_FrameBg, im::ImVec4{ 0.0f, 0.0f, 0.0f, 0.0f } };
+			const StyleColour border{ im::ImGuiCol_Border, im::ImVec4{ 0.0f, 0.0f, 0.0f, 0.0f } };
+			// The theme's grab is the box colour, which would not show on the prompt box.
+			const StyleColour grab{ im::ImGuiCol_ScrollbarGrab, Look::kBoxHover };
+			const StyleColour grabHovered{ im::ImGuiCol_ScrollbarGrabHovered, Look::kDim };
+			const StyleColour grabActive{ im::ImGuiCol_ScrollbarGrabActive, Look::kDim };
+			const im::ImVec2 size{ -FLT_MIN, footer.inputHeight };
+			if (watching) {
+				im::InputTextMultiline("##draft", g_input, sizeof g_input, size, im::ImGuiInputTextFlags_ReadOnly, nullptr, nullptr);
+				g_boxActive = false;
+				return;
+			}
+			if (g_focusFrames > 0) {
+				im::SetKeyboardFocusHere(0);  // takes effect a frame later, so it is repeated until the box is active
+			}
+			// EnterReturnsTrue: InputTextMultiline returns true for Ctrl+Enter, which adds a line,
+			// and a gamepad "validate", which sends. Plain Enter is handled in InputCallback.
+			im::ImGuiInputTextFlags flags = im::ImGuiInputTextFlags_EnterReturnsTrue | im::ImGuiInputTextFlags_CallbackCharFilter |
+			                                im::ImGuiInputTextFlags_CallbackAlways | im::ImGuiInputTextFlags_CallbackEdit;
+			if constexpr (!kUndoInBox) {
+				flags |= im::ImGuiInputTextFlags_NoUndoRedo;
+			}
+			if (im::InputTextMultiline("##message", g_input, sizeof g_input, size, flags, &InputCallback, &g_inputState)) {
+				if (im::IsKeyDown(im::ImGuiMod_Ctrl)) {
+					actions.newline = true;
+				} else {
+					actions.send = true;
+				}
+			}
+			g_inputState.sendOnEnter = false;
+			g_boxActive = im::IsItemActive();
+			if (g_boxActive) {
+				g_focusFrames = 0;
+			} else if (g_focusFrames > 0) {
+				--g_focusFrames;
+			}
+		}
+
+		// The toolbar along the prompt box's bottom edge: the mode chip on the left, the send button
+		// on the right. The button is greyed out, and not a button, while watching or with a blank draft.
+		void DrawToolbar(const Footer& footer, im::ImVec2 inputTop, float inputWidth, bool watching, Actions& actions) noexcept
+		{
+			const auto& style = *im::GetStyle();
+			auto* const list = im::GetWindowDrawList();
+			const float body = im::GetFontSize();
+			const float top = inputTop.y + footer.inputHeight + std::floor(kToolbarGap * body);
+			const float side = footer.toolbarHeight;
+
+			// The chip's text lines up with the draft's.
+			const char* label = watching ? "watching" : "typing";
+			const float padX = std::floor(kModeChipPadX * body);
+			const float padY = std::floor(kModeChipPadY * body);
+			const im::ImVec2 chipSize{ std::ceil(im::CalcTextSize(label, nullptr, false, -1.0f).x) + 2.0f * padX, body + 2.0f * padY };
+			const im::ImVec2 chip{ inputTop.x + std::max(style.FramePadding.x - padX, 0.0f), top + std::floor((side - chipSize.y) * 0.5f) };
+			im::SetCursorScreenPos(chip);
+			im::Dummy(chipSize);
+			im::ImDrawListManager::AddRectFilled(list, chip, im::ImVec2{ chip.x + chipSize.x, chip.y + chipSize.y },
+				U32(Look::kBoxHover), kRoundingPx, 0);
+			im::ImDrawListManager::AddText(list, im::GetFont(), body, im::ImVec2{ chip.x + padX, chip.y + padY }, U32(Look::kDim),
+				label, nullptr, 0.0f, nullptr);
+
+			const im::ImVec2 send{ inputTop.x + inputWidth - side, top };
+			const bool enabled = !watching && !IsBlankDraft(g_input);
+			bool hovered = false;
+			im::SetCursorScreenPos(send);
+			if (enabled) {
+				if (im::InvisibleButton("##send", im::ImVec2{ side, side }, 0)) {
+					actions.send = true;
+				}
+				hovered = im::IsItemHovered(0);
+			} else {
+				im::Dummy(im::ImVec2{ side, side });
+			}
+			const auto fill = enabled ? (hovered ? kSendHover : Look::kAccent) : Look::kBoxHover;
+			im::ImDrawListManager::AddRectFilled(list, send, im::ImVec2{ send.x + side, send.y + side }, U32(fill), kRoundingPx, 0);
+			const Look::FaceScope icons{ Look::Face::Icons };
+			const auto icon = im::CalcTextSize(kSendIcon, nullptr, false, -1.0f);
+			im::ImDrawListManager::AddText(list,
+				im::ImVec2{ std::floor(send.x + (side - icon.x) * 0.5f), std::floor(send.y + (side - icon.y) * 0.5f) },
+				U32(enabled ? Look::kBright : Look::kFaint), kSendIcon, nullptr);
+		}
+
+		// The prompt box: a rounded box-coloured child, with an accent border while typing and none
+		// while watching (the same pushes in both), holding the draft, its placeholder and the toolbar.
+		// Watching greys it out (BeginDisabled) and the child takes no input.
+		void DrawPromptBox(const Footer& footer, bool watching, Actions& actions) noexcept
+		{
+			const DisabledScope disabled{ watching };
+			const StyleColour background{ im::ImGuiCol_ChildBg, Look::kBox };
+			const StyleColour border{ im::ImGuiCol_Border, Look::kAccent };
+			const StyleVar borderSize{ im::ImGuiStyleVar_ChildBorderSize, watching ? 0.0f : kPromptBorderPx };
+			const StyleVar padding{ im::ImGuiStyleVar_WindowPadding, im::ImVec2{ footer.pad, footer.pad } };
+			im::ImGuiWindowFlags flags = im::ImGuiWindowFlags_NoScrollbar | im::ImGuiWindowFlags_NoScrollWithMouse;
+			if (watching) {
+				flags |= im::ImGuiWindowFlags_NoInputs;  // a child window does not inherit NoInputs
+			}
+			// AlwaysUseWindowPadding: without a border (watching) a child drops its padding.
+			const ChildScope box{ "##prompt", im::ImVec2{ 0.0f, footer.boxHeight },
+				im::ImGuiChildFlags_Border | im::ImGuiChildFlags_AlwaysUseWindowPadding, flags };
+			if (!box.open()) {
+				return;
+			}
+			const auto& style = *im::GetStyle();
+			const float body = im::GetFontSize();
+			const float inputWidth = std::floor(std::max(im::GetContentRegionAvail().x, 1.0f));
+			const auto inputTop = im::GetCursorScreenPos();
+
+			// The soft wrap's width: the input's text area, less a scrollbar (whether shown or not, so
+			// the wrap does not change when it appears), the frame padding on both sides, and a space,
+			// so a trailing space and the cursor still fit without scrolling sideways.
+			const float space = im::CalcTextSize(" ", nullptr, false, -1.0f).x;
+			g_inputState.wrapWidth =
+				std::floor(std::max(inputWidth - style.ScrollbarSize - 2.0f * style.FramePadding.x - space, 1.0f));
+			const void* font = im::GetFont();
+			if (body != g_wrapFontSize || font != g_wrapFont) {
+				g_wrapFontSize = body;
+				g_wrapFont = font;
+				g_inputState.forceReflow = true;
+			}
+			// While the box is not active ImGui draws g_input and runs no callback, so the draft is
+			// re-flowed here (a kept draft at a new width, or Ctrl+Enter's line).
+			if (watching || !g_boxActive) {
+				ReflowDraft(g_input, std::strlen(g_input), g_inputState);
+			}
+			DrawInput(footer, watching, actions);
+
+			// The placeholder: ImGui 1.90.8's multi-line box has no hint, so it is drawn under the
+			// (transparent) box at its text origin.
+			if (g_input[0] == '\0') {
+				const im::ImVec2 origin{ inputTop.x + style.FramePadding.x, inputTop.y + style.FramePadding.y };
+				const im::ImVec4 clip{ inputTop.x, inputTop.y, inputTop.x + inputWidth, inputTop.y + footer.inputHeight };
+				im::ImDrawListManager::AddText(im::GetWindowDrawList(), im::GetFont(), body, origin, U32(Look::kFaint),
+					watching ? kWatchingHint : kTypingHint, nullptr,
+					std::max(inputWidth - 2.0f * style.FramePadding.x, 1.0f), &clip);
+			}
+			DrawToolbar(footer, inputTop, inputWidth, watching, actions);
+		}
+
 		// Between Begin and End only ImGui calls and reads of g_view: nothing that can throw, so End
 		// is always reached. Watching draws the same window see-through and the same size,
 		// with the footer greyed out and read-only: the framework gives ImGui no input then, and the
@@ -931,9 +1278,7 @@ namespace ClaudeChat::Window
 			{
 				const Look::FaceScope body{ Look::Face::Body };
 				// Measured in the body font and the theme's frame padding, which the footer is drawn in.
-				const float inputHeight = im::GetFrameHeight() * 3.0f;
-				// The same in both modes, so the history does not move when typing starts or stops.
-				const float footerHeight = inputHeight + im::GetFrameHeightWithSpacing() * 2.0f;
+				const Footer footer = MeasureFooter();
 				{
 					const auto pos = im::GetWindowPos();
 					const auto size = im::GetWindowSize();
@@ -945,7 +1290,7 @@ namespace ClaudeChat::Window
 				if (shown) {
 					// No status line (spec section 3): the working line shows "Claude is working", and
 					// a banner over the prompt box the statuses that need attention.
-					if (im::BeginChild("##history", im::ImVec2{ 0.0f, -footerHeight }, im::ImGuiChildFlags_Border, historyFlags)) {
+					if (im::BeginChild("##history", im::ImVec2{ 0.0f, -footer.height }, im::ImGuiChildFlags_Border, historyFlags)) {
 						DrawHistory(watching, actions);
 						if (g_working) {
 							DrawWorkingLine();
@@ -958,52 +1303,13 @@ namespace ClaudeChat::Window
 					}
 					im::EndChild();
 
-					if (watching) {
-						// The typing footer, greyed out and read-only, with the draft in the box. A different
-						// id from the typing box, so ImGui's state for that one is not touched.
-						im::BeginDisabled(true);
-						im::InputTextMultiline("##draft", g_input, sizeof g_input, im::ImVec2{ -FLT_MIN, inputHeight },
-							im::ImGuiInputTextFlags_ReadOnly, nullptr, nullptr);
-						im::Button("Send", im::ImVec2{ 0.0f, 0.0f });
-						im::SameLine(0.0f, -1.0f);
-						im::Button("Close", im::ImVec2{ 0.0f, 0.0f });
-						im::EndDisabled();
-						im::SameLine(0.0f, -1.0f);
-						im::TextDisabled("Shift+F10 to type");
-					} else {
-						if (g_focusFrames > 0) {
-							im::SetKeyboardFocusHere(0);  // takes effect a frame later, so it is repeated until the box is active
-						}
-						// EnterReturnsTrue: InputTextMultiline returns true for Ctrl+Enter, which adds a line,
-						// and a gamepad "validate", which sends. Plain Enter is handled in InputCallback.
-						const im::ImGuiInputTextFlags flags = im::ImGuiInputTextFlags_EnterReturnsTrue |
-						                                      im::ImGuiInputTextFlags_CallbackCharFilter |
-						                                      im::ImGuiInputTextFlags_CallbackAlways;
-						if (im::InputTextMultiline("##message", g_input, sizeof g_input, im::ImVec2{ -FLT_MIN, inputHeight },
-								flags, &InputCallback, &g_inputState)) {
-							if (im::IsKeyDown(im::ImGuiMod_Ctrl)) {
-								actions.newline = true;
-							} else {
-								actions.send = true;
-							}
-						}
-						g_inputState.sendOnEnter = false;
-						if (im::IsItemActive()) {
-							g_focusFrames = 0;
-						} else if (g_focusFrames > 0) {
-							--g_focusFrames;
-						}
-
-						if (im::Button("Send", im::ImVec2{ 0.0f, 0.0f })) {
-							actions.send = true;
-						}
-						im::SameLine(0.0f, -1.0f);
-						if (im::Button("Close", im::ImVec2{ 0.0f, 0.0f })) {
-							actions.close = true;
-						}
-						im::SameLine(0.0f, -1.0f);
-						im::TextDisabled("Enter sends, Ctrl+Enter adds a line, Shift+F10 watches");
+					// The footer: the banner when the status needs attention, then the prompt box.
+					// No Send or Close button: the send button is in the box's toolbar, and the title
+					// bar's X and Escape close.
+					if (footer.bannerHeight > 0.0f) {
+						DrawBanner(footer);
 					}
+					DrawPromptBox(footer, watching, actions);
 				}
 			}
 			im::End();
@@ -1030,15 +1336,22 @@ namespace ClaudeChat::Window
 		void Apply(const Actions& actions)
 		{
 			bool sent = false;
+			// Both send paths send the text as typed: the soft breaks go back to spaces. Each text is
+			// the one the last re-flow left, which Unwrap needs; then the soft-break record goes.
 			if (g_inputState.captured) {  // Enter: the box kept focus and is already empty
 				g_inputState.captured = false;
-				sent |= SendText(std::string_view{ g_inputState.capturedText, g_inputState.capturedLen });
+				const auto typed = g_softWrap.Unwrap(std::string_view{ g_inputState.capturedText, g_inputState.capturedLen });
+				g_softWrap.Clear();
+				sent |= SendText(typed);
 			}
-			if (actions.send) {  // Send button, gamepad validate: the box has lost focus, so ours is the text
-				sent |= SendText(std::string_view{ g_input, std::strlen(g_input) });
+			if (actions.send) {  // send button, gamepad validate: the box has lost focus, so ours is the text
+				const auto typed = g_softWrap.Unwrap(std::string_view{ g_input, std::strlen(g_input) });
 				g_input[0] = '\0';
+				g_softWrap.Clear();
+				sent |= SendText(typed);
 				g_focusFrames = 3;
 			}
+			// A hard break: the next re-flow (on g_input, the box being inactive) sees it as typed.
 			if (actions.newline) {  // Ctrl+Enter validated the box, so it lost focus: add the line to ours
 				if (const auto len = std::strlen(g_input); len + 1 < sizeof g_input) {
 					g_input[len] = '\n';
@@ -1360,8 +1673,8 @@ namespace ClaudeChat::Window
 		spdlog::info("Registered window \"{}\" and HUD element {} with SKSE Menu Framework", kTitle, g_hudElementId);
 		if (g_hotkeyKey == im::ImGuiKey_None) {
 			spdlog::info("Hotkey 0x{:02X} is not an F-key, Pause or Scroll Lock, so it opens the window and switches "
-			             "it to typing but cannot switch back to watching; sending does, and Escape or the Close "
-			             "button closes it",
+			             "it to typing but cannot switch back to watching; sending does, and Escape or the title "
+			             "bar's X closes it",
 				hotkey.key);
 		}
 		return true;
