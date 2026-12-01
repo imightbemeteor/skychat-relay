@@ -16,7 +16,7 @@ GPL-3.0 and is not vendored). `SKSEMenuFramework.h` comes from an MIT-licensed r
 
 `DevBenchAPI.cpp` is compiled into `ClaudeChat.dll`. `SKSEMenuFramework.h` (SKSE Menu Framework 3)
 has `#pragma once` but expects `<atomic>`, `<filesystem>` and CommonLibSSE's `RE::InputEvent` to be
-declared before it; only `src/Window.cpp` includes it.
+declared before it; only `src/Window.cpp` and `src/Look.h` (so `src/Look.cpp`) include it.
 
 ## Why the SKSE Menu Framework 3 header
 
@@ -42,8 +42,8 @@ both pointers. It does the same for `RegisterHudElement` (the header's `HudEleme
 id and unregisters in its destructor), so it can keep the id, and for `IsAnyBlockingWindowOpened`.
 Before registering anything, `Window::Install` also checks that the framework DLL is loaded and that
 every export in its `kRequiredExports` array (the export column of the table below) exists; if not,
-it logs the missing names and the plugin stays inert. The array and the table must list the same
-names.
+it logs the missing names and the plugin stays inert. The array is the one list for the whole DLL
+(`Window.cpp` and `Look.cpp`). The array and the table must list the same names.
 
 ## Export check against the installed SKSE Menu Framework
 
@@ -53,14 +53,15 @@ Checked 2026-11-26 with `dumpbin /exports` (VS 2022 Build Tools, read-only) agai
 `CMakeLists.txt` in the framework source, `QTR-Modding/SKSE-Menu-Framework-3` at `59a14ce1`;
 1430 named exports). The framework is built with Dear ImGui 1.90.8 (16-bit `ImWchar`).
 
-The header resolves every function by name with `GetProcAddress`. Each function `Window.cpp`
-calls, the export it looks up, and whether the DLL exports it:
+The header resolves every function by name with `GetProcAddress`. Each function `Window.cpp` and
+`Look.cpp` call, the export it looks up, and whether the DLL exports it:
 
 | Header function | Export looked up | In DLL (ordinal) |
 | --- | --- | --- |
 | `GetMenuFrameworkFunction<AddWindowFunction>("AddWindow")` | `AddWindow` | yes (2) |
 | `GetMenuFrameworkFunction<RegisterHudElementFuction>("RegisterHudElement")` | `RegisterHudElement` | yes (484) |
 | `GetMenuFrameworkFunction<IsAnyBlockingWindowOpenedFuction>("IsAnyBlockingWindowOpened")` | `IsAnyBlockingWindowOpened` | yes (471) |
+| `SKSEMenuFramework::PushFont(std::string)` | `PushFont` | yes (478) |
 | `SKSEMenuFramework::IsInstalled` | none (checks that the DLL file exists) | n/a |
 | `ImGuiMCP::Begin` | `igBegin` | yes (504) |
 | `ImGuiMCP::BeginChild(const char*, ...)` | `igBeginChild_Str` | yes (507) |
@@ -71,6 +72,7 @@ calls, the export it looks up, and whether the DLL exports it:
 | `ImGuiMCP::EndChild` | `igEndChild` | yes (695) |
 | `ImGuiMCP::EndDisabled` | `igEndDisabled` | yes (699) |
 | `ImGuiMCP::GetCursorPosX` | `igGetCursorPosX` | yes (767) |
+| `ImGuiMCP::GetFont` | `igGetFont` | yes (776) |
 | `ImGuiMCP::GetFrameHeight` | `igGetFrameHeight` | yes (783) |
 | `ImGuiMCP::GetFrameHeightWithSpacing` | `igGetFrameHeightWithSpacing` | yes (784) |
 | `ImGuiMCP::GetIO` | `igGetIO` | yes (791) |
@@ -85,12 +87,18 @@ calls, the export it looks up, and whether the DLL exports it:
 | `ImGuiMCP::IsKeyDown(ImGuiKey)` | `igIsKeyDown_Nil` | yes (1003) |
 | `ImGuiMCP::IsKeyPressed(ImGuiKey, bool)` | `igIsKeyPressed_Bool` | yes (1004) |
 | `ImGuiMCP::IsKeyReleased(ImGuiKey)` | `igIsKeyReleased_Nil` | yes (1007) |
+| `ImGuiMCP::PopFont` | `igPopFont` | yes (1103) |
 | `ImGuiMCP::PopID` | `igPopID` | yes (1104) |
+| `ImGuiMCP::PopStyleColor` | `igPopStyleColor` | yes (1107) |
+| `ImGuiMCP::PopStyleVar` | `igPopStyleVar` | yes (1108) |
+| `ImGuiMCP::PushFont(ImFont*)` | `igPushFont` | yes (1117) |
 | `ImGuiMCP::PushID(int)` | `igPushID_Int` | yes (1118) |
+| `ImGuiMCP::PushStyleColor(ImGuiCol, ImVec4)` | `igPushStyleColor_Vec4` | yes (1127) |
+| `ImGuiMCP::PushStyleVar(ImGuiStyleVar, float)` | `igPushStyleVar_Float` | yes (1128) |
+| `ImGuiMCP::PushStyleVar(ImGuiStyleVar, ImVec2)` | `igPushStyleVar_Vec2` | yes (1129) |
 | `ImGuiMCP::SameLine` | `igSameLine` | yes (1157) |
 | `ImGuiMCP::Separator` | `igSeparator` | yes (1169) |
 | `ImGuiMCP::SetKeyboardFocusHere` | `igSetKeyboardFocusHere` | yes (1196) |
-| `ImGuiMCP::SetNextWindowBgAlpha` | `igSetNextWindowBgAlpha` | yes (1210) |
 | `ImGuiMCP::SetNextWindowFocus` | `igSetNextWindowFocus` | yes (1215) |
 | `ImGuiMCP::SetNextWindowPos` | `igSetNextWindowPos` | yes (1216) |
 | `ImGuiMCP::SetNextWindowSize` | `igSetNextWindowSize` | yes (1219) |
@@ -103,7 +111,10 @@ calls, the export it looks up, and whether the DLL exports it:
 
 Missing names: none. (The `RegisterHudElement` and `IsAnyBlockingWindowOpened` rows were added
 2026-11-29, checked the same way against the same DLL, still 1430 named exports; so were the
-`BeginDisabled`, `EndDisabled`, `CalcTextSize`, `GetCursorPosX`, `GetIO`, `ClearInputKeys`, `GetWindowPos` and `GetWindowSize` rows, later that day.) More broadly, of the 1401 distinct names this
+`BeginDisabled`, `EndDisabled`, `CalcTextSize`, `GetCursorPosX`, `GetIO`, `ClearInputKeys`, `GetWindowPos` and `GetWindowSize` rows, later that day. The `PushFont`, `GetFont`, `PopFont`, `PushFont(ImFont*)`,
+`PushStyleColor`, `PopStyleColor`, `PushStyleVar` and `PopStyleVar` rows were added 2026-11-30 for
+`Look.cpp`, checked the same way against the same DLL, still 1430 named exports; the
+`SetNextWindowBgAlpha` row went then, since `Look::ThemeScope` now sets the watching alpha.) More broadly, of the 1401 distinct names this
 header looks up, the installed DLL exports all but `AddWindowWithView`, which the plugin does not
 use.
 

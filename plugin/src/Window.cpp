@@ -3,6 +3,7 @@
 #include "ChatMode.h"
 #include "EnterKey.h"
 #include "LockUndo.h"
+#include "Look.h"
 #include "Placement.h"
 #include "Working.h"
 
@@ -21,7 +22,8 @@
 #include <utility>
 
 // The v3 header looks the framework DLL up on first use and caches each function pointer in a
-// function-local static, so nothing in this file may call into it before kPostLoad.
+// function-local static, so nothing in this file may call into it before kPostLoad. (Look.h
+// includes it too.)
 #include <SKSEMenuFramework.h>
 
 namespace ClaudeChat::Window
@@ -35,7 +37,6 @@ namespace ClaudeChat::Window
 		constexpr std::size_t kInputBytes = 16 * 1024;
 		constexpr int64_t kToggleDebounceMs = 300;
 		constexpr auto kSnapshotInterval = std::chrono::milliseconds{ 100 };
-		constexpr float kWatchingBgAlpha = 0.5f;  // 35% was a touch too light to read over the game
 
 		// Set once in Install (kPostLoad), read afterwards.
 		ChatModel* g_model = nullptr;
@@ -124,11 +125,12 @@ namespace ClaudeChat::Window
 			int resendId = 0;
 		};
 
-		// Every framework export this file uses: AddWindow, RegisterHudElement,
-		// IsAnyBlockingWindowOpened and the export behind each ImGuiMCP:: wrapper called below (see
-		// plugin/extern/README.md, whose table must list the same names). The wrappers call their
-		// export without a null check, so Install refuses to register the window unless all of them
-		// exist. Keep this list in step with the im:: calls in this file.
+		// Every framework export the DLL uses: AddWindow, RegisterHudElement,
+		// IsAnyBlockingWindowOpened, the framework's PushFont, and the export behind each ImGuiMCP::
+		// wrapper called below and in Look.cpp (see plugin/extern/README.md, whose table must list
+		// the same names). The wrappers call their export without a null check, so Install refuses
+		// to register the window unless all of them exist. Keep this list in step with the
+		// framework calls in both files.
 		constexpr const char* kRequiredExports[] = {
 			"AddWindow",
 			"igBegin",
@@ -140,6 +142,7 @@ namespace ClaudeChat::Window
 			"igEndChild",
 			"igEndDisabled",
 			"igGetCursorPosX",
+			"igGetFont",
 			"igGetFrameHeight",
 			"igGetFrameHeightWithSpacing",
 			"igGetIO",
@@ -153,12 +156,18 @@ namespace ClaudeChat::Window
 			"igIsKeyDown_Nil",
 			"igIsKeyPressed_Bool",
 			"igIsKeyReleased_Nil",
+			"igPopFont",
 			"igPopID",
+			"igPopStyleColor",
+			"igPopStyleVar",
+			"igPushFont",
 			"igPushID_Int",
+			"igPushStyleColor_Vec4",
+			"igPushStyleVar_Float",
+			"igPushStyleVar_Vec2",
 			"igSameLine",
 			"igSeparator",
 			"igSetKeyboardFocusHere",
-			"igSetNextWindowBgAlpha",
 			"igSetNextWindowFocus",
 			"igSetNextWindowPos",
 			"igSetNextWindowSize",
@@ -170,6 +179,7 @@ namespace ClaudeChat::Window
 			"igTextWrappedV",
 			"ImGuiIO_ClearInputKeys",
 			"IsAnyBlockingWindowOpened",
+			"PushFont",
 			"RegisterHudElement",
 		};
 
@@ -473,10 +483,9 @@ namespace ClaudeChat::Window
 		// flags keep the window from taking clicks or focus should it get some, so nothing in it could be used.
 		void DrawWindow(Actions& actions)
 		{
+			// First, while the framework's default font (the one with the icons) is still current.
+			Look::BeginFrame();
 			const bool watching = g_mode == Mode::Watching;
-			const float inputHeight = im::GetFrameHeight() * 3.0f;
-			// The same in both modes, so the history does not move when typing starts or stops.
-			const float footerHeight = inputHeight + im::GetFrameHeightWithSpacing() * 2.0f;
 
 			// First use: centred, 45% x 60% of the screen (the framework's font is large by default).
 			// Later launches: where it was last left, fitted onto the screen.
@@ -498,116 +507,126 @@ namespace ClaudeChat::Window
 			im::ImGuiWindowFlags windowFlags = im::ImGuiWindowFlags_NoCollapse;
 			im::ImGuiWindowFlags historyFlags = im::ImGuiWindowFlags_None;
 			if (watching) {
-				im::SetNextWindowBgAlpha(kWatchingBgAlpha);
+				// The see-through background (Look::kWatchingBgAlpha) comes from the ThemeScope below.
 				windowFlags |= im::ImGuiWindowFlags_NoInputs | im::ImGuiWindowFlags_NoFocusOnAppearing |
 				               im::ImGuiWindowFlags_NoBringToFrontOnFocus;
 				historyFlags = im::ImGuiWindowFlags_NoInputs;  // a child window does not inherit NoInputs
 			}
 			bool open = true;
+			// The theme wraps Begin and End and is popped after End; the body font is pushed inside
+			// Begin and popped before End (the scopes' destruction order). Same pushes in both modes.
+			const Look::ThemeScope theme{ watching };
 			// No p_open while watching: no X, since nothing in the window can be clicked then.
 			const bool shown = im::Begin(kTitle, watching ? nullptr : &open, windowFlags);
 			{
-				const auto pos = im::GetWindowPos();
-				const auto size = im::GetWindowSize();
-				const Placement current{ pos.x, pos.y, size.x, size.y };
-				if (g_placementSaver.Observe(current, SteadyMs())) {
-					SavePlacement(current);
+				const Look::FaceScope body{ Look::Face::Body };
+				// Measured in the body font and the theme's frame padding, which the footer is drawn in.
+				const float inputHeight = im::GetFrameHeight() * 3.0f;
+				// The same in both modes, so the history does not move when typing starts or stops.
+				const float footerHeight = inputHeight + im::GetFrameHeightWithSpacing() * 2.0f;
+				{
+					const auto pos = im::GetWindowPos();
+					const auto size = im::GetWindowSize();
+					const Placement current{ pos.x, pos.y, size.x, size.y };
+					if (g_placementSaver.Observe(current, SteadyMs())) {
+						SavePlacement(current);
+					}
 				}
-			}
-			if (shown) {
-				im::TextDisabled("Status:");
-				im::SameLine(0.0f, -1.0f);
-				im::TextUnformatted(g_view.status.c_str(), nullptr);
-				im::Separator();
+				if (shown) {
+					im::TextDisabled("Status:");
+					im::SameLine(0.0f, -1.0f);
+					im::TextUnformatted(g_view.status.c_str(), nullptr);
+					im::Separator();
 
-				const bool working = g_view.status == kWorkingStatus;
-				if (working && !g_working) {
-					g_workingSince = SteadyMs();
-					g_workingSeed = static_cast<std::uint32_t>(g_workingSince / 7);
-				}
-				g_working = working;
-				if (im::BeginChild("##history", im::ImVec2{ 0.0f, -footerHeight }, im::ImGuiChildFlags_Border, historyFlags)) {
-					int index = 0;
-					for (const auto& entry : g_view.entries) {
-						im::PushID(index++);
-						if (entry.kind == EntryKind::User) {
-							im::TextDisabled("You (%s)", DeliveryLabel(entry.delivery));
-							if (!watching && entry.delivery == Delivery::NotDelivered) {
-								im::SameLine(0.0f, -1.0f);
-								if (im::SmallButton("Resend")) {
-									actions.resendId = entry.id;
+					const bool working = g_view.status == kWorkingStatus;
+					if (working && !g_working) {
+						g_workingSince = SteadyMs();
+						g_workingSeed = static_cast<std::uint32_t>(g_workingSince / 7);
+					}
+					g_working = working;
+					if (im::BeginChild("##history", im::ImVec2{ 0.0f, -footerHeight }, im::ImGuiChildFlags_Border, historyFlags)) {
+						int index = 0;
+						for (const auto& entry : g_view.entries) {
+							im::PushID(index++);
+							if (entry.kind == EntryKind::User) {
+								im::TextDisabled("You (%s)", DeliveryLabel(entry.delivery));
+								if (!watching && entry.delivery == Delivery::NotDelivered) {
+									im::SameLine(0.0f, -1.0f);
+									if (im::SmallButton("Resend")) {
+										actions.resendId = entry.id;
+									}
 								}
+							} else {
+								im::TextDisabled("Claude");
 							}
-						} else {
-							im::TextDisabled("Claude");
+							im::TextWrapped("%s", entry.text.c_str());
+							im::Spacing();
+							im::PopID();
 						}
-						im::TextWrapped("%s", entry.text.c_str());
-						im::Spacing();
-						im::PopID();
+						if (working) {
+							// The dots sit in a slot as wide as three, so the seconds after them stay still.
+							const auto parts = Working(SteadyMs() - g_workingSince, g_workingSeed);
+							im::TextDisabled("%s", parts.verb.c_str());
+							im::SameLine(0.0f, 0.0f);
+							const float dotsX = im::GetCursorPosX();
+							im::TextDisabled("%s", parts.dots.c_str());
+							im::SameLine(dotsX + im::CalcTextSize("...").x + im::CalcTextSize(" ").x, -1.0f);
+							im::TextDisabled("%s", parts.seconds.c_str());
+						}
+						// Follow new entries while the view is at the bottom (ImGui's console-demo pattern).
+						// Always while watching, which cannot scroll.
+						if (watching || g_scrollToBottom || im::GetScrollY() >= im::GetScrollMaxY()) {
+							im::SetScrollHereY(1.0f);
+						}
 					}
-					if (working) {
-						// The dots sit in a slot as wide as three, so the seconds after them stay still.
-						const auto parts = Working(SteadyMs() - g_workingSince, g_workingSeed);
-						im::TextDisabled("%s", parts.verb.c_str());
-						im::SameLine(0.0f, 0.0f);
-						const float dotsX = im::GetCursorPosX();
-						im::TextDisabled("%s", parts.dots.c_str());
-						im::SameLine(dotsX + im::CalcTextSize("...").x + im::CalcTextSize(" ").x, -1.0f);
-						im::TextDisabled("%s", parts.seconds.c_str());
-					}
-					// Follow new entries while the view is at the bottom (ImGui's console-demo pattern).
-					// Always while watching, which cannot scroll.
-					if (watching || g_scrollToBottom || im::GetScrollY() >= im::GetScrollMaxY()) {
-						im::SetScrollHereY(1.0f);
-					}
-				}
-				im::EndChild();
+					im::EndChild();
 
-				if (watching) {
-					// The typing footer, greyed out and read-only, with the draft in the box. A different
-					// id from the typing box, so ImGui's state for that one is not touched.
-					im::BeginDisabled(true);
-					im::InputTextMultiline("##draft", g_input, sizeof g_input, im::ImVec2{ -FLT_MIN, inputHeight },
-						im::ImGuiInputTextFlags_ReadOnly, nullptr, nullptr);
-					im::Button("Send", im::ImVec2{ 0.0f, 0.0f });
-					im::SameLine(0.0f, -1.0f);
-					im::Button("Close", im::ImVec2{ 0.0f, 0.0f });
-					im::EndDisabled();
-					im::SameLine(0.0f, -1.0f);
-					im::TextDisabled("Shift+F10 to type");
-				} else {
-					if (g_focusFrames > 0) {
-						im::SetKeyboardFocusHere(0);  // takes effect a frame later, so it is repeated until the box is active
-					}
-					// EnterReturnsTrue: InputTextMultiline returns true for Ctrl+Enter, which adds a line,
-					// and a gamepad "validate", which sends. Plain Enter is handled in InputCallback.
-					const im::ImGuiInputTextFlags flags = im::ImGuiInputTextFlags_EnterReturnsTrue |
-					                                      im::ImGuiInputTextFlags_CallbackCharFilter |
-					                                      im::ImGuiInputTextFlags_CallbackAlways;
-					if (im::InputTextMultiline("##message", g_input, sizeof g_input, im::ImVec2{ -FLT_MIN, inputHeight },
-							flags, &InputCallback, &g_inputState)) {
-						if (im::IsKeyDown(im::ImGuiMod_Ctrl)) {
-							actions.newline = true;
-						} else {
+					if (watching) {
+						// The typing footer, greyed out and read-only, with the draft in the box. A different
+						// id from the typing box, so ImGui's state for that one is not touched.
+						im::BeginDisabled(true);
+						im::InputTextMultiline("##draft", g_input, sizeof g_input, im::ImVec2{ -FLT_MIN, inputHeight },
+							im::ImGuiInputTextFlags_ReadOnly, nullptr, nullptr);
+						im::Button("Send", im::ImVec2{ 0.0f, 0.0f });
+						im::SameLine(0.0f, -1.0f);
+						im::Button("Close", im::ImVec2{ 0.0f, 0.0f });
+						im::EndDisabled();
+						im::SameLine(0.0f, -1.0f);
+						im::TextDisabled("Shift+F10 to type");
+					} else {
+						if (g_focusFrames > 0) {
+							im::SetKeyboardFocusHere(0);  // takes effect a frame later, so it is repeated until the box is active
+						}
+						// EnterReturnsTrue: InputTextMultiline returns true for Ctrl+Enter, which adds a line,
+						// and a gamepad "validate", which sends. Plain Enter is handled in InputCallback.
+						const im::ImGuiInputTextFlags flags = im::ImGuiInputTextFlags_EnterReturnsTrue |
+						                                      im::ImGuiInputTextFlags_CallbackCharFilter |
+						                                      im::ImGuiInputTextFlags_CallbackAlways;
+						if (im::InputTextMultiline("##message", g_input, sizeof g_input, im::ImVec2{ -FLT_MIN, inputHeight },
+								flags, &InputCallback, &g_inputState)) {
+							if (im::IsKeyDown(im::ImGuiMod_Ctrl)) {
+								actions.newline = true;
+							} else {
+								actions.send = true;
+							}
+						}
+						g_inputState.sendOnEnter = false;
+						if (im::IsItemActive()) {
+							g_focusFrames = 0;
+						} else if (g_focusFrames > 0) {
+							--g_focusFrames;
+						}
+
+						if (im::Button("Send", im::ImVec2{ 0.0f, 0.0f })) {
 							actions.send = true;
 						}
+						im::SameLine(0.0f, -1.0f);
+						if (im::Button("Close", im::ImVec2{ 0.0f, 0.0f })) {
+							actions.close = true;
+						}
+						im::SameLine(0.0f, -1.0f);
+						im::TextDisabled("Enter sends, Ctrl+Enter adds a line, Shift+F10 watches");
 					}
-					g_inputState.sendOnEnter = false;
-					if (im::IsItemActive()) {
-						g_focusFrames = 0;
-					} else if (g_focusFrames > 0) {
-						--g_focusFrames;
-					}
-
-					if (im::Button("Send", im::ImVec2{ 0.0f, 0.0f })) {
-						actions.send = true;
-					}
-					im::SameLine(0.0f, -1.0f);
-					if (im::Button("Close", im::ImVec2{ 0.0f, 0.0f })) {
-						actions.close = true;
-					}
-					im::SameLine(0.0f, -1.0f);
-					im::TextDisabled("Enter sends, Ctrl+Enter adds a line, Shift+F10 watches");
 				}
 			}
 			im::End();

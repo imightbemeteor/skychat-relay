@@ -56,6 +56,7 @@ add_commonlibsse_plugin(ClaudeChat
         src/main.cpp
         src/Bridge.cpp
         src/HotkeyInput.cpp
+        src/Look.cpp
         src/Window.cpp
         extern/DevBenchAPI.cpp)
 target_include_directories(ClaudeChat SYSTEM PRIVATE extern)
