@@ -21,6 +21,7 @@ namespace ClaudeChat
   "properties": {
     "role": { "type": "string", "enum": ["assistant", "status"], "description": "assistant: a reply; status: the status line text" },
     "text": { "type": "string", "description": "the reply, or the status text" },
+    "options": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 6, "description": "optional, assistant only: 2 to 6 short answers shown as buttons; a click is sent back as a user message flagged as a choice" },
     "ackId": { "type": "integer", "description": "optional: id of the claudechat.message this post acknowledges" },
     "server": { "type": "string", "description": "the calling server's instance id" }
   },
@@ -100,7 +101,7 @@ namespace ClaudeChat
 			return;
 		}
 		try {
-			const auto payload = MessageJson(msg.id, msg.text, msg.sentAt);
+			const auto payload = MessageJson(msg.id, msg.text, msg.sentAt, msg.choice);
 			_api->EmitEvent(kEventTopic, payload.c_str());
 		} catch (const std::exception& e) {
 			spdlog::error("Could not emit {} for message {}: {}", kEventTopic, msg.id, e.what());

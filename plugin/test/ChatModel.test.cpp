@@ -289,3 +289,60 @@ TEST_CASE("truncation does not split a UTF-8 sequence")
 	const auto t = f.model.Snapshot().entries[0].text;
 	CHECK(t == std::string(7999, 'a') + " ...[truncated]");
 }
+
+TEST_CASE("an assistant post is mapped to Latin-1, parsed, and numbered from 1")
+{
+	Fixture f;
+	f.model.Post({ "assistant", "**hi** \xE2\x80\x94 x", std::nullopt, "A" });
+	f.model.Post({ "assistant", "second", std::nullopt, "A" });
+	const auto view = f.model.Snapshot();
+	REQUIRE(view.entries.size() == 2);
+	CHECK(view.entries[0].text == "**hi** - x");
+	CHECK(view.entries[0].doc != nullptr);
+	CHECK(view.entries[0].id == 1);
+	CHECK(view.entries[1].id == 2);
+}
+
+TEST_CASE("options are kept and Choose sends the option as a choice")
+{
+	Fixture f;
+	f.model.Post({ "assistant", "pick", std::nullopt, "A", { "yes", "no \xE2\x80\x94 later" } });
+	const auto out = f.model.Choose(1, 1);
+	REQUIRE(out);
+	CHECK(out->text == "no - later");
+	CHECK(out->choice);
+	const auto view = f.model.Snapshot();
+	REQUIRE(view.entries.size() == 2);
+	CHECK(view.entries[0].chosen == 1);
+	CHECK(view.entries[1].kind == EntryKind::User);
+	CHECK_FALSE(f.model.Choose(1, 0));
+}
+
+TEST_CASE("Choose fails once anything follows the reply")
+{
+	Fixture f;
+	f.model.Post({ "assistant", "pick", std::nullopt, "A", { "yes", "no" } });
+	f.model.Send("typed");
+	CHECK_FALSE(f.model.Choose(1, 0));
+	CHECK_FALSE(f.model.Choose(7, 0));
+}
+
+TEST_CASE("Choose rejects a bad option index")
+{
+	Fixture f;
+	f.model.Post({ "assistant", "pick", std::nullopt, "A", { "yes", "no" } });
+	CHECK_FALSE(f.model.Choose(1, 2));
+}
+
+TEST_CASE("Resend of a choice keeps choice")
+{
+	Fixture f;
+	f.model.Post({ "assistant", "pick", std::nullopt, "A", { "yes", "no" } });
+	const auto out = f.model.Choose(1, 0);
+	REQUIRE(out);
+	f.now += ChatModel::kAckTimeoutMs;
+	const auto again = f.model.Resend(out->id);
+	REQUIRE(again);
+	CHECK(again->choice);
+	CHECK(again->text == "yes");
+}

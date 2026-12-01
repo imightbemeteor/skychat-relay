@@ -1,5 +1,6 @@
 #include "Json.h"
 
+#include <algorithm>
 #include <limits>
 
 #include <nlohmann/json.hpp>
@@ -16,12 +17,15 @@ namespace ClaudeChat
 		}
 	}
 
-	std::string MessageJson(int id, std::string_view text, int64_t sentAt)
+	std::string MessageJson(int id, std::string_view text, int64_t sentAt, bool choice)
 	{
 		Json j = Json::object();
 		j["id"] = id;
 		j["text"] = std::string{ text };
 		j["sentAt"] = sentAt;
+		if (choice) {
+			j["choice"] = true;
+		}
 		return Dump(j);
 	}
 
@@ -51,6 +55,12 @@ namespace ClaudeChat
 				const auto v = it->get<int64_t>();
 				if (v >= std::numeric_limits<int>::min() && v <= std::numeric_limits<int>::max()) {
 					args.ackId = static_cast<int>(v);
+				}
+			}
+			if (const auto it = j.find("options"); it != j.end() && it->is_array() && it->size() >= 2 && it->size() <= 6 &&
+				std::all_of(it->begin(), it->end(), [](const Json& o) { return o.is_string(); })) {
+				for (const auto& o : *it) {
+					args.options.push_back(o.get<std::string>());
 				}
 			}
 			return args;

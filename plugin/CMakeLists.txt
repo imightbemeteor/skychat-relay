@@ -22,6 +22,7 @@ find_package(md4c CONFIG REQUIRED)
 add_library(claudechat_core STATIC
     src/ChatMode.cpp
     src/ChatModel.cpp
+    src/Clock.cpp
     src/EnterKey.cpp
     src/Hotkey.cpp
     src/Json.cpp
@@ -71,6 +72,7 @@ include(Catch)
 add_executable(claudechat_tests
     test/ChatMode.test.cpp
     test/ChatModel.test.cpp
+    test/Clock.test.cpp
     test/EnterKey.test.cpp
     test/Hotkey.test.cpp
     test/Json.test.cpp

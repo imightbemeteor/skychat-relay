@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <cctype>
+
+#include "Latin1.h"
+#include "Markdown.h"
 #include <utility>
 
 namespace ClaudeChat
@@ -44,11 +47,26 @@ namespace ClaudeChat
 		}
 	}
 
-	Outgoing ChatModel::AddUserLocked(std::string_view text, int64_t now)
+	Outgoing ChatModel::AddUserLocked(std::string_view text, int64_t now, bool choice)
 	{
 		const int id = _nextId++;
-		AppendLocked({ { EntryKind::User, id, Truncate(text), Delivery::Sending, now }, std::string{ text } });
-		return { id, std::string{ text }, now };
+		AppendLocked({ { EntryKind::User, id, Truncate(text), Delivery::Sending, now }, std::string{ text }, choice });
+		return { id, std::string{ text }, now, choice };
+	}
+
+	std::optional<Outgoing> ChatModel::Choose(int replyId, std::size_t option)
+	{
+		std::scoped_lock lock{ _mutex };
+		if (_history.empty()) {
+			return std::nullopt;
+		}
+		auto& last = _history.back().entry;
+		if (last.kind != EntryKind::Assistant || last.id != replyId || last.chosen != -1 || option >= last.options.size()) {
+			return std::nullopt;
+		}
+		last.chosen = static_cast<int>(option);
+		const std::string text = last.options[option];  // copy: AddUserLocked may invalidate the reference
+		return AddUserLocked(text, _clock(), true);
 	}
 
 	std::optional<Outgoing> ChatModel::Send(std::string_view text)
@@ -71,8 +89,9 @@ namespace ClaudeChat
 		if (it == _history.end() || it->entry.delivery != Delivery::NotDelivered) {
 			return std::nullopt;
 		}
+		const bool choice = it->choice;
 		const std::string full = it->fullText;  // copy: AddUserLocked may invalidate the iterator
-		return AddUserLocked(full, now);
+		return AddUserLocked(full, now, choice);
 	}
 
 	void ChatModel::ExpireLocked(int64_t now)
@@ -92,6 +111,24 @@ namespace ClaudeChat
 
 	std::string ChatModel::Post(const PostArgs& args)
 	{
+		// Parse outside the lock; a failure leaves doc null and the window draws plain text.
+		std::string assistantText;
+		std::shared_ptr<const Md::Document> doc;
+		std::vector<std::string> options;
+		if (args.role == "assistant") {
+			assistantText = Truncate(ToLatin1(args.text));
+			try {
+				if (auto parsed = Md::Parse(assistantText)) {
+					doc = std::make_shared<const Md::Document>(std::move(*parsed));
+				}
+			} catch (...) {
+				doc.reset();
+			}
+			for (const auto& o : args.options) {
+				options.push_back(ToLatin1(o));
+			}
+		}
+
 		std::scoped_lock lock{ _mutex };
 		const auto now = _clock();
 
@@ -119,7 +156,9 @@ namespace ClaudeChat
 		if (args.role == "status") {
 			_status = args.text;
 		} else if (args.role == "assistant") {
-			AppendLocked({ { EntryKind::Assistant, 0, Truncate(args.text), Delivery::None, now }, {} });
+			AppendLocked({ { EntryKind::Assistant, _nextReplyId++, std::move(assistantText), Delivery::None, now, std::move(doc),
+				std::move(options) },
+				{} });
 			if (!_windowOpen) {
 				++_unread;
 			}

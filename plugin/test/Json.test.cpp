@@ -66,3 +66,25 @@ TEST_CASE("PostResultJson wraps the accepted id")
 {
 	CHECK(PostResultJson("abc") == R"({"accepted":"abc"})");
 }
+
+TEST_CASE("ParsePost reads options only as 2 to 6 strings")
+{
+	const auto base = [](const std::string& opts) {
+		return R"({"role":"assistant","text":"t","server":"S","options":)" + opts + "}";
+	};
+	const auto ok = ParsePost(base(R"(["a","b"])"));
+	REQUIRE(ok);
+	CHECK(ok->options.size() == 2);
+	for (const char* bad : { R"("a")", R"(["a"])", R"(["a","b","c","d","e","f","g"])", R"(["a",1])" }) {
+		const auto p = ParsePost(base(bad));
+		REQUIRE(p);
+		CHECK(p->options.empty());
+		CHECK(p->text == "t");
+	}
+}
+
+TEST_CASE("MessageJson adds choice only when true")
+{
+	CHECK(MessageJson(1, "x", 5, true).find("\"choice\":true") != std::string::npos);
+	CHECK(MessageJson(1, "x", 5).find("choice") == std::string::npos);
+}

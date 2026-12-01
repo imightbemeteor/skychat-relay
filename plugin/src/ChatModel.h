@@ -1,12 +1,15 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <functional>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include "Markdown.h"
 
 namespace ClaudeChat
 {
@@ -16,10 +19,13 @@ namespace ClaudeChat
 	struct Entry
 	{
 		EntryKind kind;
-		int id;  // user entries: the message id; assistant entries: 0
+		int id;  // user entries: the message id; assistant entries: the reply id (from 1)
 		std::string text;
 		Delivery delivery;
 		int64_t at;  // epoch ms
+		std::shared_ptr<const Md::Document> doc;  // assistant only; null if parsing failed (draw plain text)
+		std::vector<std::string> options;         // assistant only; after ToLatin1
+		int chosen = -1;                          // index of the clicked option
 	};
 
 	struct Outgoing
@@ -27,6 +33,7 @@ namespace ClaudeChat
 		int id;
 		std::string text;  // full, untruncated
 		int64_t sentAt;
+		bool choice = false;
 	};
 
 	struct PostArgs
@@ -35,6 +42,7 @@ namespace ClaudeChat
 		std::string text;
 		std::optional<int> ackId;
 		std::string server;
+		std::vector<std::string> options;
 	};
 
 	// State of the chat window. Thread-safe: every public method locks one mutex.
@@ -50,6 +58,8 @@ namespace ClaudeChat
 
 		std::optional<Outgoing> Send(std::string_view text);
 		std::optional<Outgoing> Resend(int id);
+		// Succeeds only if reply replyId is the last entry, nothing is chosen yet and option is valid.
+		std::optional<Outgoing> Choose(int replyId, std::size_t option);
 		std::string Post(const PostArgs& args);  // returns the accepted server id
 		void SetWindowOpen(bool open);           // opening clears unread
 		bool TakeUnreadNotice();                 // true once per reply that arrived while closed (counted)
@@ -66,9 +76,10 @@ namespace ClaudeChat
 		{
 			Entry entry;
 			std::string fullText;  // untruncated, kept for Resend
+			bool choice = false;   // the user message was a clicked option
 		};
 
-		Outgoing AddUserLocked(std::string_view text, int64_t now);
+		Outgoing AddUserLocked(std::string_view text, int64_t now, bool choice = false);
 		void ExpireLocked(int64_t now);
 		void AppendLocked(Stored stored);
 		bool ConnectedLocked(int64_t now) const;
@@ -77,6 +88,7 @@ namespace ClaudeChat
 		std::mutex _mutex;
 		std::vector<Stored> _history;
 		int _nextId{ 1 };
+		int _nextReplyId{ 1 };
 		bool _windowOpen{ false };
 		int _unread{ 0 };  // replies that arrived while the window was closed and have not been noticed
 		bool _hasServer{ false };
