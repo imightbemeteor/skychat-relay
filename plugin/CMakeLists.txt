@@ -18,6 +18,7 @@ target_compile_definitions(claudechat_options INTERFACE
 # claudechat_core: game-free logic (no CommonLibSSE, no ImGui), unit-tested.
 # ---------------------------------------------------------------------------
 find_package(nlohmann_json CONFIG REQUIRED)
+find_package(md4c CONFIG REQUIRED)
 add_library(claudechat_core STATIC
     src/ChatMode.cpp
     src/ChatModel.cpp
@@ -32,7 +33,7 @@ target_include_directories(claudechat_core PUBLIC src)
 target_compile_definitions(claudechat_core PRIVATE
     CLAUDECHAT_VERSION="${PROJECT_VERSION}")
 target_link_libraries(claudechat_core PUBLIC claudechat_options)
-target_link_libraries(claudechat_core PRIVATE nlohmann_json::nlohmann_json)
+target_link_libraries(claudechat_core PRIVATE nlohmann_json::nlohmann_json md4c::md4c)
 
 # ---------------------------------------------------------------------------
 # ClaudeChat.dll: the SKSE plugin.
