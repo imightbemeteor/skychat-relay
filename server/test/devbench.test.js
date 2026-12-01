@@ -38,7 +38,7 @@ test('readEvents returns only claudechat.message events after the cursor', async
   game.emit('menu', { x: 1 });
   game.emit('claudechat.message', { id: 1, text: 'hi', sentAt: 5 });
   const { events, cursor } = await readEvents(game.url, 0);
-  assert.deepEqual(events, [{ id: 1, text: 'hi', sentAt: 5 }]);
+  assert.deepEqual(events, [{ id: 1, text: 'hi', sentAt: 5, choice: false }]);
   assert.deepEqual((await readEvents(game.url, cursor)).events, []);
 });
 
@@ -60,7 +60,7 @@ test('readEvents re-reads from 0 when the game restarted and seq reset', async (
   const game = track(await startFakeDevbench({ port: 8921 }));
   game.emit('claudechat.message', { id: 1, text: 'after restart', sentAt: 9 });
   const { events, cursor } = await readEvents(game.url, 50);
-  assert.deepEqual(events, [{ id: 1, text: 'after restart', sentAt: 9 }]);
+  assert.deepEqual(events, [{ id: 1, text: 'after restart', sentAt: 9, choice: false }]);
   assert.equal(cursor, 1);
 });
 
@@ -83,7 +83,7 @@ test('readEvents skips an event whose data is null or not an object', async () =
     ],
   });
   const { events } = await readEvents(game.url, 0);
-  assert.deepEqual(events, [{ id: 1, text: 'ok', sentAt: 5 }]);
+  assert.deepEqual(events, [{ id: 1, text: 'ok', sentAt: 5, choice: false }]);
 });
 
 test('post rejects with TOOL_ERROR and the status on a non-2xx reply', async () => {
@@ -110,5 +110,5 @@ test('readEvents skips events whose id, text or sentAt are missing or the wrong 
     events: [m(1, {}), m(2, { id: 1, text: 'a' }), m(3, { id: '2', text: 'a', sentAt: 1 }),
       m(4, { id: 3, text: 7, sentAt: 1 }), m(5, { id: 4, text: 'ok', sentAt: 1 })],
   });
-  assert.deepEqual((await readEvents(game.url, 0)).events, [{ id: 4, text: 'ok', sentAt: 1 }]);
+  assert.deepEqual((await readEvents(game.url, 0)).events, [{ id: 4, text: 'ok', sentAt: 1, choice: false }]);
 });

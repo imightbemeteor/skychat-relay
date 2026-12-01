@@ -92,7 +92,7 @@ export function createRelay({ instanceId, now, devbench, sendChannel, onError = 
   async function deliver(event) {
     if (now() - event.sentAt > STALE_MS) return;
     if (event.id <= highestId) return;
-    await sendChannel(event.text, { id: String(event.id) });
+    await sendChannel(event.text, event.choice ? { id: String(event.id), choice: 'true' } : { id: String(event.id) });
     highestId = event.id;
     workingSince = now();
     permissionTool = null;
@@ -157,11 +157,11 @@ export function createRelay({ instanceId, now, devbench, sendChannel, onError = 
 
   // done:false is a progress reply with more work to follow, so the game keeps showing that Claude
   // is working (its 5-minute clock restarts); a reply without it ends the turn.
-  async function reply(text, { done = true } = {}) {
+  async function reply(text, { done = true, options } = {}) {
     if (inert) return { ok: false, error: 'another gamechat server is connected to the game; this one is inactive' };
     try {
       if (!(await ensureBaseUrl())) return { ok: false, error: 'the game is not running (devbench not found)' };
-      noteAccepted(await devbench.post(baseUrl, { role: 'assistant', text, server: instanceId }));
+      noteAccepted(await devbench.post(baseUrl, { role: 'assistant', text, server: instanceId, ...(options === undefined ? {} : { options }) }));
     } catch (e) {
       if (e?.code === 'GAME_UNREACHABLE') {
         baseUrl = null;

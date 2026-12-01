@@ -62,7 +62,7 @@ export async function readEvents(baseUrl, cursor, { timeoutMs = 2000 } = {}) {
   }
   const events = body.events
     .filter((e) => e?.topic === EVENT_TOPIC && isMessage(e.data))
-    .map((e) => ({ id: e.data.id, text: e.data.text, sentAt: e.data.sentAt }));
+    .map((e) => ({ id: e.data.id, text: e.data.text, sentAt: e.data.sentAt, choice: e.data.choice === true }));
   return { events, cursor: body.headSeq };
 }
 

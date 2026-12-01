@@ -505,3 +505,21 @@ test('a reply with done:false keeps "Claude is working", restarting its 5-minute
   assert.deepEqual(await relay.reply('done'), { ok: true });
   assert.equal(relay.status(), 'ready');
 });
+
+test('a choice event is delivered with meta choice true', async () => {
+  const { t, relay, channel } = setup();
+  relay.ready();
+  t.head += 1; t.events.push({ seq: t.head, id: 1, text: 'yes', sentAt: t.now, choice: true });
+  t.head += 1; t.events.push({ seq: t.head, id: 2, text: 'typed', sentAt: t.now, choice: false });
+  await relay.tick();
+  assert.deepEqual(channel.map((c) => c.meta), [{ id: '1', choice: 'true' }, { id: '2' }]);
+});
+
+test('reply posts options only when given', async () => {
+  const { relay, posts } = setup();
+  relay.ready();
+  await relay.reply('pick', { options: ['a', 'b'] });
+  assert.deepEqual(posts.at(-1), { role: 'assistant', text: 'pick', server: 'A', options: ['a', 'b'] });
+  await relay.reply('plain');
+  assert.ok(!('options' in posts.at(-1)));
+});

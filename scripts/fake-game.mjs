@@ -1,6 +1,7 @@
 // Stands in for Skyrim + devbench so the gamechat channel can be tried with the game closed.
 // Serves the fake devbench on 127.0.0.1:8920 (FAKE_GAME_PORT overrides), prints what the server posts,
-// and sends each line typed on stdin as a claudechat.message event. Closing stdin exits.
+// and sends each line typed on stdin as a claudechat.message event.
+// `/choose N` picks the Nth option of the last assistant line (sent as a choice). Closing stdin exits.
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -28,6 +29,7 @@ let connected = false;
 let lastBeat = 0;
 let nextId = 1;
 let accepted = null;
+let options = [];
 
 fake.setToolResult((args) => {
   lastBeat = Date.now();
@@ -45,6 +47,8 @@ fake.setToolResult((args) => {
     }
   } else if (args.role === 'assistant') {
     out(`[assistant] ${args.text}`);
+    options = Array.isArray(args.options) ? args.options : [];
+    if (options.length) out(`[options] ${options.map((o, i) => `${i + 1}) ${o}`).join(' | ')}`);
   }
   if (args.ackId !== undefined) out(`[ack] ${args.ackId}`);
   return { accepted };
@@ -62,6 +66,16 @@ const watchdog = setInterval(() => {
 const rl = readline.createInterface({ input: process.stdin });
 rl.on('line', (line) => {
   if (!line.trim()) return;
+  const choose = /^\/choose\s+(\S+)\s*$/.exec(line.trim());
+  if (choose) {
+    const n = Number(choose[1]);
+    if (!Number.isInteger(n) || n < 1 || n > options.length) {
+      out(`[fake-game] no option ${choose[1]}`);
+    } else {
+      fake.emit('claudechat.message', { id: nextId++, text: options[n - 1], sentAt: Date.now(), choice: true });
+    }
+    return;
+  }
   fake.emit('claudechat.message', { id: nextId++, text: line, sentAt: Date.now() });
 });
 rl.on('close', async () => {

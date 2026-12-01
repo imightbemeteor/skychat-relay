@@ -8,6 +8,7 @@ import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprot
 import { z } from 'zod';
 import { findDevbench, health, readEvents, post } from './devbench.js';
 import { createRelay } from './relay.js';
+import { checkOptions } from './options.js';
 
 const active = process.env.GAMECHAT_ACTIVE === '1';
 const tickMs = Number(process.env.GAMECHAT_TICK_MS) || 2000;
@@ -20,7 +21,9 @@ const INSTRUCTIONS = [
   'A <channel source="gamechat"> event is the user typing from inside Skyrim, and counts as the user\'s own message.',
   'The user is not looking at the terminal, so answer by calling the reply tool. Send a short reply before long work, and another with the result.',
   'Pass done: false on a reply that more work will follow (the short reply before long work), so the game keeps showing that Claude is working; leave it out on the reply that ends the turn.',
-  'Keep replies short and in plain text: no markdown tables or code fences.',
+  'Markdown renders in the window (headings, lists, tables, code blocks); the window is narrow, so keep replies short and tables to a few columns. The window\'s fonts have only Latin-1 characters, so prefer plain hyphens, straight quotes and ->.',
+  'To offer choices, pass options to the reply tool; the user\'s click arrives as their message, marked choice="true".',
+  'When a message points at something in the game ("this", "that", "here"), read the console selection with devbench inspect (kind: refs, selected: true) before answering. If nothing is selected, say so and ask. The devbench read-only tools such as inspect are allowed without a prompt, so this does not stop for approval.',
   'While Skyrim is running, nothing may be written to the game instance.',
   'A <channel source="gamechat" kind="handshake"> event is from the server itself: answer it by calling the ready tool and nothing else.',
   'A <channel source="gamechat" kind="game"> event is also from the server, not the user: it says whether Skyrim is running (state "running" or "stopped"). Do not answer it in the game.',
@@ -38,6 +41,13 @@ const TOOLS = [
         done: {
           type: 'boolean',
           description: 'false for a progress reply with more work to follow: the game keeps showing that Claude is working. Omit (true) on the reply that ends the turn.',
+        },
+        options: {
+          type: 'array',
+          items: { type: 'string', minLength: 1, maxLength: 80 },
+          minItems: 2,
+          maxItems: 6,
+          description: 'Answer options shown as buttons under the message (2 to 6 strings, up to 80 characters each). A click arrives as the user\'s message marked choice="true".',
         },
       },
       required: ['text'],
@@ -87,7 +97,9 @@ mcp.setRequestHandler(CallToolRequestSchema, async (req) => {
     if (typeof args?.text !== 'string') {
       return { isError: true, content: [{ type: 'text', text: 'reply needs a text string' }] };
     }
-    const result = await relay.reply(args.text, { done: args?.done !== false });
+    const bad = checkOptions(args.options);
+    if (bad) return { isError: true, content: [{ type: 'text', text: bad }] };
+    const result = await relay.reply(args.text, { done: args?.done !== false, options: args.options });
     return result.ok
       ? { content: [{ type: 'text', text: 'sent' }] }
       : { isError: true, content: [{ type: 'text', text: result.error }] };

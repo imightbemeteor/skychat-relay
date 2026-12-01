@@ -19,7 +19,7 @@ async function until(fn, ms = 8000) {
   }
 }
 
-test('fake game and the real server talk end to end', async () => {
+test('fake game and the real server talk end to end; /choose 2 emits option 2 as a choice', async () => {
   const game = spawn(process.execPath, [script], {
     env: { ...process.env, FAKE_GAME_PORT: String(PORT) },
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -63,6 +63,13 @@ test('fake game and the real server talk end to end', async () => {
 
     await client.callTool({ name: 'reply', arguments: { text: 'hi there' } });
     await until(() => printed('[assistant] hi there'));
+
+    await client.callTool({ name: 'reply', arguments: { text: 'pick one', options: ['red', 'blue'] } });
+    await until(() => printed('[options] 1) red | 2) blue'));
+    game.stdin.write('/choose 3\n');
+    await until(() => printed('[fake-game] no option 3'));
+    game.stdin.write('/choose 2\n');
+    await until(() => notes.find((n) => n.params?.content === 'blue' && n.params.meta?.choice === 'true'));
 
     game.stdin.end();
     assert.equal(await exited, 0, stderr);

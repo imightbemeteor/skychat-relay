@@ -49,7 +49,7 @@ test('initialize reports channel, permission and tools capabilities and instruct
     assert.ok(caps.tools);
     const ins = client.getInstructions();
     assert.ok(ins.length > 0);
-    for (const needle of ['<channel source="gamechat">', 'reply', 'plain text', 'instance', 'handshake', 'ready']) {
+    for (const needle of ['<channel source="gamechat">', 'reply', 'Markdown', 'options', 'choice="true"', 'inspect', 'instance', 'handshake', 'ready']) {
       assert.ok(ins.includes(needle), `instructions mention ${needle}`);
     }
   }));
@@ -94,6 +94,21 @@ test('reply posts role assistant; with no devbench the result is an error', asyn
     assert.equal(res.isError, true);
   });
 });
+
+test('reply with options posts them; invalid options are a tool error', () =>
+  withServer({ env: active }, async ({ client, fake }) => {
+    const ok = await client.callTool({ name: 'reply', arguments: { text: 'pick', options: ['a', 'b'] } });
+    assert.ok(!ok.isError);
+    assert.deepEqual(fake.toolCalls.find((c) => c.text === 'pick').options, ['a', 'b']);
+    await client.callTool({ name: 'reply', arguments: { text: 'plain' } });
+    assert.ok(!('options' in fake.toolCalls.find((c) => c.text === 'plain')));
+    for (const options of [['one'], ['a', 'b', 'c', 'd', 'e', 'f', 'g'], ['a', ''], ['a', 'x'.repeat(81)], ['a', 2], 'ab']) {
+      const res = await client.callTool({ name: 'reply', arguments: { text: 'bad', options } });
+      assert.equal(res.isError, true, JSON.stringify(options));
+      assert.match(res.content[0].text, /options must be 2 to 6 strings of 1 to 80 characters/);
+    }
+    assert.ok(!fake.toolCalls.some((c) => c.text === 'bad'));
+  }));
 
 test('a permission_request becomes a status post and no verdict is sent', () =>
   withServer({ env: active }, async ({ client, fake, notes }) => {
