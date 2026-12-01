@@ -19,8 +19,13 @@ namespace ClaudeChat
 	// The soft breaks are remembered by offset. After an edit, Reflow compares the new text with
 	// the text it left last time (one common prefix and one common suffix): soft breaks inside the
 	// changed span are dropped, those after it shift by the length change, and any '\n' the edit
-	// brought in is hard. A text that was not derived by one edit (an undo, a replaced buffer)
-	// works the same way: whatever no longer lines up is treated as hard.
+	// brought in is hard.
+	//
+	// An undo can put back an older text whole, soft breaks and all, which that comparison cannot
+	// see. So Reflow also keeps the last few texts it saw (each input, with the soft breaks carried
+	// into it, and each output) with their soft breaks; a text that exactly equals one of them takes
+	// its soft breaks from there. Any other text not derived by one edit (a replaced buffer) goes
+	// through the comparison: its own '\n' that no longer line up are hard.
 	class SoftWrap
 	{
 	public:
@@ -42,12 +47,25 @@ namespace ClaudeChat
 		// that still hold '\n', and leaves everything else alone.
 		std::string Unwrap(std::string_view text) const;
 
-		// After a send: no draft, no soft breaks.
+		// After a send: no draft, no soft breaks, no remembered texts.
 		void Clear() noexcept;
 
 	private:
+		// A text Reflow has seen and its soft breaks, for an undo that puts it back.
+		struct Known
+		{
+			std::string text;
+			std::size_t hash = 0;
+			std::vector<std::size_t> soft;
+		};
+		static constexpr std::size_t kHistory = 32;
+
+		const std::vector<std::size_t>* Recall(std::string_view text, std::size_t hash) const;
+		void Remember(std::string_view text, std::size_t hash, const std::vector<std::size_t>& soft);
+
 		std::string _last;               // the text as left by the previous Reflow
 		std::vector<std::size_t> _soft;  // sorted offsets of soft breaks in _last
 		float _width = std::numeric_limits<float>::quiet_NaN();  // the width of the previous Reflow
+		std::vector<Known> _history;     // oldest first, at most kHistory, texts unique
 	};
 }

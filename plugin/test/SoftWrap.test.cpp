@@ -176,7 +176,52 @@ TEST_CASE("a wider box turns the soft break back into a space")
 	CHECK(d.buf == "aaa bbb\nccc");
 }
 
-TEST_CASE("an undo restoring an older buffer unwraps to that text")
+TEST_CASE("an undo restoring an older wrapped buffer gets its soft breaks back")
+{
+	Draft d;
+	d.TypeAtEnd("aaa bbb ccc");
+	REQUIRE(d.buf == "aaa bbb\nccc");
+	d.Type("zz ", 0);
+	REQUIRE(d.buf == "zz aaa\nbbb ccc");
+	d.buf = "aaa bbb\nccc";  // Ctrl+Z puts the earlier buffer back whole
+	CHECK_FALSE(d.Reflow());
+	CHECK(d.buf == "aaa bbb\nccc");
+	CHECK(d.Unwrap() == "aaa bbb ccc");
+}
+
+TEST_CASE("a multi-step undo goes back through earlier states")
+{
+	Draft d;
+	d.TypeAtEnd("aaa bbb ccc");
+	REQUIRE(d.buf == "aaa bbb\nccc");
+	d.Type("zz ", 0);
+	REQUIRE(d.buf == "zz aaa\nbbb ccc");
+	d.TypeAtEnd(" ddd eee");
+	REQUIRE(d.buf == "zz aaa\nbbb ccc\nddd eee");
+
+	d.buf = "zz aaa\nbbb ccc";
+	d.Reflow();
+	CHECK(d.buf == "zz aaa\nbbb ccc");
+	CHECK(d.Unwrap() == "zz aaa bbb ccc");
+
+	d.buf = "aaa bbb\nccc";
+	d.Reflow();
+	CHECK(d.buf == "aaa bbb\nccc");
+	CHECK(d.Unwrap() == "aaa bbb ccc");
+
+	// The undo may also put back a text as it stood before a re-flow: an edit's input.
+	Draft e;
+	e.TypeAtEnd("aaa bbb ccc");
+	e.Type("zz ", 0);
+	e.TypeAtEnd(" ddd eee");
+	REQUIRE(e.buf == "zz aaa\nbbb ccc\nddd eee");
+	e.buf = "zaaa bbb\nccc";  // "aaa bbb\nccc" with the first 'z' typed, before its re-flow
+	e.Reflow();
+	CHECK(e.buf == "zaaa\nbbb ccc");
+	CHECK(e.Unwrap() == "zaaa bbb ccc");
+}
+
+TEST_CASE("a replaced buffer's own line breaks are hard")
 {
 	Draft d;
 	d.TypeAtEnd("aaa bbb ccc");

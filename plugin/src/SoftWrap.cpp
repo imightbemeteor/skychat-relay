@@ -89,7 +89,12 @@ namespace ClaudeChat
 		}
 
 		const std::string before(now);
-		std::vector<std::size_t> soft = CarrySoftBreaks(_last, _soft, before);
+		const std::hash<std::string_view> hasher;
+		const std::size_t beforeHash = hasher(before);
+		// A text seen before (an undo putting it back) keeps the soft breaks it had then.
+		const std::vector<std::size_t>* known = Recall(before, beforeHash);
+		std::vector<std::size_t> soft = known ? *known : CarrySoftBreaks(_last, _soft, before);
+		Remember(before, beforeHash, soft);
 
 		// Back to the text as typed, then wrap each hard line.
 		for (const std::size_t offset : soft) {
@@ -109,7 +114,30 @@ namespace ClaudeChat
 		_last.assign(text.data(), text.size());
 		_soft = std::move(soft);
 		_width = width;
+		Remember(_last, hasher(_last), _soft);
 		return _last != before;
+	}
+
+	const std::vector<std::size_t>* SoftWrap::Recall(std::string_view text, std::size_t hash) const
+	{
+		for (auto it = _history.rbegin(); it != _history.rend(); ++it) {
+			if (it->hash == hash && it->text.size() == text.size() && it->text == text) {
+				return &it->soft;
+			}
+		}
+		return nullptr;
+	}
+
+	void SoftWrap::Remember(
+		std::string_view text, std::size_t hash, const std::vector<std::size_t>& soft)
+	{
+		std::erase_if(_history, [&](const Known& known) {
+			return known.hash == hash && known.text == text;
+		});
+		_history.push_back(Known{ std::string(text), hash, soft });
+		if (_history.size() > kHistory) {
+			_history.erase(_history.begin());
+		}
 	}
 
 	std::string SoftWrap::Unwrap(std::string_view text) const
@@ -128,5 +156,6 @@ namespace ClaudeChat
 		_last.clear();
 		_soft.clear();
 		_width = std::numeric_limits<float>::quiet_NaN();
+		_history.clear();
 	}
 }
