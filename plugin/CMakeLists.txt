@@ -27,6 +27,7 @@ add_library(claudechat_core STATIC
     src/Json.cpp
     src/Latin1.cpp
     src/LockUndo.cpp
+    src/Markdown.cpp
     src/Placement.cpp
     src/Version.cpp
     src/Working.cpp)
@@ -73,6 +74,7 @@ add_executable(claudechat_tests
     test/Json.test.cpp
     test/Latin1.test.cpp
     test/LockUndo.test.cpp
+    test/Markdown.test.cpp
     test/Placement.test.cpp
     test/Version.test.cpp
     test/Working.test.cpp)
