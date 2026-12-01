@@ -132,7 +132,7 @@ namespace ClaudeChat::Md
 			}
 		};
 
-		int EnterBlock(MD_BLOCKTYPE type, void* detail, void* user)
+		int EnterBlockImpl(MD_BLOCKTYPE type, void* detail, void* user)
 		{
 			auto& st = *static_cast<State*>(user);
 			switch (type) {
@@ -221,7 +221,7 @@ namespace ClaudeChat::Md
 			return 0;
 		}
 
-		int LeaveBlock(MD_BLOCKTYPE type, void*, void* user)
+		int LeaveBlockImpl(MD_BLOCKTYPE type, void*, void* user)
 		{
 			auto& st = *static_cast<State*>(user);
 			switch (type) {
@@ -281,10 +281,8 @@ namespace ClaudeChat::Md
 			return 0;
 		}
 
-		int EnterSpan(MD_SPANTYPE type, void*, void* user) { return Style(type, *static_cast<State*>(user), 1); }
-		int LeaveSpan(MD_SPANTYPE type, void*, void* user) { return Style(type, *static_cast<State*>(user), -1); }
 
-		int Text(MD_TEXTTYPE type, const MD_CHAR* text, MD_SIZE size, void* user)
+		int TextImpl(MD_TEXTTYPE type, const MD_CHAR* text, MD_SIZE size, void* user)
 		{
 			auto& st = *static_cast<State*>(user);
 			const std::string_view t(text, size);
@@ -306,6 +304,42 @@ namespace ClaudeChat::Md
 				break;
 			}
 			return 0;
+		}
+	}
+
+	namespace
+	{
+		// md4c is C: an exception must not unwind through its frames. A failing callback returns -1,
+		// which makes md_parse return non-zero and Parse return nullopt.
+		template <class F>
+		int Guard(F&& f) noexcept
+		{
+			try {
+				return f();
+			} catch (...) {
+				return -1;
+			}
+		}
+
+		int EnterBlock(MD_BLOCKTYPE t, void* d, void* u)
+		{
+			return Guard([&] { return EnterBlockImpl(t, d, u); });
+		}
+		int LeaveBlock(MD_BLOCKTYPE t, void* d, void* u)
+		{
+			return Guard([&] { return LeaveBlockImpl(t, d, u); });
+		}
+		int EnterSpan(MD_SPANTYPE t, void*, void* u)
+		{
+			return Guard([&] { return Style(t, *static_cast<State*>(u), 1); });
+		}
+		int LeaveSpan(MD_SPANTYPE t, void*, void* u)
+		{
+			return Guard([&] { return Style(t, *static_cast<State*>(u), -1); });
+		}
+		int Text(MD_TEXTTYPE t, const MD_CHAR* text, MD_SIZE size, void* u)
+		{
+			return Guard([&] { return TextImpl(t, text, size, u); });
 		}
 	}
 
