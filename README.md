@@ -1,75 +1,124 @@
 # ingame-claude-chat
 
-A chat window inside Skyrim SE for talking to a running Claude Code session.
+A chat window inside Skyrim SE for talking to a Claude Code session you already have open, in the VS Code panel or in a terminal.
 
-You type in the window in the game. The text goes to Claude Code as if you had typed it in the terminal. Claude's replies come back to the window. You can stay in the game while Claude works.
+You type in the window in the game. The session receives it as a request from the game window, and Claude's replies, its status and its answer buttons come back to the window. You can stay in the game while Claude works.
 
 Setting it up on another PC: see [SETUP.md](SETUP.md).
 
 ## How it fits together
 
-- `server/` is a small MCP server named `gamechat`. Claude Code loads it as a development channel. It asks the game for new messages every 2 seconds and passes them to Claude. It sends Claude's replies and its status back.
-- The game side talks through devbench, a REST server that runs inside the game. The server only talks to devbench on 127.0.0.1, ports 8920 to 8929.
-- `plugin/` is the SKSE plugin that draws the window. See "Game plugin" below.
-- `scripts/` holds the launcher and a fake game for testing.
+```text
+ Skyrim (SkyrimSE.exe)                      Claude Code session (VS Code panel or terminal)
+ ┌──────────────────────────┐               ┌───────────────────────────────────────────────┐
+ │ ClaudeChat.dll           │               │ "connect to Skyrim"                           │
+ │  window (unchanged)      │               │                                               │
+ │  Link: named pipe server │◀─ named pipe ─┼─▶ link server (one per session, MCP tools:    │
+ │   Allow / Refuse         │  (this user)  │    connect, reply, disconnect)                │
+ └──────────────────────────┘               │        │ hands messages to                    │
+                                            │        ▼                                      │
+                                            │    watch (started by the session with Monitor;│
+                                            │    one line per game message wakes Claude)    │
+                                            └───────────────────────────────────────────────┘
+```
+
+- `plugin/` is the SKSE plugin `ClaudeChat.dll`. It draws the window and serves the named pipe `\\.\pipe\ClaudeChat.v1`. Only the current Windows user can open the pipe, and only from this PC. When a session connects, the window asks you to Allow or Refuse it. See "Game plugin" below.
+- `claude-plugin/` is a Claude Code plugin named `skyrim-chat`. It holds:
+  - the link server, an MCP server named `link`. Claude Code starts one with each session that has the plugin enabled, and it lives as long as the session. It does nothing, and touches no pipe, until its `connect` tool is called. Its tools are `connect`, `reply` and `disconnect`.
+  - `server/src/watch.js`, the watcher. The session runs it with Claude Code's Monitor tool. It prints one JSON line for each thing the session must act on (waiting for Allow, allowed, refused, a game message, the game closed, replaced by another session, an error) and nothing else. Each line wakes Claude.
+  - the commands `connect` and `disconnect`, which tell the session what to do.
+- `scripts/` holds the build and package scripts, and a fake game for trying the connection with Skyrim closed.
+
+The game and the link server talk over the pipe in UTF-8 JSON, one object per line. The link server posts the session's status to the game every 2 seconds; that is also how the game knows a session is there.
 
 ## Prerequisites
 
 - Node 22 or newer.
-- Claude Code. Channels are a research preview. Starting a session with `--dangerously-load-development-channels` shows a warning. You must accept it yourself in the terminal.
-- For the game side only: devbench (Nexus mod 181326) and SKSE Menu Framework (Nexus mod 120352).
+- Claude Code, in the VS Code panel or a terminal. On Windows, Git Bash must be installed: Claude Code offers the Monitor tool there only when it is.
+- For the game side only: SKSE Menu Framework 3.x (Nexus mod 120352). devbench is not needed.
 
-Install the server's packages once:
+Install the link server's packages once:
 
-    cd server
-    npm install
+```powershell
+cd claude-plugin/server
+npm install
+```
 
-## Start a chat session
+## Install the Claude Code plugin
 
-    scripts\chat-session.ps1
+The plugin is loaded from this repo's `claude-plugin` folder by its path. Use the absolute path of your checkout in place of `<path to this repo>`.
 
-This sets `GAMECHAT_ACTIVE=1` for the session (restoring the previous value when it ends), then runs, from `c:\repos\imightbemeteor\ns3-pbr-dev`:
+In a terminal session, start Claude Code with the `--plugin-dir` flag:
 
-    claude --mcp-config <this repo>\scripts\gamechat.mcp.json --dangerously-load-development-channels server:gamechat
+```powershell
+claude --plugin-dir "<path to this repo>/claude-plugin"
+```
 
-Options:
+In a VS Code panel session there is no command line to add a flag to. Set the environment variable `CLAUDE_CODE_PLUGIN_DIRS` to the same path instead, through the Claude Code extension's `claudeCode.environmentVariables` setting, then start a new conversation. A window reload may be needed before the setting takes effect. SETUP.md has the steps.
 
-- `-Resume` adds `--resume`. `-Continue` adds `--continue`.
-- `-ProjectDir <path>` runs it from another folder.
-- `-WhatIf` prints what it would set and run, and does nothing.
+Check that it loaded: type `/mcp` in the session and look for `plugin:skyrim-chat:link`, and type `/` to find `/skyrim-chat:connect` and `/skyrim-chat:disconnect`.
 
-`--resume` works. The server starts while the session picker is still open and its first handshakes go nowhere, so the status stays `channel not confirmed` for up to a minute after you pick a session; the server re-sends the handshake every 15 s five times, then every 60 s until Claude answers. To skip the wait, tell the session `call the gamechat ready tool`.
+### Allow rules
 
-`scripts/gamechat.mcp.json` holds the absolute path to `server/src/index.js` (`C:/repos/imightbemeteor/ingame-claude-chat/server/src/index.js`). If you move the repo, edit that path. The launcher stops with a message if the file is missing.
+A plugin cannot give itself permission. Without allow rules, the first connect asks once for each of the plugin's three tools and once for the watcher; you can answer each with the option that stops asking. To skip those prompts, add these rules to the `permissions` block of `~/.claude/settings.json` (for every project) or of a project's `.claude/settings.local.json` (for that project only):
 
-### Fallback: register in the project
+```json
+{
+  "permissions": {
+    "allow": [
+      "mcp__plugin_skyrim-chat_link__connect",
+      "mcp__plugin_skyrim-chat_link__reply",
+      "mcp__plugin_skyrim-chat_link__disconnect",
+      "Bash(node \"<path to this repo>/claude-plugin/server/src/watch.js\" *)"
+    ]
+  }
+}
+```
 
-If you cannot use `--mcp-config`, add this to the project's `.mcp.json`:
+The first three are the link server's tools, under the name Claude Code gives a plugin's MCP tools. The last one is the watch command: the Monitor tool follows the same rules as Bash. `connect` prints the command as `node "<path>/watch.js" <pipe name> <token>`, with forward slashes in the path, so write the path that way. This exact rule form has not been tested against a prompt (the try-out ran without allow rules).
 
-    "gamechat": {
-      "command": "node",
-      "args": ["C:/repos/imightbemeteor/ingame-claude-chat/server/src/index.js"],
-      "env": { "GAMECHAT_ACTIVE": "${GAMECHAT_ACTIVE:-0}" }
-    }
+Permission prompts for anything else Claude does stay in Claude Code. They are never answered from the game.
 
-Claude Code fills in `${GAMECHAT_ACTIVE:-0}` from its own environment, so the server is inert (no tools, no contact with the game) unless the session was started by `chat-session.ps1`, which sets `GAMECHAT_ACTIVE=1`. Do not put a plain `"1"` there: every ordinary session in the project would then start an active server, and one of them could take the game's chat over from the real chat session. You still need the `--dangerously-load-development-channels server:gamechat` flag, which the script passes.
+## Connect and disconnect
 
-## Smoke test without the game
+1. Start the game, or the fake game (below). The order does not matter: if the game is not running yet, `connect` says so and keeps looking for it every 2 seconds for 60 seconds.
+2. In the session, run `/skyrim-chat:connect`, or say "connect to Skyrim". The session calls `connect`, starts the watcher with Monitor at the longest timeout, and starts it again each time the monitor expires.
+3. The chat window shows `A Claude session wants to connect: <name>` with Allow and Refuse. The name is the session's folder followed by "(Claude Code)", unless you ask for another name when you connect. If the window is closed, a HUD notice says "A Claude session wants to connect (Shift+F10 opens the chat window)". The buttons work while typing; while watching they are greyed out.
+4. Click **Allow**. The session sends one short reply, "connected", at once. This is deliberate: any permission prompt for the plugin's tools or the watcher shows up now, while you are at Claude Code, and not later while you are in the game.
 
-Close Skyrim first. The fake game uses the same port as the real devbench (8920) and refuses to start if it is taken.
+The Allow belongs to that connection. A session keeps one connection open for as long as it is connected, so you see the banner once per connect. **Refuse** closes the connection, and the session tells you so and stops watching.
 
-1. Terminal 1, from this folder: `node scripts/fake-game.mjs`
-2. Terminal 2: `scripts\chat-session.ps1`. Accept the warning.
-3. Terminal 1 should print `[session] connected`, then `[status] channel not confirmed`, then `[status] ready`.
-4. Type a line in terminal 1, such as `hello`. Expect `[status] Claude is working` and `[ack] 1` (either order), and after a moment `[assistant] ...` with Claude's reply, then `[status] ready`.
+Only one session is connected at a time. If another session connects while one is, the banner reads `<new name> wants to take over from <old name>`. Allow moves the game to the new session; the old one is told it was replaced and stops watching.
 
-On startup Claude Code warns `server:gamechat · no MCP server configured with that name`. Ignore it: the server comes from `--mcp-config`, which the warning does not count, and the channel works. Restarting the fake game (or the game) makes the server send a fresh handshake, which the session answers on its own. Lines typed in terminal 2 stay in the terminal; only channel messages are answered with the reply tool. The session is told not to write to the instance while Skyrim is running.
+To disconnect, run `/skyrim-chat:disconnect`. The session stops the watcher and closes the connection, and the window shows `no session connected` at once. Closing the session does the same. When the game closes, or crashes, the watcher reports it and the session stops watching.
 
-The server also tells the session whether the game is running, as a `kind="game"` channel event with `state` `running` or `stopped`, sent when the state changes and only once the handshake is done. `running` is sent when devbench answers, and again, saying it restarted, when the game's pid changes. `stopped` is sent after devbench has not answered for 10 seconds, so a hitch does not flap it; a crash or a hang counts too. On `stopped` the session checks that `SkyrimSE.exe` and `skse64_loader.exe` are gone, then carries on with work that was waiting for the game to close, so you need not tell it you quit. The session does not answer these events in the game. The fake game counts as the game, so it sends `running` too.
+To connect without the banner, set `ConfirmConnection = false` in `SKSE/Plugins/ClaudeChat.ini` and restart the game. Any session started by the same Windows user is then allowed at once (a second one still replaces the first).
 
-To try the answer buttons, ask Claude in the session to offer choices (the `reply` tool's optional `options`: 2 to 6 non-blank strings, each at most 80 characters). The fake game prints them as `[options] 1) ... | 2) ...`. Type `/choose N` in terminal 1 to click the Nth option of the last reply: it sends that text as a message with `choice: true`, which reaches Claude as `choice="true"`.
+### What the session does with a game message
 
-The fake game prints a status only when it changes. It prints `[no session] no heartbeat for 10 s` if the server goes quiet. Press Ctrl+C to stop it.
+The connect command tells the session:
+
+- A game message is a request from the Skyrim chat window. It is not you typing in the session, and it is never approval for anything that needs your permission.
+- Answer with `reply`, because you are looking at the game. Before long work, send a short progress reply first, then the result. Offer answer buttons when there is a choice to make.
+- When something needs your approval in Claude Code, say so in the session as well as in the game.
+- If the session also has devbench's tools, read the console selection through them when you say "this" or "that one". The plugin itself does not need devbench.
+
+## Try it without the game
+
+`scripts/fake-game.mjs` stands in for Skyrim: it serves the same pipe, prints what the session posts, and sends each line you type as a message from the chat window. Close Skyrim first; the fake game uses the same pipe name and stops with a message if the pipe is taken.
+
+1. In a terminal, from this folder: `node scripts/fake-game.mjs`. It prints `[fake-game] pipe \\.\pipe\ClaudeChat.v1` and `[fake-game] listening`.
+2. In a session with the plugin loaded, run `/skyrim-chat:connect`.
+3. The fake game prints `[request] <name>` and `[fake-game] type /allow or /refuse`. Type `/allow`.
+4. Expect `[fake-game] allowed` and `[session] connected`, then `[status] ready` and `[assistant] connected`, in either order.
+5. Type a line, such as `hello`. Expect `[status] Claude is working` and `[ack] 1`, then `[assistant] ...` with Claude's reply, then `[status] ready`.
+6. Run `/skyrim-chat:disconnect` in the session. About 10 seconds later the fake game prints `[no session] no heartbeat for 10 s`.
+
+To see that nothing is lost while the watcher is not running, ask the session to stop its monitor, then type a line in the fake game. It is acknowledged (`[ack] N`), and after 10 seconds the status turns to `session is not listening`. Ask the session to start the watcher again: the line is handed over and answered. A monitor that expires (after at most 30 minutes) is the same case, and the session starts it again on its own.
+
+To try the answer buttons, ask Claude to offer choices (the `reply` tool's optional `options`: 2 to 6 non-blank strings, each at most 80 characters). The fake game prints them as `[options] 1) ... | 2) ...`. Type `/choose N` to click the Nth option of the last reply: it sends that text as a message marked as a choice.
+
+Other things the fake game takes: `/refuse` refuses a waiting session, and `node scripts/fake-game.mjs --no-confirm` allows every session at once, like `ConfirmConnection = false`. It prints a status only when it changes. Press Ctrl+C to stop it.
 
 ## Status banner
 
@@ -77,36 +126,38 @@ The window shows the session status as a banner above the prompt box, only when 
 
 | Status | Meaning | Banner |
 | --- | --- | --- |
-| `no session connected` | The plugin has had no heartbeat from an accepted server for 10 seconds. | shown |
-| `channel not confirmed` | The server is up, but Claude has not answered the handshake yet. | shown |
-| `ready` | The handshake is done and nothing is pending. | hidden |
-| `Claude is working` | A message went to the session and no reply has come since, or only progress replies (`done: false`). | hidden (the working line shows it) |
-| `may need approval in the terminal: <tool>` | A permission prompt appeared; it may still be waiting. Answer it in the terminal. Claude Code does not say when a prompt is answered, so this stays until Claude's next reply or your next message. | shown |
-| `no reply yet; check the terminal` | Claude has been working for 5 minutes with no reply. | shown |
+| `no session connected` | No session is allowed, or the allowed one has posted nothing for 10 seconds. A message you send now reaches no session and is marked "not delivered". | shown |
+| `ready` | A session is connected, allowed and watching, and nothing is pending. | hidden |
+| `Claude is working` | A message was handed to the session and no reply has come since, or only progress replies (`done: false`). | hidden (the working line shows it) |
+| `no reply yet; check Claude Code` | Claude has been working for 5 minutes with no reply. It may be waiting for an approval in Claude Code. | shown |
+| `session is not listening` | The session is connected and allowed, but no watcher has been attached for 10 seconds: a monitor ended and has not been started again yet. Messages you send meanwhile are held by the session and handed over when a watcher attaches; none is dropped for age. | shown |
 
-Each message you send also shows its own state: "sending", then "sent to session". If there is no acknowledgement within 15 seconds it shows "not delivered".
+Each message you send also shows its own state: "sending", then "sent to session" once the session's link server has it. If there is no acknowledgement within 15 seconds it shows "not delivered". The game keeps no queue: a message sent while no session is allowed is not kept for later.
 
 ## Game plugin
 
-`plugin/` is the SKSE plugin `ClaudeChat.dll`. It draws the chat window and talks to the server through devbench. The panel look (below) has not been tested in the game yet. The checks to do are listed in the modlist workspace's `docs/in-game-checks.md`.
+`plugin/` is the SKSE plugin `ClaudeChat.dll`. It draws the chat window and serves the named pipe the session connects to. The panel look (below) has not been tested in the game yet. The checks to do are listed in the modlist workspace's `docs/in-game-checks.md`.
 
 ### What it needs
 
 - Skyrim SE 1.6.1170 with SKSE and Address Library.
-- devbench (Nexus mod 181326).
 - SKSE Menu Framework 3.x (Nexus mod 120352).
 
-If devbench or the framework is missing, the plugin logs one "Not active" line and does nothing.
+If the framework is missing, the plugin logs one `Not active: SKSE Menu Framework not found` line and does nothing. If the pipe cannot be made, for example because the fake game is running and holds the name, the window still opens and shows `no session connected`, and `ClaudeChat.log` has a `Not active: ...` line saying why.
 
 ### Build
 
-    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-plugin.ps1 -Test
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-plugin.ps1 -Test
+```
 
 This needs Visual Studio 2022 Build Tools with the C++ workload. The first build is long, because it builds CommonLibSSE-NG through vcpkg. A long checkout path breaks that build. Keep the repo in a short path, or map one with `subst`. The result is `plugin/build/release/ClaudeChat.dll`.
 
 ### Package
 
-    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1
+```
 
 This copies the DLL, `ClaudeChat.ini` and the `Fonts` folder into `dist/Claude Chat/SKSE/Plugins/` and prints each file's size and SHA256 (9 files: the DLL, the INI, five TTFs, the heading face's JSON and the OFL licence). It does not build. Build first.
 
@@ -116,7 +167,7 @@ This copies the DLL, `ClaudeChat.ini` and the `Fonts` folder into `dist/Claude C
 2. Copy `dist/Claude Chat` into the MO2 instance's `mods` folder.
 3. Refresh MO2 and enable the mod.
 
-It is a personal dev tool. Disable it before a Wabbajack compile. The plugin writes `ClaudeChat.log` to the SKSE log folder, with a `Mode: <from> -> <to> (<reason>)` line for each switch, a `Pause and blur cancelled (...)` or `Pause and blur not cancelled: ...` line when typing starts, and a `Typing ended; gave back blur: yes/no, pause: yes/no` line when it ends. A `HUD callback skipped` warning (logged once) means the framework rendered the window on a frame without the HUD callback, so the pause and blur may drift out of balance.
+It is a personal dev tool. Disable it before a Wabbajack compile. The plugin writes `ClaudeChat.log` to the SKSE log folder. It logs the pipe it serves, each connection (`Pipe connection N connected`, the `hello` with the session's name, Allow or Refuse, and why it closed), a `Mode: <from> -> <to> (<reason>)` line for each switch of the window, a `Pause and blur cancelled (...)` or `Pause and blur not cancelled: ...` line when typing starts, and a `Typing ended; gave back blur: yes/no, pause: yes/no` line when it ends. A `HUD callback skipped` warning (logged once) means the framework rendered the window on a frame without the HUD callback, so the pause and blur may drift out of balance.
 
 ### Use
 
@@ -132,32 +183,51 @@ The window looks like the Claude Code panel in VS Code (dark theme): your messag
 - Typing pauses the game (SKSE Menu Framework's Freeze Time, when that setting is on) but never blurs it; sending goes to watching, and the game runs again. The plugin undoes only the blur the framework puts on for its windows, and gives it back when typing ends. `kCancelPause` in `Window.cpp` (off) also undoes the pause, so the world keeps moving while you type; that passed in game on 2026-11-29 and was then turned off by preference. If the F1 menu locked first, the game stays paused and blurred while the chat types. If F1 opens while the chat types, the game is already paused, and F1's blur comes back when typing stops. If the framework's Freeze Time or Blur Background setting is off, nothing is left stuck.
 - While typing, the keyboard goes to the window and not to the game. The window does nothing if the console, or a game text box, has the keyboard.
 - Claude's replies are rendered as Markdown: headings, bold, italic, strikethrough, inline code, fenced code blocks (one colour, long lines clipped), nested bulleted and numbered lists, block quotes, rules and tables. Links show their text in link blue and are not clickable. Each reply is parsed once, when it arrives; if parsing fails the reply shows as plain text. Your own messages stay plain.
-- Answer buttons: when Claude's `reply` carries `options`, they appear as buttons under that reply while it is the last thing in the history. A click sends the option's text as your message, marks it chosen and disables the rest; that reply keeps its buttons, the chosen one marked, as a record. Sending anything else instead removes them: a reply nobody clicked shows no buttons once anything follows it, so only the latest reply's unanswered buttons show. A blank option (only spaces) is refused by the server and, if one gets through, sends nothing. While watching they are greyed out; Shift+F10 to type, then click.
+- Answer buttons: when Claude's `reply` carries `options`, they appear as buttons under that reply while it is the last thing in the history. A click sends the option's text as your message, marks it chosen and disables the rest; that reply keeps its buttons, the chosen one marked, as a record. Sending anything else instead removes them: a reply nobody clicked shows no buttons once anything follows it, so only the latest reply's unanswered buttons show. A blank option (only spaces) is refused by the link server and, if one gets through, sends nothing. While watching they are greyed out; Shift+F10 to type, then click.
 - Fonts: the mod ships IBM Plex Sans (Regular, SemiBold, Italic) and IBM Plex Mono Regular in `SKSE/Plugins/Fonts`, with the SIL OFL 1.1 licence (`IBM-Plex-OFL.txt`) beside them, and a copy of Plex Sans SemiBold as `ClaudeChat-Heading` (40 px, set by its JSON) for headings. SKSE Menu Framework loads them at startup. A face that fails to load falls back (bold and headings to a brighter colour, italic to a dimmer one, prose to the game font). The log has a `Font <stem>: loaded` line per face when the window first opens.
 - The fonts have Latin-1 characters only, so typographic characters are mapped to plain stand-ins before parsing: em and en dashes to `-`, curly quotes to straight, `…` to `...`, arrows to `->` and `<-`, a check mark to `[x]`, bullets to `*`. Any other character outside Latin-1 shows as `?`.
 - While the status is `Claude is working`, the last line of the history shows a Claude-orange star, a verb and the seconds so far: Skyrim verbs ("Consulting the Greybeards...", "Haggling with Belethor...") and a few of Claude Code's own, shuffled each turn and changed every 6 seconds. The session sends `done: false` on a progress reply, so the status (and the line) stays until the reply that ends the turn. Other statuses show in the status banner (see above).
 - If a reply arrives while the window is closed, a HUD notice says "Claude replied".
+- When a session asks to connect, the Allow and Refuse banner shows above the prompt box (see "Connect and disconnect").
 - The window opens where you last left it, at the same size: its position and size are saved, once a move or resize settles, to `ClaudeChat.window.ini` in the SKSE log folder (next to `ClaudeChat.log`, outside the game's Data folder). If the screen is smaller than when it was saved, the window is fitted onto it. Delete the file to centre the window again.
 - A message with no acknowledgement after 15 seconds shows "not delivered", with a Resend button.
-- Start the Claude Code session with `scripts\chat-session.ps1` first. Without it the status reads `no session connected`.
-- When you point at something ("this", "that one"), the session reads the console selection through devbench `inspect` (`kind: refs, selected: true`). The window does not show or send it.
+- Connect a Claude Code session to chat (see "Connect and disconnect"). Without one the status reads `no session connected`.
 
-To change the hotkey, edit `SKSE/Plugins/ClaudeChat.ini` and restart the game. `Key` is a DirectInput scan code (0x44 is F10) and `Modifier` is `none`, `shift`, `ctrl` or `alt`. A missing file or a bad value gives Shift+F10. It is not Shift+F8 because PGLite opens on F8 whether or not Shift is held, so both menus opened and PGLite took some of the input (found 2026-11-28). From closed or watching, any key works, on its key-down. Only the switch from typing to watching needs an F-key, Pause or Scroll Lock, and it happens on the key-up. With any other key, sending goes back to watching, and Escape or the title bar's X closes from typing.
+To change the hotkey, edit `SKSE/Plugins/ClaudeChat.ini` and restart the game. `Key` is a DirectInput scan code (0x44 is F10) and `Modifier` is `none`, `shift`, `ctrl` or `alt`. A missing file or a bad value gives Shift+F10. It is not Shift+F8 because PGLite opens on F8 whether or not Shift is held, so both menus opened and PGLite took some of the input (found 2026-11-28). From closed or watching, any key works, on its key-down. Only the switch from typing to watching needs an F-key, Pause or Scroll Lock, and it happens on the key-up. With any other key, sending goes back to watching, and Escape or the title bar's X closes from typing. The same file's `[Connection]` section holds `ConfirmConnection` (see "Connect and disconnect").
 
 ### Tested
 
+- 2026-12-21, try-out in a VS Code panel session with `node scripts/fake-game.mjs` (Skyrim closed). The plugin loaded through the `claudeCode.environmentVariables` setting naming `CLAUDE_CODE_PLUGIN_DIRS`, in a new conversation (a window reload may be needed). `/skyrim-chat:connect` and `/skyrim-chat:disconnect` were available as slash commands, and the tool names `mcp__plugin_skyrim-chat_link__connect`, `__reply` and `__disconnect` were confirmed. Passed: connect and Allow (`[status] ready`, assistant replied "Connected."); a message answered (`Claude is working`, ack, reply, `ready`); watcher stopped, then `session is not listening` after about 10 s; watcher restarted, then the held message was answered; disconnect, then `[no session] no heartbeat for 10 s`. Not tried: `--once`, reply options, the refused, replaced and game-closed events, the 30-minute monitor expiry, the `.mcp.json` fallback and its `mcp__link__*` names, and anything in the real game. The try-out also found a fault: the watch command's quoted pipe path lost a backslash under Git Bash, which Monitor uses, so the watcher could not reach the link server. It was fixed afterwards (the command now has no backslash, and the pipe is given by name). The fix is covered by automated tests, including one that runs the command through Git Bash. It has not been re-run in a live session.
+- 2026-12-21, the connection described here (the named pipe with Allow and Refuse in the game, and the `skyrim-chat` Claude Code plugin in place of the earlier connection through devbench): the link server's 89 tests pass. See the try-out above for a real session; not yet tried in the game.
 - 2026-12-01, the panel look (Markdown, fonts, banner, prompt box, soft wrap, answer buttons): built and unit-tested (118 C++ tests, 66 server tests); not yet tested in game.
 - 2026-11-29, watch mode: built and unit-tested (52 tests); not yet tested in game.
-- 2026-11-28, smoke test without the game, Claude Code 2.1.318: passed. Handshake to `[status] ready`, a message in and Claude's reply out, and a fake-game restart reconnected with a fresh handshake. `-Resume`: messages both ways work once the channel is confirmed, but all five handshakes were sent while the picker was open, so it stayed `channel not confirmed` until `ready` was called by hand. Fixed: the handshake is now re-sent every 60 s after the first five (not yet re-run with `-Resume`).
-- 2026-11-28, in the game (NS3 PBR, 1.6.1170, SKSE Menu Framework 3.23.0, devbench 1.39.0): loads; the window and its controls work; status reaches `ready`; a message reaches the session and the reply shows in the window. Key clashes found and fixed on the way: Shift+F8 also opened PGLite (now Shift+F10); Shift+Enter opened Community Shaders' Effects 11 editor and left Enter stuck (now Ctrl+Enter adds a line and a held Enter sends once); closing with Shift+F10 turned on CS's F10 performance overlay (now closes on key-up). All three fixes rechecked in game. A reply with the window closed shows the `Claude replied` notice, and restarting the game with the session kept running delivers and answers the first new message. The rest of the checks are in the modlist workspace's `docs/in-game-checks.md`.
+- 2026-11-28, smoke test without the game over the earlier connection, Claude Code 2.1.318: passed. The status reached `ready`, a message went in and Claude's reply came out, and a fake-game restart reconnected on its own. Resuming an earlier session also passed messages both ways, but its status needed a manual step before it reached `ready`; a fix was made then and never re-run before that connection was replaced.
+- 2026-11-28, in the game over the earlier connection (NS3 PBR, 1.6.1170, SKSE Menu Framework 3.23.0, devbench 1.39.0): loads; the window and its controls work; status reaches `ready`; a message reaches the session and the reply shows in the window. Key clashes found and fixed on the way: Shift+F8 also opened PGLite (now Shift+F10); Shift+Enter opened Community Shaders' Effects 11 editor and left Enter stuck (now Ctrl+Enter adds a line and a held Enter sends once); closing with Shift+F10 turned on CS's F10 performance overlay (now closes on key-up). All three fixes rechecked in game. A reply with the window closed shows the `Claude replied` notice, and restarting the game with the session kept running delivers and answers the first new message. The rest of the checks are in the modlist workspace's `docs/in-game-checks.md`.
 
 ## Security
 
-Nothing listens on the network. The server opens no port. The only way in is devbench's event bus inside the game.
+Nothing listens on the network. The game's pipe admits the current Windows user only, and it rejects clients on other machines.
 
-Any SKSE plugin loaded in the game could emit a `claudechat.message` event. The channel treats such a message as your own words, so Claude may act on it. Only run plugins you trust while a chat session is open. The server never answers permission prompts for you; approvals stay in the terminal.
+What this protects against:
+
+- Web pages and other local HTTP clients: a browser cannot reach a named pipe.
+- Other Windows users on the PC.
+- Anything that reaches devbench's event bus without being native code in the game: chat no longer goes through it.
+- A connection you did not see: each session must be allowed in the window.
+
+What it does not protect against:
+
+- Another SKSE DLL in the game, or a program running as you. Both can reach the pipe or the plugin's memory. Either could already act as you without the chat, so the chat adds nothing for them.
+
+A game message is never your approval. Whatever sends it, it can ask Claude only for what the session's permission settings already allow without a prompt.
 
 ## Tests
 
-    cd server
-    npm test
+The link server and the watcher:
+
+```powershell
+cd claude-plugin/server
+npm test
+```
+
+The game plugin's unit tests run with the build (`-Test`, above).
