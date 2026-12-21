@@ -87,20 +87,62 @@ test('connect returns the state and the exact watch command', () =>
     assert.equal(game.connections(), 1);
   }));
 
-test('watch prints one JSON line per event and exits after game-closed; --once exits after a message', () =>
+test('watch prints one JSON line per event and exits after game-closed; --once exits after one event', () =>
   withServer(async ({ client, game, watchers }) => {
     const cmd = commandOf((await call(client, 'connect')).text);
     const w = startWatch(cmd, watchers, ['--once']);
-    await until(() => w.events.some((e) => e.event === 'waiting'));
-    game.allow();
-    await until(() => w.events.some((e) => e.event === 'allowed'));
-    game.emit('hi');
     assert.equal(await w.exited, 0);
-    assert.deepEqual(w.events.map((e) => e.event), ['waiting', 'allowed', 'message']);
+    assert.deepEqual(w.events, [{ event: 'waiting' }]);
     const w2 = startWatch(cmd, watchers);
+    await until(() => game.pending());
+    game.allow();
+    await until(() => w2.events.some((e) => e.event === 'allowed'));
     await game.close();
     assert.equal(await w2.exited, 0);
     assert.deepEqual(w2.events.at(-1), { event: 'game-closed', how: 'closing' });
+  }));
+
+test('watch --once run again and again hands over every held event, one per run, none lost', () =>
+  withServer(async ({ client, game, watchers }) => {
+    const cmd = commandOf((await call(client, 'connect')).text);
+    await until(() => game.pending());
+    game.allow();
+    await until(() => game.posts.length > 0);
+    game.emit('one');
+    game.emit('two');
+    await until(() => game.posts.filter((p) => p.ackId !== undefined).length === 2);
+    const got = [];
+    for (let i = 0; i < 3; i++) {
+      const w = startWatch(cmd, watchers, ['--once']);
+      assert.equal(await w.exited, 0);
+      assert.equal(w.events.length, 1);
+      got.push(w.events[0]);
+    }
+    assert.deepEqual(got, [
+      { event: 'allowed' },
+      { event: 'message', id: 1, text: 'one' },
+      { event: 'message', id: 2, text: 'two' },
+    ]);
+  }));
+
+test('the connect text says how to run the command with Monitor', () =>
+  withServer(async ({ client }) => {
+    const r = await call(client, 'connect');
+    assert.match(r.text, /Monitor tool at the longest timeout it allows/);
+    assert.match(r.text, /start it again when it expires/);
+    assert.doesNotMatch(r.text, /persistent/i);
+  }));
+
+test('a name given to a later connect is shown in the game', () =>
+  withServer(async ({ client, game }) => {
+    await call(client, 'connect', { name: 'alpha' });
+    await until(() => game.pending());
+    assert.equal(game.pending().name, 'alpha');
+    await call(client, 'disconnect');
+    await until(() => game.pending() === null);
+    await call(client, 'connect', { name: 'beta' });
+    await until(() => game.pending());
+    assert.equal(game.pending().name, 'beta');
   }));
 
 test('a watcher without the right token receives nothing and is closed', () =>

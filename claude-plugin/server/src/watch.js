@@ -1,6 +1,7 @@
 // Usage: node watch.js [--once] <attach pipe> <token>
 // A {"bye":true} line from the link server is attach-pipe protocol, not a watch event, and is never printed.
-// Prints one JSON line per event from the link server, and nothing else on stdout.
+// Prints one JSON line per event from the link server, and nothing else on stdout. With --once the link
+// server hands over one event of any kind; watch prints it and exits 0.
 import net from 'node:net';
 import { attachLines, sendLine } from './lines.js';
 
@@ -29,12 +30,12 @@ if (!path || !token) {
   const socket = net.connect(path);
   socket.on('error', (e) => fail(`cannot reach the link server: ${e.message}`, socket));
   socket.on('connect', () => {
-    sendLine(socket, { token });
+    sendLine(socket, once ? { token, once: true } : { token });
     attachLines(socket, (obj) => {
       if (finished) return;
       if (obj.bye === true) return finish(0, socket); // the session disconnected
       print(obj);
-      if (TERMINAL.has(obj.event) || (once && obj.event === 'message')) finish(0, socket);
+      if (once || TERMINAL.has(obj.event)) finish(0, socket);
     }, () => fail('the link server sent bad data', socket));
   });
   socket.on('close', () => fail('the link server closed the connection', socket));

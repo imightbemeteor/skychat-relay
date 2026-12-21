@@ -35,17 +35,30 @@ test('missing attach pipe prints one error event and exits 1', async () => {
   assert.deepEqual(lines(out).map((e) => e.event), ['error']);
 });
 
-test('--once exits after one message', async () => {
+test('--once tells the server and exits 0 after the first event', async () => {
   let write;
-  const a = await startAttach({ onAttach: (w) => { write = w; return () => {}; } });
+  let opts;
+  const a = await startAttach({ onAttach: (w, o) => { write = w; opts = o; return () => {}; } });
   try {
     const w = run(['--once', a.path, a.token]);
     while (!write) await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(opts, { once: true });
     write({ event: 'allowed' });
-    write({ event: 'message', id: 1, text: 'hi' });
     const { code, out } = await w.done;
     assert.equal(code, 0);
-    assert.deepEqual(lines(out), [{ event: 'allowed' }, { event: 'message', id: 1, text: 'hi' }]);
+    assert.deepEqual(lines(out), [{ event: 'allowed' }]);
+  } finally { a.close(); }
+});
+
+test('without --once the server is told it is not a once watcher', async () => {
+  let opts;
+  const a = await startAttach({ onAttach: (w, o) => { opts = o; return () => {}; } });
+  try {
+    const w = run([a.path, a.token]);
+    while (!opts) await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(opts, { once: false });
+    w.child.kill();
+    await w.done;
   } finally { a.close(); }
 });
 
@@ -64,7 +77,7 @@ test('exits 0 after a terminal event', async () => {
   }
 });
 
-test('a new watcher replaces the old: old is detached first', async () => {
+test('a new watcher replaces the old: old is detached first and exits 0 quietly', async () => {
   const log = [];
   const a = await startAttach({ onAttach: (w) => { log.push('attach'); return () => log.push('detach'); } });
   try {
@@ -72,7 +85,8 @@ test('a new watcher replaces the old: old is detached first', async () => {
     while (log.length < 1) await new Promise((r) => setTimeout(r, 20));
     const two = run(['--once', a.path, a.token]);
     const first = await one.done;
-    assert.equal(first.code, 1);
+    assert.equal(first.code, 0);
+    assert.equal(first.out, '');
     while (log.length < 3) await new Promise((r) => setTimeout(r, 20));
     assert.deepEqual(log, ['attach', 'detach', 'attach']);
     two.child.kill();

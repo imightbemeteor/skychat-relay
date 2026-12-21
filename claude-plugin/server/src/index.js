@@ -84,7 +84,7 @@ function ensureRelay(given) {
 }
 
 function ensureAttach() {
-  attaching ??= startAttach({ onAttach: (write) => relay.attachWatcher(write) }).then((a) => (attach = a));
+  attaching ??= startAttach({ onAttach: (write, opts) => relay.attachWatcher(write, opts) }).then((a) => (attach = a));
   return attaching;
 }
 
@@ -96,9 +96,9 @@ mcp.setRequestHandler(CallToolRequestSchema, async (req) => {
     if (args?.name !== undefined && typeof args.name !== 'string') return text('name must be a string', true);
     const r = ensureRelay(args?.name);
     const a = await ensureAttach();
-    const { state } = await r.connect();
+    const { state } = await r.connect(args?.name);
     const cmd = `node "${WATCH_JS}" "${a.path}" "${a.token}"`;
-    return text(`${STATE_TEXT[state] ?? state}\nState: ${state}\nRun this with the Monitor tool (persistent), and act on each line it prints:\n${cmd}`);
+    return text(`${STATE_TEXT[state] ?? state}\nState: ${state}\nRun this with the Monitor tool at the longest timeout it allows, start it again when it expires, and act on each line it prints:\n${cmd}`);
   }
   if (name === 'reply') {
     if (typeof args?.text !== 'string') return text('reply needs a text string', true);

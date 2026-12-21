@@ -1,8 +1,8 @@
 // Line framing for both pipes: UTF-8 JSON, one object per line, "\n" terminated.
 export const MAX_LINE = 65536;
 
-// Calls onObject(obj) for each line. A line over MAX_LINE bytes, or one that is not a JSON object, calls
-// onBad(reason) once and destroys the socket.
+// Calls onObject(obj) for each line. A line over MAX_LINE bytes, or one that is not a JSON object (a blank
+// line included), calls onBad(reason) once and destroys the socket.
 export function attachLines(socket, onObject, onBad) {
   let pending = Buffer.alloc(0);
   let dead = false;
@@ -22,7 +22,6 @@ export function attachLines(socket, onObject, onBad) {
       if (nl - start > MAX_LINE) return fail('too long');
       const text = pending.toString('utf8', start, nl);
       start = nl + 1;
-      if (text.trim() === '') continue;
       let obj;
       try { obj = JSON.parse(text); } catch { return fail('not json'); }
       if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) return fail('not an object');

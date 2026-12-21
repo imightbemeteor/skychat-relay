@@ -1,6 +1,7 @@
 // Relay decisions for the game pipe: connection state, statuses shown in the game, the held-message
 // queue and the delivery rules. No I/O of its own: the pipe is opened through the injected openGame,
 // and time comes from now() and tick().
+import { MAX_LINE } from './lines.js';
 
 const NO_REPLY_MS = 5 * 60_000;
 const NOT_LISTENING_MS = 10_000;
@@ -30,6 +31,7 @@ export function createRelay({ now, openGame, name }) {
   let highestId = 0;
   let workingSince = null;
   let watcher = null;
+  let watcherOnce = false; // the watcher takes one event, then is detached
   let noWatcherSince = null;
   const queue = [];
 
@@ -44,10 +46,10 @@ export function createRelay({ now, openGame, name }) {
     return 'ready';
   }
 
+  // True only if the line was handed to the pipe.
   function post(object) {
     try {
-      conn?.send(object);
-      return true;
+      return conn?.send(object) === true;
     } catch {
       return false;
     }
@@ -64,17 +66,27 @@ export function createRelay({ now, openGame, name }) {
     if (state === 'allowed') noWatcherSince = now();
   }
 
-  function emit(event) {
-    if (watcher) {
-      const write = watcher;
-      startWork(event);
-      try {
-        write(event);
-        return;
-      } catch {
-        watcherFailed(write);
-      }
+  function detachWatcher(write) {
+    if (watcher !== write) return;
+    watcher = null;
+    if (state === 'allowed') noWatcherSince = now();
+  }
+
+  // Hands one event to the watcher. False if its write threw: the caller keeps the event.
+  function deliver(write, event) {
+    startWork(event);
+    try {
+      write(event);
+    } catch {
+      watcherFailed(write);
+      return false;
     }
+    if (watcherOnce) detachWatcher(write);
+    return true;
+  }
+
+  function emit(event) {
+    if (watcher && deliver(watcher, event)) return;
     if (STATE_EVENTS.has(event.event)) {
       for (let i = queue.length - 1; i >= 0; i--) if (STATE_EVENTS.has(queue[i].event)) queue.splice(i, 1);
     }
@@ -93,6 +105,7 @@ export function createRelay({ now, openGame, name }) {
     state = next;
     if (next === 'allowed') noWatcherSince = watcher ? null : now();
     if (HELLO_STATES.has(next)) emit({ event: next });
+    if (next === 'allowed') post({ type: 'post', role: 'status', text: status() }); // the window shows it at once
     if (next === 'refused' || next === 'replaced') {
       workingSince = null;
       drop();
@@ -156,7 +169,9 @@ export function createRelay({ now, openGame, name }) {
 
   // Resolves { state }: 'waiting' | 'allowed' | 'searching' (game not found, retrying), or 'refused' |
   // 'replaced' | 'closed' when the game's first answer says so, the pipe breaks first, or disconnect() intervenes.
-  function connect() {
+  // A non-empty `nextName` is the name for this and later hellos.
+  function connect(nextName) {
+    if (typeof nextName === 'string' && nextName !== '') name = nextName;
     if (connecting) return connecting;
     if (conn) return Promise.resolve({ state });
     if (state !== 'searching') searchSince = now();
@@ -171,6 +186,7 @@ export function createRelay({ now, openGame, name }) {
     state = 'none';
     searchSince = null;
     workingSince = null;
+    for (let i = queue.length - 1; i >= 0; i--) if (queue[i].event === 'message') queue.splice(i, 1);
     if (firstHello) { firstHello('closed'); firstHello = null; }
   }
 
@@ -178,6 +194,10 @@ export function createRelay({ now, openGame, name }) {
     if (state !== 'allowed' || !conn) return { ok: false, error: REPLY_ERRORS[state] };
     const object = { type: 'post', role: 'assistant', text };
     if (options !== undefined) object.options = options;
+    const bytes = Buffer.byteLength(JSON.stringify(object));
+    if (bytes > MAX_LINE) {
+      return { ok: false, error: `the reply is too long (${bytes} bytes; the limit for one reply is about 60000 bytes)` };
+    }
     if (!post(object)) return { ok: false, error: REPLY_ERRORS.closed };
     workingSince = done ? null : now();
     return { ok: true };
@@ -197,25 +217,20 @@ export function createRelay({ now, openGame, name }) {
     }
   }
 
-  function attachWatcher(write) {
+  // A once watcher gets exactly one event, the first held one or the next new one, and is then
+  // detached here, so everything else stays held for the next watcher.
+  function attachWatcher(write, { once = false } = {}) {
     watcher = write;
+    watcherOnce = once;
     noWatcherSince = null;
     while (queue.length > 0 && watcher === write) {
       const event = queue.shift();
-      startWork(event);
-      try {
-        write(event);
-      } catch {
+      if (!deliver(write, event)) {
         queue.unshift(event);
-        watcherFailed(write);
         break;
       }
     }
-    return function detach() {
-      if (watcher !== write) return;
-      watcher = null;
-      if (state === 'allowed') noWatcherSince = now();
-    };
+    return () => detachWatcher(write);
   }
 
   return { connect, disconnect, reply, tick, attachWatcher, status };

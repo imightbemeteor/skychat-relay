@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
-import { connectGame } from '../src/gamepipe.js';
+import { connectGame, openError } from '../src/gamepipe.js';
 import { startFakeGame } from './fake-game-pipe.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -63,6 +63,17 @@ test('no game gives GAME_NOT_FOUND', async () => {
   );
 });
 
+test('only ENOENT means the game is not found; other errors are kept as they are', () => {
+  const missing = Object.assign(new Error('connect ENOENT x'), { code: 'ENOENT' });
+  const notFound = openError(missing, 'x');
+  assert.equal(notFound.code, 'GAME_NOT_FOUND');
+  assert.match(notFound.message, /ENOENT/);
+  for (const code of ['EACCES', 'EPERM', 'EBUSY']) {
+    const e = Object.assign(new Error(`connect ${code} x`), { code });
+    assert.equal(openError(e, 'x'), e);
+  }
+});
+
 test('junk from a second client does not disturb the first', async () => {
   const game = await startFakeGame({});
   const lines = [];
@@ -112,5 +123,79 @@ test('stand-in gate: refuse, takeover with replaced, and closing', async () => {
   } finally {
     ca.close();
     cb.close();
+  }
+});
+
+async function rawClient(path) {
+  const socket = net.connect(path);
+  await new Promise((r) => socket.once('connect', r));
+  socket.on('error', () => {});
+  const closed = new Promise((r) => socket.once('close', r));
+  return { socket, closed };
+}
+
+for (const [label, hello] of [
+  ['protocol 2', { type: 'hello', protocol: 2, name: 'x' }],
+  ['no protocol', { type: 'hello', name: 'x' }],
+  ['a name that is not a string', { type: 'hello', protocol: 1, name: 5 }],
+  ['no name', { type: 'hello', protocol: 1 }],
+]) {
+  test(`stand-in gate: a hello with ${label} closes the connection as a bad line`, async () => {
+    const game = await startFakeGame({});
+    try {
+      const raw = await rawClient(game.path);
+      raw.socket.write(JSON.stringify(hello) + '\n');
+      await raw.closed;
+      assert.equal(game.pending(), null);
+    } finally {
+      await game.close();
+    }
+  });
+}
+
+test('stand-in gate: a blank line closes the connection', async () => {
+  const game = await startFakeGame({});
+  try {
+    const raw = await rawClient(game.path);
+    raw.socket.write('\n');
+    await raw.closed;
+  } finally {
+    await game.close();
+  }
+});
+
+test('stand-in gate: a name is cut to 60 characters', async () => {
+  const game = await startFakeGame({});
+  const client = await connectGame({ path: game.path, onLine() {} });
+  try {
+    client.send({ type: 'hello', protocol: 1, name: 'n'.repeat(200) });
+    await until(() => game.pending());
+    assert.equal(game.pending().name, 'n'.repeat(60));
+  } finally {
+    client.close();
+    await game.close();
+  }
+});
+
+test('stand-in gate: the allowed session leaving turns a pending takeover into an ordinary request', async () => {
+  const game = await startFakeGame({});
+  const a = [];
+  const ca = await connectGame({ path: game.path, onLine: (o) => a.push(o) });
+  const cb = await connectGame({ path: game.path, onLine() {} });
+  try {
+    ca.send({ type: 'hello', protocol: 1, name: 'one' });
+    await until(() => game.pending());
+    game.allow();
+    await until(() => a.some((l) => l.state === 'allowed'));
+    cb.send({ type: 'hello', protocol: 1, name: 'two' });
+    await until(() => game.pending());
+    assert.deepEqual(game.pending(), { name: 'two', replaces: 'one' });
+    ca.send({ type: 'bye' });
+    await until(() => game.pending()?.replaces === '');
+    assert.deepEqual(game.pending(), { name: 'two', replaces: '' });
+  } finally {
+    ca.close();
+    cb.close();
+    await game.close();
   }
 });

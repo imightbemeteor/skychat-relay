@@ -4,7 +4,7 @@ import { createRelay } from '../src/relay.js';
 
 // A fake game: openGame records what the relay sends; the test plays the game's side with say() and drop().
 function setup({ found = true, autoHello = 'allowed' } = {}) {
-  const t = { now: 1_000_000, found, opens: 0, sent: [], closed: 0, onLine: null, onClose: null, autoHello };
+  const t = { now: 1_000_000, found, opens: 0, sent: [], closed: 0, onLine: null, onClose: null, autoHello, writable: true };
   const openGame = async ({ onLine, onClose }) => {
     t.opens += 1;
     if (!t.found) throw Object.assign(new Error('no game'), { code: 'GAME_NOT_FOUND' });
@@ -12,8 +12,10 @@ function setup({ found = true, autoHello = 'allowed' } = {}) {
     t.onClose = onClose;
     return {
       send: (o) => {
+        if (!t.writable) return false;
         t.sent.push(o);
         if (o.type === 'hello' && t.autoHello) onLine({ type: 'hello', protocol: 1, state: t.autoHello, gamePid: 7 });
+        return true;
       },
       close: () => { t.closed += 1; },
     };
@@ -21,11 +23,16 @@ function setup({ found = true, autoHello = 'allowed' } = {}) {
   const relay = createRelay({ now: () => t.now, openGame, name: 'sess' });
   const events = [];
   const watch = () => relay.attachWatcher((e) => events.push(e));
+  const once = () => {
+    const got = [];
+    relay.attachWatcher((e) => got.push(e), { once: true });
+    return got;
+  };
   const say = (o) => t.onLine(o);
   const msg = (id, text = `m${id}`, extra = {}) => say({ type: 'message', id, text, sentAt: 0, ...extra });
   const posts = () => t.sent.filter((o) => o.type === 'post');
   const acks = () => posts().filter((p) => 'ackId' in p);
-  return { t, relay, events, watch, say, msg, posts, acks };
+  return { t, relay, events, watch, once, say, msg, posts, acks };
 }
 
 test('connect sends hello with the name and resolves with the game state', async () => {
@@ -82,16 +89,18 @@ test('a throwing watcher does not escape from the pipe handlers and connect stil
   assert.deepEqual(await p, { state: 'closed' });
 });
 
-test('allowed posts the status every tick, waiting posts nothing', async () => {
+test('allowed posts the status at once and every tick, waiting posts nothing', async () => {
   const { t, relay, posts, say } = setup({ autoHello: 'waiting' });
   await relay.connect();
   await relay.tick();
   assert.equal(posts().length, 0);
   say({ type: 'hello', protocol: 1, state: 'allowed', gamePid: 7 });
+  assert.deepEqual(posts(), [{ type: 'post', role: 'status', text: 'ready' }]);
   await relay.tick();
   await relay.tick();
-  assert.deepEqual(posts(), [{ type: 'post', role: 'status', text: 'ready' }, { type: 'post', role: 'status', text: 'ready' }]);
-  assert.ok(t.sent.length >= 3);
+  assert.equal(posts().length, 3);
+  assert.ok(posts().every((p) => p.text === 'ready' && !('ackId' in p)));
+  assert.ok(t.sent.length >= 4);
 });
 
 test('a message is acked on receipt and starts working when handed over', async () => {
@@ -232,8 +241,9 @@ test('pipe break emits game-closed lost and reply says the game is not running',
   t.onClose();
   assert.deepEqual(events.at(-1), { event: 'game-closed', how: 'lost' });
   assert.deepEqual(await relay.reply('x'), { ok: false, error: 'the game is not running' });
+  const before = t.sent.length;
   await relay.tick();
-  assert.equal(t.sent.filter((o) => o.type === 'post' && o.text === 'ready').length, 0);
+  assert.equal(t.sent.length, before);
 });
 
 test('closing emits game-closed closing, once, even when the pipe then closes', async () => {
@@ -354,4 +364,88 @@ test('no hello within 10 s of the pipe opening is a lost pipe', async () => {
   assert.deepEqual(await pending, { state: 'closed' });
   assert.equal(t.closed, 1);
   assert.deepEqual(events, [{ event: 'game-closed', how: 'lost' }]);
+});
+
+test('a once watcher gets one queued event and the rest stay queued for the next', async () => {
+  const { relay, once, msg } = setup();
+  await relay.connect();
+  msg(1); msg(2);
+  assert.deepEqual(once(), [{ event: 'allowed' }]);
+  assert.deepEqual(once(), [{ event: 'message', id: 1, text: 'm1' }]);
+  assert.deepEqual(once(), [{ event: 'message', id: 2, text: 'm2' }]);
+  assert.deepEqual(once(), []);
+});
+
+test('a once watcher with nothing queued gets the next new event, then is detached', async () => {
+  const { t, relay, events, watch, once, msg } = setup();
+  await relay.connect();
+  watch();
+  events.length = 0;
+  const got = once();
+  assert.deepEqual(got, []);
+  msg(1);
+  msg(2);
+  assert.deepEqual(got, [{ event: 'message', id: 1, text: 'm1' }]);
+  assert.deepEqual(events, []);
+  t.now += 10_000;
+  assert.equal(relay.status(), 'session is not listening');
+  assert.deepEqual(once(), [{ event: 'message', id: 2, text: 'm2' }]);
+});
+
+test('a once watcher whose write throws keeps the event for the next watcher', async () => {
+  const { relay, once, msg } = setup();
+  await relay.connect();
+  once();
+  msg(1);
+  relay.attachWatcher(() => { throw new Error('gone'); }, { once: true });
+  assert.deepEqual(once(), [{ event: 'message', id: 1, text: 'm1' }]);
+});
+
+test('a reply whose line would exceed 65536 bytes is refused and nothing is sent', async () => {
+  const { relay, posts } = setup();
+  await relay.connect();
+  const before = posts().length;
+  const overhead = Buffer.byteLength(JSON.stringify({ type: 'post', role: 'assistant', text: '' }));
+  assert.deepEqual(await relay.reply('x'.repeat(65536 - overhead)), { ok: true });
+  const n = 65537; // the line, one byte over
+  assert.deepEqual(await relay.reply('x'.repeat(65536 - overhead + 1)), {
+    ok: false,
+    error: `the reply is too long (${n} bytes; the limit for one reply is about 60000 bytes)`,
+  });
+  assert.equal(posts().length, before + 1);
+  const quotes = '"'.repeat(40_000); // 80000 bytes once escaped
+  assert.equal((await relay.reply(quotes)).ok, false);
+  assert.equal(posts().length, before + 1);
+});
+
+test('disconnect clears held messages but a later connect still gets its state event', async () => {
+  const { relay, msg, once } = setup();
+  await relay.connect();
+  msg(1); msg(2);
+  relay.disconnect();
+  await relay.connect();
+  assert.deepEqual(once(), [{ event: 'allowed' }]);
+  assert.deepEqual(once(), []);
+});
+
+test('reply says the game is not running when the line could not be sent', async () => {
+  const { t, relay, posts } = setup();
+  await relay.connect();
+  const before = posts().length;
+  t.writable = false;
+  assert.deepEqual(await relay.reply('x'), { ok: false, error: 'the game is not running' });
+  assert.equal(posts().length, before);
+});
+
+test('a name passed to a later connect is used for that hello', async () => {
+  const { t, relay, say } = setup();
+  await relay.connect();
+  say({ type: 'closing' });
+  await relay.connect('second');
+  await relay.connect();
+  const hellos = t.sent.filter((o) => o.type === 'hello').map((o) => o.name);
+  assert.deepEqual(hellos, ['sess', 'second']);
+  say({ type: 'closing' });
+  await relay.connect();
+  assert.equal(t.sent.filter((o) => o.type === 'hello').at(-1).name, 'second');
 });

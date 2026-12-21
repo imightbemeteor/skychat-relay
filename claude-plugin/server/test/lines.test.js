@@ -52,7 +52,7 @@ test('closes on an oversized line', async () => {
   assert.deepEqual(got, []);
 });
 
-for (const junk of ['[1]\n', 'nope\n', '"s"\n', 'null\n']) {
+for (const junk of ['[1]\n', 'nope\n', '"s"\n', 'null\n', '\n', '   \n', '\r\n']) {
   test(`closes on a non-object ${JSON.stringify(junk)}`, async () => {
     const { socket, got, bad } = pair();
     socket.write(junk + '{"a":1}\n');

@@ -1,7 +1,10 @@
-// A stand-in for the game plugin's pipe server, with the same gate rules the plugin's LinkGate has.
+// A stand-in for the game plugin's pipe server, with the same gate rules the plugin's LinkGate has, and the
+// same hello checks: protocol 1 and a string name (else the connection is closed as a bad line), cut to 60.
 import net from 'node:net';
 import { randomBytes } from 'node:crypto';
 import { attachLines, sendLine } from '../src/lines.js';
+
+const MAX_NAME = 60;
 
 export async function startFakeGame({ path, confirm = true, pid = 1000 } = {}) {
   path ??= `\\\\.\\pipe\\ClaudeChat.test.${randomBytes(6).toString('hex')}`;
@@ -24,9 +27,10 @@ export async function startFakeGame({ path, confirm = true, pid = 1000 } = {}) {
   }
 
   function onHello(socket, msg) {
+    if (msg.protocol !== 1 || typeof msg.name !== 'string') return socket.destroy(); // a bad line
     if (allowed?.socket === socket) return; // a second hello from the allowed connection
     if (pending?.socket === socket) return;
-    const name = typeof msg.name === 'string' ? msg.name : '';
+    const name = msg.name.slice(0, MAX_NAME);
     if (!confirm) return admit({ socket, name });
     if (pending) {
       hello(pending.socket, 'refused');
@@ -47,7 +51,10 @@ export async function startFakeGame({ path, confirm = true, pid = 1000 } = {}) {
     socket.on('error', () => {});
     socket.on('close', () => {
       sockets.delete(socket);
-      if (allowed?.socket === socket) allowed = null;
+      if (allowed?.socket === socket) {
+        allowed = null;
+        if (pending) pending.replaces = ''; // nothing left to take over
+      }
       if (pending?.socket === socket) pending = null;
     });
     attachLines(socket, (o) => onObject(socket, o), () => {});
