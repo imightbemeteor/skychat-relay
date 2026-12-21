@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <format>
 #include <fstream>
 #include <optional>
 #include <string>
@@ -69,6 +70,31 @@ namespace ClaudeChat
 			return "alt";
 		}
 		return "none";
+	}
+
+	std::string HotkeyText(const HotkeyConfig& config)
+	{
+		std::string key;
+		if (config.key >= 0x3B && config.key <= 0x44) {  // F1..F10
+			key = "F" + std::to_string(config.key - 0x3B + 1);
+		} else if (config.key == 0x57) {
+			key = "F11";
+		} else if (config.key == 0x58) {
+			key = "F12";
+		} else {
+			key = std::format("0x{:02X}", config.key);
+		}
+		switch (config.modifier) {
+		case HotkeyConfig::None:
+			return key;
+		case HotkeyConfig::Shift:
+			return "Shift+" + key;
+		case HotkeyConfig::Ctrl:
+			return "Ctrl+" + key;
+		case HotkeyConfig::Alt:
+			return "Alt+" + key;
+		}
+		return key;
 	}
 
 	HotkeyConfig LoadHotkey(const std::filesystem::path& ini)

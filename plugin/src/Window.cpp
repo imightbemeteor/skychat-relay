@@ -50,7 +50,7 @@ namespace ClaudeChat::Window
 
 		// Set once in Install (kPostLoad), read afterwards.
 		ChatModel* g_model = nullptr;
-		Bridge* g_bridge = nullptr;
+		Link* g_link = nullptr;
 		SKSEMenuFramework::Model::WindowInterface* g_window = nullptr;
 		HotkeyConfig g_hotkey;
 		im::ImGuiKey g_hotkeyKey = im::ImGuiKey_None;  // None: the hotkey cannot leave typing from inside
@@ -100,6 +100,10 @@ namespace ClaudeChat::Window
 		bool g_snapshotDue = true;
 		Clock::time_point g_lastSnapshot{};
 		ChatModel::View g_view;
+		// The connection request the request banner shows (the link's gate), taken with each
+		// snapshot, and the banner's text; empty with no request.
+		std::optional<LinkGate::Request> g_request;
+		std::string g_requestText;
 		// Where the window was last left (Placement.h), in ClaudeChat.window.ini next to the log:
 		// outside the game's Data folder, so a mod manager never sees it.
 		std::filesystem::path g_placementPath;
@@ -176,6 +180,7 @@ namespace ClaudeChat::Window
 				int replyId = 0;  // 0: no answer chip was clicked (reply ids start at 1)
 				std::size_t option = 0;
 			} choose;
+			int decision = 0;  // the request banner: 1 Allow, -1 Refuse, 0 neither clicked
 		};
 
 		// Every framework export the DLL uses: AddWindow, RegisterHudElement,
@@ -589,6 +594,12 @@ namespace ClaudeChat::Window
 			const auto now = Clock::now();
 			if (g_snapshotDue || now - g_lastSnapshot >= kSnapshotInterval) {
 				g_view = g_model->Snapshot();
+				g_request = g_link->Gate().Pending();
+				g_requestText.clear();
+				if (g_request) {
+					g_requestText = g_request->replaces.empty() ? "A Claude session wants to connect: " + g_request->name :
+					                                              g_request->name + " wants to take over from " + g_request->replaces;
+				}
 				g_lastSnapshot = now;
 				g_snapshotDue = false;
 				PrepareHistory();
@@ -1015,8 +1026,9 @@ namespace ClaudeChat::Window
 		// The relay's status when nothing needs attention; the working line shows kWorkingStatus.
 		constexpr std::string_view kReadyStatus = "ready";
 		constexpr const char* kSendIcon = "\xEF\x81\xA2";  // FontAwesome's arrow-up, U+F062, in the Icons face
-		constexpr const char* kTypingHint = "Enter sends, Ctrl+Enter adds a line, Shift+F10 watches";
-		constexpr const char* kWatchingHint = "Shift+F10 to type";
+		// The placeholders, naming the configured hotkey (HotkeyText); made in Install.
+		std::string g_typingHint = "Enter sends, Ctrl+Enter adds a line, Shift+F10 watches";
+		std::string g_watchingHint = "Shift+F10 to type";
 
 		// Measures in multiples of the body face's size, as for the history; "px" ones are pixels.
 		constexpr float kBannerPadX = 0.5f;
@@ -1054,12 +1066,14 @@ namespace ClaudeChat::Window
 		struct Footer
 		{
 			float width = 1.0f;
+			float requestHeight = 0.0f;      // 0: no request banner
+			float requestTextHeight = 0.0f;  // its text, wrapped
 			float bannerHeight = 0.0f;  // 0: no banner
 			float pad = 0.0f;           // the prompt box's padding
 			float inputHeight = 0.0f;
 			float toolbarHeight = 0.0f;
 			float boxHeight = 0.0f;
-			float height = 0.0f;        // below the history: spacing, banner and spacing, box
+			float height = 0.0f;        // below the history: spacing, banners and spacing, box
 		};
 
 		Footer MeasureFooter() noexcept
@@ -1074,6 +1088,16 @@ namespace ClaudeChat::Window
 			footer.boxHeight =
 				2.0f * footer.pad + footer.inputHeight + std::floor(kToolbarGap * body) + footer.toolbarHeight;
 			footer.height = style.ItemSpacing.y + footer.boxHeight;
+			if (g_request) {
+				const float padX = std::floor(kBannerPadX * body);
+				const float padY = std::floor(kBannerPadY * body);
+				const float textWidth = std::max(footer.width - 2.0f * padX, 1.0f);
+				const std::string& text = g_requestText;
+				footer.requestTextHeight = im::CalcTextSize(text.data(), text.data() + text.size(), false, textWidth).y;
+				const float chipHeight = body + 2.0f * std::floor(kChipPadY * body);
+				footer.requestHeight = footer.requestTextHeight + std::floor(kChipGap * body) + chipHeight + 2.0f * padY;
+				footer.height += footer.requestHeight + style.ItemSpacing.y;
+			}
 			const std::string& status = g_view.status;
 			if (ShowsBanner(status)) {
 				const float textWidth = std::max(footer.width - 2.0f * std::floor(kBannerPadX * body), 1.0f);
@@ -1099,6 +1123,60 @@ namespace ClaudeChat::Window
 				U32(Look::kBannerText), status.data(), status.data() + status.size(), std::max(footer.width - 2.0f * padX, 1.0f),
 				nullptr);
 			im::Dummy(im::ImVec2{ footer.width, footer.bannerHeight });
+		}
+
+		// The request banner (a session asks to connect, or to take over): a strip like the status
+		// banner, above it, with the request wrapped inside and an Allow and a Refuse chip under it.
+		// While watching the chips are greyed out like the answer chips (DrawChips), and not buttons.
+		void DrawRequestBanner(const Footer& footer, bool watching, Actions& actions) noexcept
+		{
+			const std::string& text = g_requestText;
+			const float body = im::GetFontSize();
+			const auto top = im::GetCursorScreenPos();
+			const float padX = std::floor(kBannerPadX * body);
+			const float padY = std::floor(kBannerPadY * body);
+			auto* const list = im::GetWindowDrawList();
+			const im::ImFont* font = im::GetFont();
+			im::ImDrawListManager::AddRectFilled(list, top, im::ImVec2{ top.x + footer.width, top.y + footer.requestHeight },
+				U32(Look::kBannerBg), kRoundingPx, 0);
+			im::ImDrawListManager::AddText(list, font, body, im::ImVec2{ top.x + padX, top.y + padY }, U32(Look::kBannerText),
+				text.data(), text.data() + text.size(), std::max(footer.width - 2.0f * padX, 1.0f), nullptr);
+			const float chipPadX = std::floor(kChipPadX * body);
+			const float chipPadY = std::floor(kChipPadY * body);
+			const float chipHeight = body + 2.0f * chipPadY;
+			const float gap = std::floor(kChipGap * body);
+			const float y = top.y + padY + footer.requestTextHeight + gap;
+			const bool enabled = !watching;
+			struct Choice
+			{
+				const char* label;
+				const char* id;
+				int decision;
+			};
+			constexpr Choice kChoices[] = { { "Allow", "##allow", 1 }, { "Refuse", "##refuse", -1 } };
+			float x = top.x + padX;
+			for (const auto& choice : kChoices) {
+				const float chipWidth = std::ceil(im::CalcTextSize(choice.label, nullptr, false, -1.0f).x) + 2.0f * chipPadX;
+				const im::ImVec2 min{ x, y };
+				const im::ImVec2 max{ x + chipWidth, y + chipHeight };
+				im::SetCursorScreenPos(min);
+				bool hovered = false;
+				if (enabled) {
+					if (im::InvisibleButton(choice.id, im::ImVec2{ chipWidth, chipHeight }, 0)) {
+						actions.decision = choice.decision;
+					}
+					hovered = im::IsItemHovered(0);
+				} else {
+					im::Dummy(im::ImVec2{ chipWidth, chipHeight });
+				}
+				im::ImDrawListManager::AddRectFilled(list, min, max, U32(hovered ? Look::kBoxHover : Look::kBox), kRoundingPx, 0);
+				im::ImDrawListManager::AddText(list, font, body, im::ImVec2{ min.x + chipPadX, min.y + chipPadY },
+					U32(enabled ? Look::kText : Look::kDim), choice.label, nullptr, 0.0f, nullptr);
+				x += chipWidth + gap;
+			}
+			// One item for the banner, as MeasureFooter measured it.
+			im::SetCursorScreenPos(top);
+			im::Dummy(im::ImVec2{ footer.width, footer.requestHeight });
 		}
 
 		// The draft box itself, inside the prompt box at the cursor: transparent, so the prompt box
@@ -1239,7 +1317,7 @@ namespace ClaudeChat::Window
 				const im::ImVec2 origin{ inputTop.x + style.FramePadding.x, inputTop.y + style.FramePadding.y };
 				const im::ImVec4 clip{ inputTop.x, inputTop.y, inputTop.x + inputWidth, inputTop.y + footer.inputHeight };
 				im::ImDrawListManager::AddText(im::GetWindowDrawList(), im::GetFont(), body, origin, U32(Look::kFaint),
-					watching ? kWatchingHint : kTypingHint, nullptr,
+					(watching ? g_watchingHint : g_typingHint).c_str(), nullptr,
 					std::max(inputWidth - 2.0f * style.FramePadding.x, 1.0f), &clip);
 			}
 			DrawToolbar(footer, inputTop, inputWidth, watching, actions);
@@ -1323,9 +1401,13 @@ namespace ClaudeChat::Window
 					}
 					im::EndChild();
 
-					// The footer: the banner when the status needs attention, then the prompt box.
+					// The footer: the request banner when a session asks to connect, the status
+					// banner when the status needs attention, then the prompt box.
 					// No Send or Close button: the send button is in the box's toolbar, and the title
 					// bar's X and Escape close.
+					if (footer.requestHeight > 0.0f) {
+						DrawRequestBanner(footer, watching, actions);
+					}
 					if (footer.bannerHeight > 0.0f) {
 						DrawBanner(footer);
 					}
@@ -1346,7 +1428,7 @@ namespace ClaudeChat::Window
 		{
 			const auto out = g_model->Send(text);
 			if (out) {
-				g_bridge->Emit(*out);
+				g_link->Emit(*out);
 				g_snapshotDue = true;
 				g_scrollToBottom = true;
 			}
@@ -1382,7 +1464,7 @@ namespace ClaudeChat::Window
 			}
 			if (actions.resendId != 0) {
 				if (const auto out = g_model->Resend(actions.resendId)) {
-					g_bridge->Emit(*out);
+					g_link->Emit(*out);
 					g_snapshotDue = true;
 					g_scrollToBottom = true;
 					sent = true;
@@ -1391,11 +1473,21 @@ namespace ClaudeChat::Window
 			}
 			if (actions.choose.replyId != 0) {  // an answer chip: its text goes out as a user message
 				if (const auto out = g_model->Choose(actions.choose.replyId, actions.choose.option)) {
-					g_bridge->Emit(*out);
+					g_link->Emit(*out);
 					g_snapshotDue = true;
 					g_scrollToBottom = true;
 					sent = true;
 				}
+				g_focusFrames = 3;  // the chip took focus; give it back to the input box
+			}
+			if (actions.decision != 0) {
+				// Only on the request the banner showed: one that took its place since the last
+				// snapshot is shown on the next frame instead, and waits for its own click.
+				const auto pending = g_link->Gate().Pending();
+				if (pending && g_request && pending->conn == g_request->conn) {
+					g_link->ApplyDecision(actions.decision > 0);
+				}
+				g_snapshotDue = true;
 				g_focusFrames = 3;  // the chip took focus; give it back to the input box
 			}
 			// A sent message goes back to watching, so the reply can be read while playing. If nothing
@@ -1550,7 +1642,7 @@ namespace ClaudeChat::Window
 
 		void RenderFrame()
 		{
-			if (!g_window || !g_model || !g_bridge) {
+			if (!g_window || !g_model || !g_link) {
 				return;
 			}
 			// HudFrame runs every frame, the window open or not, so the count has moved by the first
@@ -1640,7 +1732,7 @@ namespace ClaudeChat::Window
 		}
 	}
 
-	bool Install(ChatModel& model, Bridge& bridge, const HotkeyConfig& hotkey)
+	bool Install(ChatModel& model, Link& link, const HotkeyConfig& hotkey)
 	{
 		if (!GetMenuFrameworkModule()) {
 			spdlog::error("SKSEMenuFramework.dll is installed but not loaded; the chat window is not available");
@@ -1675,7 +1767,9 @@ namespace ClaudeChat::Window
 			return false;
 		}
 		g_model = &model;
-		g_bridge = &bridge;
+		g_link = &link;
+		g_typingHint = "Enter sends, Ctrl+Enter adds a line, " + HotkeyText(hotkey) + " watches";
+		g_watchingHint = HotkeyText(hotkey) + " to type";
 		g_hotkey = hotkey;
 		g_isAnyBlockingWindowOpened = isAnyBlockingWindowOpened;
 		g_hotkeyKey = ToImGuiKey(hotkey.key);

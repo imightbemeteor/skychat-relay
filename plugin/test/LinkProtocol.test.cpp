@@ -60,6 +60,27 @@ TEST_CASE("post parses role text options ackId")
 	CHECK_FALSE(ParseClientLine(R"({"type":"post","role":3})"));
 }
 
+// Carried over from the removed ParsePost tests: the same PostFromJson rules on the pipe's post line.
+TEST_CASE("post reads ackId only as an int and options only as 2 to 6 strings")
+{
+	for (const char* bad : { R"("7")", "1.5", "99999999999" }) {
+		CAPTURE(bad);
+		const auto l = ParseClientLine(std::string{ R"({"type":"post","role":"status","ackId":)" } + bad + "}");
+		REQUIRE(l);
+		CHECK_FALSE(std::get<PostArgs>(*l).ackId);
+	}
+	for (const char* bad : { R"("a")", R"(["a"])", R"(["a","b","c","d","e","f","g"])", R"(["a",1])" }) {
+		CAPTURE(bad);
+		const auto l = ParseClientLine(std::string{ R"({"type":"post","role":"assistant","text":"t","options":)" } + bad + "}");
+		REQUIRE(l);
+		CHECK(std::get<PostArgs>(*l).options.empty());
+		CHECK(std::get<PostArgs>(*l).text == "t");
+	}
+	const auto six = ParseClientLine(R"({"type":"post","role":"assistant","options":["a","b","c","d","e","f"]})");
+	REQUIRE(six);
+	CHECK(std::get<PostArgs>(*six).options.size() == 6);
+}
+
 TEST_CASE("bye parses")
 {
 	const auto l = ParseClientLine(R"({"type":"bye"})");

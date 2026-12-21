@@ -231,14 +231,22 @@ TEST_CASE("the accepted server is replaced after 10000 ms of silence")
 	CHECK(f.Heartbeat("A") == "B");
 }
 
-TEST_CASE("a newly accepted server starts at 'channel not confirmed', not the old server's status")
+TEST_CASE("a newly accepted server starts at 'ready', not the old server's status")
 {
 	Fixture f;
 	f.Heartbeat("A", "Claude is working");
 	f.now += 10000;  // A silent
 	f.model.Post({ "assistant", "hello from B", std::nullopt, "B" });
-	CHECK(f.model.Snapshot().status == "channel not confirmed");
-	f.Heartbeat("B", "ready");
+	CHECK(f.model.Snapshot().status == "ready");
+	f.Heartbeat("B", "Claude is working");
+	CHECK(f.model.Snapshot().status == "Claude is working");
+}
+
+TEST_CASE("the initial status is 'ready': shown once a first post that sets no status arrives")
+{
+	Fixture f;
+	CHECK(f.model.Snapshot().status == "no session connected");  // nothing posted yet
+	f.model.Post({ "bogus", "", std::nullopt, "link" });
 	CHECK(f.model.Snapshot().status == "ready");
 }
 

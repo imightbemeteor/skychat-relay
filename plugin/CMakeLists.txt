@@ -57,12 +57,11 @@ add_commonlibsse_plugin(ClaudeChat
     VERSION ${PROJECT_VERSION}
     SOURCES
         src/main.cpp
-        src/Bridge.cpp
         src/HotkeyInput.cpp
+        src/Link.cpp
         src/Look.cpp
         src/MarkdownView.cpp
-        src/Window.cpp
-        extern/DevBenchAPI.cpp)
+        src/Window.cpp)
 target_include_directories(ClaudeChat SYSTEM PRIVATE extern)
 target_precompile_headers(ClaudeChat PRIVATE src/PCH.h)
 target_link_libraries(ClaudeChat PRIVATE claudechat_options claudechat_core spdlog::spdlog)

@@ -138,7 +138,7 @@ namespace ClaudeChat
 
 		if (!_hasServer || (args.server != _server && !ConnectedLocked(now))) {
 			if (_hasServer && args.server != _server) {
-				_status = "channel not confirmed";  // the old server's status says nothing about the new one
+				_status = "ready";  // the old server's status says nothing about the new one
 			}
 			_hasServer = true;
 			_server = args.server;

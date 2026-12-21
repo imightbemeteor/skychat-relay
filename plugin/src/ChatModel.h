@@ -95,6 +95,6 @@ namespace ClaudeChat
 		bool _hasServer{ false };
 		std::string _server;
 		int64_t _lastPostAt{ 0 };
-		std::string _status{ "channel not confirmed" };
+		std::string _status{ "ready" };
 	};
 }

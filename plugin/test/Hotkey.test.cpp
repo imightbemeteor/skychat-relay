@@ -131,3 +131,15 @@ TEST_CASE("settings in a later section do not count")
 	CHECK(c.key == 0x3B);
 	CHECK(c.modifier == HotkeyConfig::Shift);
 }
+
+TEST_CASE("HotkeyText names F-keys and writes any other key as its hex scan code")
+{
+	CHECK(HotkeyText(HotkeyConfig{}) == "Shift+F10");
+	CHECK(HotkeyText({ 0x3B, HotkeyConfig::None }) == "F1");
+	CHECK(HotkeyText({ 0x57, HotkeyConfig::Ctrl }) == "Ctrl+F11");
+	CHECK(HotkeyText({ 0x58, HotkeyConfig::Alt }) == "Alt+F12");
+	CHECK(HotkeyText({ 0x42, HotkeyConfig::Shift }) == "Shift+F8");  // DIK_F8
+	CHECK(HotkeyText({ 0x30, HotkeyConfig::Shift }) == "Shift+0x30");  // B: no name, so its scan code
+	CHECK(HotkeyText({ 0x0F, HotkeyConfig::None }) == "0x0F");
+	CHECK(HotkeyText({ 0xC5, HotkeyConfig::Ctrl }) == "Ctrl+0xC5");
+}

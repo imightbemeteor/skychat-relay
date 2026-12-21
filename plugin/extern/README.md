@@ -5,16 +5,12 @@ re-vendor from a newer commit instead and update this file.
 
 | File | Upstream | Commit | Blob SHA |
 | --- | --- | --- | --- |
-| `DevBenchAPI.h` | `alandtse/devbench` `include/DevBenchAPI.h` | `294f40e5b24ff5e75cd77ebb74da0fc4e7d35262` (2026-11-23) | `fb2a762f` |
-| `DevBenchAPI.cpp` | `alandtse/devbench` `include/DevBenchAPI.cpp` | same | `9318e2d9` |
-| `DevBenchAPI.LICENSE.txt` | `alandtse/devbench` `include/DevBenchAPI.LICENSE.txt` | same | `239e7c1d` |
 | `SKSEMenuFramework.h` | `QTR-Modding/SKSE-Menu-Framework-3-Example` `include/SKSEMenuFramework.h` | `aa8effa0fea681d89633541991072c7d4bbe6b93` (2026-09-17) | `8e20ae7e` |
 
-Licences: `DevBenchAPI.*` are MIT (`DevBenchAPI.LICENSE.txt`; the devbench plugin itself is
-GPL-3.0 and is not vendored). `SKSEMenuFramework.h` comes from an MIT-licensed repo
-(`LICENSE` there, "Copyright (c) 2024 <Thiago Kaique>").
+Licence: `SKSEMenuFramework.h` comes from an MIT-licensed repo (`LICENSE` there, "Copyright (c)
+2024 <Thiago Kaique>").
 
-`DevBenchAPI.cpp` is compiled into `ClaudeChat.dll`. `SKSEMenuFramework.h` (SKSE Menu Framework 3)
+`SKSEMenuFramework.h` (SKSE Menu Framework 3)
 has `#pragma once` but expects `<atomic>`, `<filesystem>` and CommonLibSSE's `RE::InputEvent` to be
 declared before it; only `src/Window.cpp` and `src/Look.h` (so `src/Look.cpp` and `src/MarkdownView.cpp`)
 include it.
@@ -48,8 +44,8 @@ it logs the missing names and the plugin stays inert. The array is the one list 
 
 ## Export check against the installed SKSE Menu Framework
 
-Checked 2026-11-26 with `dumpbin /exports` (VS 2022 Build Tools, read-only) against
-`C:\Games\Modding\NS3 PBR\mods\SKSE Menu Framework\SKSE\Plugins\SKSEMenuFramework.dll`
+Checked 2026-11-26 with `dumpbin /exports` (VS 2022 Build Tools, read-only) against the installed
+SKSE Menu Framework mod's `SKSE\Plugins\SKSEMenuFramework.dll`
 (MO2 mod version 3.23.0.0, Nexus 120352; the DLL's own version resource says 3.14.0.0, as does
 `CMakeLists.txt` in the framework source, `QTR-Modding/SKSE-Menu-Framework-3` at `59a14ce1`;
 1430 named exports). The framework is built with Dear ImGui 1.90.8 (16-bit `ImWchar`).

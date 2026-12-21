@@ -53,34 +53,4 @@ namespace ClaudeChat
 		}
 		return detail::Dump(j);
 	}
-
-	std::optional<PostArgs> ParsePost(std::string_view json)
-	{
-		try {
-			const auto j = Json::parse(json.begin(), json.end(), nullptr, false);
-			if (j.is_discarded() || !j.is_object()) {
-				return std::nullopt;
-			}
-			// An empty instance id could take the accepted slot, so a post must name its server.
-			const auto server = j.find("server");
-			if (server == j.end() || !server->is_string() || server->get_ref<const std::string&>().empty()) {
-				return std::nullopt;
-			}
-			auto args = detail::PostFromJson(j);
-			if (!args) {
-				return std::nullopt;
-			}
-			args->server = server->get<std::string>();
-			return args;
-		} catch (...) {
-			return std::nullopt;
-		}
-	}
-
-	std::string PostResultJson(std::string_view acceptedServer)
-	{
-		Json j = Json::object();
-		j["accepted"] = std::string{ acceptedServer };
-		return detail::Dump(j);
-	}
 }

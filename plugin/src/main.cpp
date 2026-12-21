@@ -1,11 +1,10 @@
-#include "Bridge.h"
 #include "ChatModel.h"
 #include "Hotkey.h"
 #include "HotkeyInput.h"
+#include "Link.h"
+#include "LinkSettings.h"
 #include "Version.h"
 #include "Window.h"
-
-#include <DevBenchAPI.h>
 
 #include <chrono>
 #include <exception>
@@ -20,8 +19,9 @@ namespace
 	constexpr auto kIniPath = "Data/SKSE/Plugins/ClaudeChat.ini";  // beside the DLL
 
 	HotkeyConfig g_hotkey;
-	bool g_active = false;          // devbench and the framework were found and everything registered
-	bool g_setupDone = false;       // Setup ran to a decision (installed, or gave up): it never runs again
+	bool g_confirmConnection = true;
+	bool g_active = false;     // the framework was found and the window registered
+	bool g_setupDone = false;  // Setup ran: it never runs again
 
 	int64_t NowMs()
 	{
@@ -49,44 +49,31 @@ namespace
 		}
 	}
 
-	// Runs at kPostLoad and, if devbench was not found then, once more at kPostPostLoad: devbench
-	// answers the interface request from its SKSE message listener, which may not be listening yet
-	// when our kPostLoad arrives first. Installs at most once.
-	void Setup(bool lastChance)
+	// Runs at kPostLoad: the framework header must not be called earlier (Window.h). Installs at most once.
+	void Setup()
 	{
 		if (g_setupDone) {
 			return;
 		}
-		const bool hasDevbench = DevBenchAPI::GetDevBenchInterface001() != nullptr;
-		const bool hasFramework = Window::FrameworkInstalled();
-		if (!hasDevbench && hasFramework && !lastChance) {
-			spdlog::info("devbench not found at kPostLoad; trying again at kPostPostLoad");
-			return;
-		}
 		g_setupDone = true;
-		if (!hasDevbench || !hasFramework) {
-			spdlog::warn("Not active: {} not found",
-				!hasDevbench && !hasFramework ? "devbench and SKSE Menu Framework" :
-				!hasDevbench                  ? "devbench" :
-				                                "SKSE Menu Framework");
+		if (!Window::FrameworkInstalled()) {
+			spdlog::warn("Not active: SKSE Menu Framework not found");
 			return;
 		}
 
-		// Never freed: devbench's server thread and the render thread may use them until the
-		// process exits, after static destructors would have run.
+		// Never freed: the pipe thread and the render thread may use them until the process exits,
+		// after static destructors would have run.
 		auto* model = new ChatModel{ &NowMs };
-		auto* bridge = new Bridge{};
+		auto* link = new Link{};
 
-		// The window first: if the tool then could not be registered, a closed window nobody opens
-		// is harmless; a tool feeding a model nobody can see is not.
-		if (!Window::Install(*model, *bridge, g_hotkey)) {
-			return;
-		}
-		if (!bridge->Install(*model, &Window::IsOpen)) {
-			spdlog::error("Not active: devbench's interface went away before the tool was registered");
+		// The window first: if the pipe then cannot be served, a window that says "no session
+		// connected" is still right; a pipe feeding a model nobody can see is not. The window touches
+		// the link only while open, and the hotkey that opens it comes at kInputLoaded, after this.
+		if (!Window::Install(*model, *link, g_hotkey)) {
 			return;
 		}
 		g_active = true;
+		link->Install(*model, &Window::IsOpen, g_confirmConnection, g_hotkey);  // logs why if it cannot
 	}
 
 	void OnInputLoaded()
@@ -111,10 +98,7 @@ namespace
 		try {
 			switch (a_message->type) {
 			case SKSE::MessagingInterface::kPostLoad:
-				Setup(false);
-				break;
-			case SKSE::MessagingInterface::kPostPostLoad:
-				Setup(true);
+				Setup();
 				break;
 			case SKSE::MessagingInterface::kInputLoaded:
 				OnInputLoaded();
@@ -142,6 +126,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 		spdlog::info("ClaudeChat {} loaded", ClaudeChat::VersionString());
 
 		g_hotkey = LoadHotkey(kIniPath);
+		g_confirmConnection = LoadConfirmConnection(kIniPath);
 
 		const auto messaging = SKSE::GetMessagingInterface();
 		if (!messaging || !messaging->RegisterListener(OnMessage)) {
