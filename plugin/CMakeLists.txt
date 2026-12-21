@@ -28,6 +28,7 @@ add_library(claudechat_core STATIC
     src/Json.cpp
     src/Layout.cpp
     src/Latin1.cpp
+    src/LinkProtocol.cpp
     src/LockUndo.cpp
     src/Markdown.cpp
     src/Placement.cpp
@@ -80,11 +81,12 @@ add_executable(claudechat_tests
     test/Json.test.cpp
     test/Layout.test.cpp
     test/Latin1.test.cpp
+    test/LinkProtocol.test.cpp
     test/LockUndo.test.cpp
     test/Markdown.test.cpp
     test/Placement.test.cpp
     test/SoftWrap.test.cpp
     test/Version.test.cpp
     test/Working.test.cpp)
-target_link_libraries(claudechat_tests PRIVATE claudechat_core Catch2::Catch2WithMain)
+target_link_libraries(claudechat_tests PRIVATE claudechat_core nlohmann_json::nlohmann_json Catch2::Catch2WithMain)
 catch_discover_tests(claudechat_tests)
