@@ -10,6 +10,7 @@ const HELLO_STATES = new Set(['waiting', 'allowed', 'refused', 'replaced']);
 
 const REPLY_ERRORS = {
   none: 'not connected',
+  opening: 'not connected',
   searching: 'not connected',
   waiting: 'waiting for Allow in the game',
   refused: 'refused in the game',
@@ -18,7 +19,7 @@ const REPLY_ERRORS = {
 };
 
 export function createRelay({ now, openGame, name }) {
-  let state = 'none'; // none | searching | waiting | allowed | refused | replaced | closed
+  let state = 'none'; // none | searching | opening (before the game's hello) | waiting | allowed | refused | replaced | closed
   let conn = null; // { send, close } of the current pipe
   let token = 0; // identifies the current pipe, so a late line or close from an old one is ignored
   let connecting = null;
@@ -107,15 +108,15 @@ export function createRelay({ now, openGame, name }) {
     drop();
     state = 'closed';
     workingSince = null;
-    emit({ event: 'game-closed', how });
     if (firstHello) { firstHello(state); firstHello = null; }
+    emit({ event: 'game-closed', how });
   }
 
   async function attempt() {
     const mine = ++token;
     let opened;
     try {
-      opened = await openGame({ onLine: (line) => { try { onLine(mine, line); } catch { /* never throw into the socket */ } }, onClose: () => end(mine, 'lost') });
+      opened = await openGame({ onLine: (line) => { try { onLine(mine, line); } catch { /* never throw into the socket */ } }, onClose: () => { try { end(mine, 'lost'); } catch { /* never throw into the socket */ } } });
     } catch (e) {
       if (mine !== token) return state;
       if (e?.code !== 'GAME_NOT_FOUND') emit({ event: 'error', text: String(e?.message ?? e) });
@@ -127,7 +128,7 @@ export function createRelay({ now, openGame, name }) {
     searchSince = null;
     highestId = 0;
     workingSince = null;
-    state = 'waiting'; // until the game's hello says otherwise
+    state = 'opening'; // the game's hello sets the state, and emits its event
     const hello = new Promise((resolve) => { firstHello = resolve; });
     if (!post({ type: 'hello', protocol: 1, name })) {
       end(mine, 'lost');
@@ -136,9 +137,11 @@ export function createRelay({ now, openGame, name }) {
     return hello;
   }
 
+  // Resolves { state }: 'waiting' | 'allowed' | 'searching' (game not found, retrying), or 'refused' |
+  // 'replaced' | 'closed' when the game's first answer says so, the pipe breaks first, or disconnect() intervenes.
   function connect() {
-    if (conn) return Promise.resolve({ state });
     if (connecting) return connecting;
+    if (conn) return Promise.resolve({ state });
     if (state !== 'searching') searchSince = now();
     connecting = attempt().then((s) => ({ state: s })).finally(() => { connecting = null; });
     return connecting;
@@ -150,7 +153,7 @@ export function createRelay({ now, openGame, name }) {
     state = 'none';
     searchSince = null;
     workingSince = null;
-    firstHello = null;
+    if (firstHello) { firstHello('closed'); firstHello = null; }
   }
 
   async function reply(text, { done = true, options } = {}) {

@@ -36,12 +36,50 @@ test('connect sends hello with the name and resolves with the game state', async
   assert.equal(t.opens, 1);
 });
 
-test('state changes become watch events; a newer state event replaces a queued one', async () => {
+test('state events with no watcher: only the latest is kept', async () => {
   const { relay, events, watch, say } = setup({ autoHello: 'waiting' });
   await relay.connect();
   say({ type: 'hello', protocol: 1, state: 'allowed', gamePid: 7 });
   watch();
   assert.deepEqual(events, [{ event: 'allowed' }]);
+});
+
+test('waiting is emitted for a new connection, also when the game is found by tick', async () => {
+  const { t, relay, events, watch } = setup({ found: false, autoHello: 'waiting' });
+  await relay.connect();
+  watch();
+  t.found = true;
+  t.now += 2_000;
+  await relay.tick();
+  assert.deepEqual(events, [{ event: 'waiting' }]);
+});
+
+test('disconnect during a pending connect settles it and a later connect works', async () => {
+  const { t, relay } = setup({ autoHello: null });
+  const first = relay.connect();
+  await new Promise((r) => setImmediate(r));
+  relay.disconnect();
+  assert.deepEqual(await first, { state: 'closed' });
+  t.autoHello = 'allowed';
+  assert.deepEqual(await relay.connect(), { state: 'allowed' });
+  assert.equal(t.opens, 2);
+});
+
+test('connect resolves closed when the pipe breaks before the game says hello', async () => {
+  const { t, relay } = setup({ autoHello: null });
+  const p = relay.connect();
+  await new Promise((r) => setImmediate(r));
+  t.onClose();
+  assert.deepEqual(await p, { state: 'closed' });
+});
+
+test('a throwing watcher does not escape from the pipe handlers and connect still settles', async () => {
+  const { t, relay } = setup({ autoHello: null });
+  relay.attachWatcher(() => { throw new Error('boom'); });
+  const p = relay.connect();
+  await new Promise((r) => setImmediate(r));
+  assert.doesNotThrow(() => t.onClose());
+  assert.deepEqual(await p, { state: 'closed' });
 });
 
 test('allowed posts the status every tick, waiting posts nothing', async () => {
