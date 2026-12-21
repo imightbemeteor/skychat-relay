@@ -49,11 +49,11 @@ namespace ClaudeChat
 		return effects;
 	}
 
-	std::vector<LinkGate::Effect> LinkGate::Decide(bool allow)
+	std::vector<LinkGate::Effect> LinkGate::Decide(bool allow, Conn expected)
 	{
 		const std::lock_guard lock{ _mutex };
 		using State = LinkProtocol::State;
-		if (!_pending) {
+		if (!_pending || _pending->conn != expected) {
 			return {};
 		}
 		Request request = std::move(*_pending);
@@ -89,6 +89,15 @@ namespace ClaudeChat
 		const std::lock_guard lock{ _mutex };
 		if (_allowed) {
 			return _allowed->conn;
+		}
+		return std::nullopt;
+	}
+
+	std::optional<std::string> LinkGate::AllowedName() const
+	{
+		const std::lock_guard lock{ _mutex };
+		if (_allowed) {
+			return _allowed->name;
 		}
 		return std::nullopt;
 	}

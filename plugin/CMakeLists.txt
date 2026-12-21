@@ -79,7 +79,6 @@ add_executable(claudechat_tests
     test/Clock.test.cpp
     test/EnterKey.test.cpp
     test/Hotkey.test.cpp
-    test/Json.test.cpp
     test/Layout.test.cpp
     test/Latin1.test.cpp
     test/LinkGate.test.cpp

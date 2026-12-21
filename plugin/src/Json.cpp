@@ -1,4 +1,3 @@
-#include "Json.h"
 #include "JsonInternal.h"
 
 #include <algorithm>
@@ -40,17 +39,5 @@ namespace ClaudeChat
 			}
 		}
 		return args;
-	}
-
-	std::string MessageJson(int id, std::string_view text, int64_t sentAt, bool choice)
-	{
-		Json j = Json::object();
-		j["id"] = id;
-		j["text"] = std::string{ text };
-		j["sentAt"] = sentAt;
-		if (choice) {
-			j["choice"] = true;
-		}
-		return detail::Dump(j);
 	}
 }

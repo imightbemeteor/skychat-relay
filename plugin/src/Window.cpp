@@ -1481,11 +1481,10 @@ namespace ClaudeChat::Window
 				g_focusFrames = 3;  // the chip took focus; give it back to the input box
 			}
 			if (actions.decision != 0) {
-				// Only on the request the banner showed: one that took its place since the last
-				// snapshot is shown on the next frame instead, and waits for its own click.
-				const auto pending = g_link->Gate().Pending();
-				if (pending && g_request && pending->conn == g_request->conn) {
-					g_link->ApplyDecision(actions.decision > 0);
+				// Only on the request the banner showed (the gate checks it): one that took its place
+				// since the last snapshot is shown on the next frame instead, and waits for its own click.
+				if (g_request) {
+					g_link->ApplyDecision(actions.decision > 0, g_request->conn);
 				}
 				g_snapshotDue = true;
 				g_focusFrames = 3;  // the chip took focus; give it back to the input box

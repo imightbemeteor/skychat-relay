@@ -34,9 +34,9 @@ namespace ClaudeChat
 		// The window reads Pending() and decides through ApplyDecision. Valid once Install was called.
 		LinkGate& Gate();
 
-		// Gate().Decide(allow), then queues its effects for the pipe thread. Any thread; never blocks
-		// on the pipe.
-		void ApplyDecision(bool allow);
+		// Gate().Decide(allow, expected), then queues its effects for the pipe thread. `expected` is the
+		// request the banner drew. Any thread; never blocks on the pipe.
+		void ApplyDecision(bool allow, LinkGate::Conn expected);
 
 	private:
 		std::optional<LinkGate> _gate;

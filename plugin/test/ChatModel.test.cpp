@@ -187,6 +187,38 @@ TEST_CASE("status is 'no session connected' until a post arrives, and again afte
 	CHECK(f.model.Snapshot().status == "ready");
 }
 
+TEST_CASE("Disconnected shows 'no session connected' at once, until the next post")
+{
+	Fixture f;
+	f.Heartbeat("link", "Claude is working");
+	f.now += 100;
+	f.model.Disconnected();
+	CHECK(f.model.Snapshot().status == "no session connected");
+	f.Heartbeat("link", "ready");
+	CHECK(f.model.Snapshot().status == "ready");
+}
+
+TEST_CASE("after Disconnected a typed message is treated as when silent: not delivered after 15000 ms")
+{
+	Fixture f;
+	f.Heartbeat("link");
+	f.model.Disconnected();
+	f.model.Send("anyone there?");
+	f.now += 14999;
+	CHECK(f.model.Snapshot().entries[0].delivery == Delivery::Sending);
+	f.now += 1;
+	CHECK(f.model.Snapshot().entries[0].delivery == Delivery::NotDelivered);
+}
+
+TEST_CASE("after Disconnected another server is accepted at once, as after silence")
+{
+	Fixture f;
+	f.Heartbeat("A");
+	f.model.Disconnected();
+	CHECK(f.Heartbeat("B", "Claude is working") == "B");
+	CHECK(f.model.Snapshot().status == "Claude is working");
+}
+
 TEST_CASE("an unknown role counts as a heartbeat")
 {
 	Fixture f;

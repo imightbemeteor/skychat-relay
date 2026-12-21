@@ -64,6 +64,9 @@ namespace ClaudeChat
 		std::string Post(const PostArgs& args);  // returns the accepted server id
 		void SetWindowOpen(bool open);           // opening clears unread
 		bool TakeUnreadNotice();                 // true once per reply that arrived while closed (counted)
+		// The allowed connection is gone: 'no session connected' at once, and typed messages are
+		// treated as when the session is silent, until the next post.
+		void Disconnected();
 
 		struct View
 		{
@@ -95,6 +98,7 @@ namespace ClaudeChat
 		bool _hasServer{ false };
 		std::string _server;
 		int64_t _lastPostAt{ 0 };
+		bool _disconnected{ false };  // Disconnected() was called and nothing has posted since
 		std::string _status{ "ready" };
 	};
 }

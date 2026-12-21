@@ -33,12 +33,15 @@ namespace ClaudeChat
 
 		// A hello from `conn`. Ignored (no effects) when `conn` is already allowed or pending.
 		std::vector<Effect> Hello(Conn conn, std::string name);
-		// The banner's buttons. No pending request gives no effects.
-		std::vector<Effect> Decide(bool allow);
+		// The banner's buttons, for the request the banner drew (`expected`). No pending request, or a
+		// pending request from another connection, gives no effects and changes nothing.
+		std::vector<Effect> Decide(bool allow, Conn expected);
 		// The connection is gone. Gives no effects; updates state.
 		std::vector<Effect> Closed(Conn conn);
 
 		std::optional<Conn> Allowed() const;
+		// The allowed session's name, as Hello cleaned it.
+		std::optional<std::string> AllowedName() const;
 		std::optional<Request> Pending() const;
 
 	private:

@@ -371,6 +371,7 @@ namespace ClaudeChat
 				} else {
 					spdlog::warn("Pipe instance stopped listening ({}); making it again", ErrorText(error));
 					Close(slot, "");
+					slot.retryAt = GetTickCount64() + kRetryMs;
 				}
 				return;
 			}
@@ -421,14 +422,29 @@ namespace ClaudeChat
 			const Conn conn = slot.conn;
 			spdlog::info("Pipe connection {}: hello from \"{}\"", conn, LogSafe(name));
 			slot.hello = true;
+			// With ConfirmConnection off only this thread changes the allowed session, so the name read
+			// here is still the one Hello replaces.
+			const auto before = _gate.AllowedName();
 			bool request = false;
+			bool allowed = false;
+			bool replaced = false;
 			for (const auto& effect : _gate.Hello(conn, std::move(name))) {
 				request = request || (effect.conn == conn && effect.state == State::Waiting);
+				allowed = allowed || (effect.conn == conn && effect.state == State::Allowed);
+				replaced = replaced || effect.state == State::Replaced;
 				Deliver(ToSend(effect));
 			}
 			// Once per new request, and only if the window is closed now; an open window shows the banner.
 			if (request && !(_windowOpen && _windowOpen())) {
 				QueueNotice(_requestNotice);
+			}
+			// Allowed with no banner (ConfirmConnection off): always say so, open window or not.
+			if (allowed) {
+				std::string notice = "A Claude session connected: " + _gate.AllowedName().value_or("");
+				if (replaced && before) {
+					notice += " (replaced " + *before + ")";
+				}
+				QueueNotice(std::move(notice));
 			}
 		}
 
@@ -560,8 +576,13 @@ namespace ClaudeChat
 			slot.outBytes = 0;
 			slot.retryAt = GetTickCount64();
 			if (wasConnected) {
+				// A takeover has already made another connection the allowed one: that one stays connected.
+				const bool wasAllowed = _gate.Allowed() == conn;
 				_gate.Closed(conn);
 				spdlog::info("Pipe connection {} closed ({})", conn, why);
+				if (wasAllowed) {
+					_model.Disconnected();
+				}
 			}
 		}
 
@@ -740,12 +761,12 @@ namespace ClaudeChat
 		return *_gate;
 	}
 
-	void Link::ApplyDecision(bool allow)
+	void Link::ApplyDecision(bool allow, LinkGate::Conn expected)
 	{
 		if (!_gate) {
 			return;
 		}
-		const auto effects = _gate->Decide(allow);
+		const auto effects = _gate->Decide(allow, expected);
 		if (!_server || effects.empty()) {
 			return;
 		}

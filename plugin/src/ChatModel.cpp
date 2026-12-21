@@ -110,7 +110,7 @@ namespace ClaudeChat
 
 	bool ChatModel::ConnectedLocked(int64_t now) const
 	{
-		return _hasServer && now - _lastPostAt < kSilenceMs;
+		return _hasServer && !_disconnected && now - _lastPostAt < kSilenceMs;
 	}
 
 	std::string ChatModel::Post(const PostArgs& args)
@@ -146,6 +146,7 @@ namespace ClaudeChat
 			return _server;  // another server's post: ignored entirely
 		}
 		_lastPostAt = now;
+		_disconnected = false;
 
 		ExpireLocked(now);
 		if (args.ackId) {
@@ -178,6 +179,12 @@ namespace ClaudeChat
 		if (open) {
 			_unread = 0;
 		}
+	}
+
+	void ChatModel::Disconnected()
+	{
+		std::scoped_lock lock{ _mutex };
+		_disconnected = true;
 	}
 
 	bool ChatModel::TakeUnreadNotice()
