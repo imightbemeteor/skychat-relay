@@ -1,9 +1,0 @@
-{
-  "mcpServers": {
-    "gamechat": {
-      "command": "node",
-      "args": ["C:/repos/imightbemeteor/ingame-claude-chat/server/src/index.js"],
-      "env": { "GAMECHAT_ACTIVE": "1" }
-    }
-  }
-}

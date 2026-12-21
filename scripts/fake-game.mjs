@@ -1,85 +1,101 @@
-// Stands in for Skyrim + devbench so the gamechat channel can be tried with the game closed.
-// Serves the fake devbench on 127.0.0.1:8920 (FAKE_GAME_PORT overrides), prints what the server posts,
-// and sends each line typed on stdin as a claudechat.message event.
-// `/choose N` picks the Nth option of the last assistant line (sent as a choice). Closing stdin exits.
+// Stands in for Skyrim so the chat connection can be tried with the game closed.
+// Serves the game's pipe (\\.\pipe\ClaudeChat.v1; CLAUDECHAT_PIPE overrides it for tests), prints what the
+// session posts, and sends each line typed on stdin as a message.
+//   [request] <name>   a session wants to connect; type /allow or /refuse (--no-confirm allows at once)
+//   /choose N          picks the Nth option of the last assistant line (sent as a choice)
+// Closing stdin exits.
 import readline from 'node:readline';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
-import { startFakeDevbench } from '../server/test/fake-devbench.js';
+import { startFakeGame } from '../claude-plugin/server/test/fake-game-pipe.js';
 
-const port = Number(process.env.FAKE_GAME_PORT) || 8920;
+const PIPE = process.env.CLAUDECHAT_PIPE || '\\\\.\\pipe\\ClaudeChat.v1';
 const SILENCE_MS = 10_000;
+const confirm = !process.argv.includes('--no-confirm');
 
 const out = (line) => process.stdout.write(`${line}\n`);
 
 let fake;
 try {
-  fake = await startFakeDevbench({ port });
+  fake = await startFakeGame({ path: PIPE, confirm });
 } catch (e) {
   if (e.code === 'EADDRINUSE') {
-    console.error(`Port ${port} is already in use. The real game (devbench) may be running; close it, or stop whatever holds the port.`);
+    console.error(`The pipe ${PIPE} is already in use. The real game may be running; close it, or stop whatever holds the pipe.`);
   } else {
     console.error(`Cannot start the fake game: ${e.message}`);
   }
   process.exit(1);
 }
+out(`[fake-game] pipe ${PIPE}`);
+out('[fake-game] listening');
 
 let lastStatus = null;
 let connected = false;
 let lastBeat = 0;
-let nextId = 1;
-let accepted = null;
+let seen = 0;
+let announcedRequest = null;
 let options = [];
 
-fake.setToolResult((args) => {
-  lastBeat = Date.now();
-  if (!connected) {
-    connected = true;
-    out('[session] connected');
-  }
-  // Like the plugin: the first server heard from is the accepted one.
-  if (accepted === null) accepted = args.server;
-  if (args.server !== accepted) return { accepted };
-  if (args.role === 'status') {
-    if (args.text !== lastStatus) {
-      lastStatus = args.text;
-      out(`[status] ${args.text}`);
+function poll() {
+  const request = fake.pending();
+  const key = request ? `${request.name}|${request.replaces}` : null;
+  if (key !== announcedRequest) {
+    announcedRequest = key;
+    if (request) {
+      out(`[request] ${request.name}`);
+      if (request.replaces) out(`[request] replaces ${request.replaces}`);
+      out('[fake-game] type /allow or /refuse');
     }
-  } else if (args.role === 'assistant') {
-    out(`[assistant] ${args.text}`);
-    options = Array.isArray(args.options) ? args.options : [];
-    if (options.length) out(`[options] ${options.map((o, i) => `${i + 1}) ${o}`).join(' | ')}`);
   }
-  if (args.ackId !== undefined) out(`[ack] ${args.ackId}`);
-  return { accepted };
-});
-
-const watchdog = setInterval(() => {
+  while (seen < fake.posts.length) {
+    const post = fake.posts[seen++];
+    lastBeat = Date.now();
+    if (!connected) {
+      connected = true;
+      out('[session] connected');
+    }
+    if (post.role === 'status') {
+      if (post.text !== lastStatus) {
+        lastStatus = post.text;
+        out(`[status] ${post.text}`);
+      }
+    } else if (post.role === 'assistant') {
+      out(`[assistant] ${post.text}`);
+      options = Array.isArray(post.options) ? post.options : [];
+      if (options.length) out(`[options] ${options.map((o, i) => `${i + 1}) ${o}`).join(' | ')}`);
+    }
+    if (post.ackId !== undefined) out(`[ack] ${post.ackId}`);
+  }
   if (connected && Date.now() - lastBeat > SILENCE_MS) {
     connected = false;
-    accepted = null;
     lastStatus = null;
     out('[no session] no heartbeat for 10 s');
   }
-}, 1000);
+}
+const timer = setInterval(poll, 100);
 
 const rl = readline.createInterface({ input: process.stdin });
 rl.on('line', (line) => {
-  if (!line.trim()) return;
-  const choose = /^\/choose\s+(\S+)\s*$/.exec(line.trim());
+  const text = line.trim();
+  if (!text) return;
+  if (text === '/allow' || text === '/refuse') {
+    if (!fake.pending()) out('[fake-game] no request is waiting');
+    else if (text === '/allow') { fake.allow(); out('[fake-game] allowed'); }
+    else { fake.refuse(); out('[fake-game] refused'); }
+    return;
+  }
+  const choose = /^\/choose\s+(\S+)$/.exec(text);
   if (choose) {
     const n = Number(choose[1]);
     if (!Number.isInteger(n) || n < 1 || n > options.length) {
       out(`[fake-game] no option ${choose[1]}`);
     } else {
-      fake.emit('claudechat.message', { id: nextId++, text: options[n - 1], sentAt: Date.now(), choice: true });
+      fake.emit(options[n - 1], { choice: true });
     }
     return;
   }
-  fake.emit('claudechat.message', { id: nextId++, text: line, sentAt: Date.now() });
+  fake.emit(line);
 });
 rl.on('close', async () => {
-  clearInterval(watchdog);
+  clearInterval(timer);
   await fake.close();
   process.exit(0);
 });
