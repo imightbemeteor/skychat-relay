@@ -306,3 +306,52 @@ test('unknown and malformed lines are ignored without throwing', async () => {
   assert.deepEqual(events, []);
   assert.equal(relay.status(), 'ready');
 });
+
+test('a write that throws on a live message keeps the event for the next watcher', async () => {
+  const { relay, events, say, msg } = setup();
+  await relay.connect();
+  let broken = false;
+  relay.attachWatcher((e) => { if (broken) throw new Error('gone'); events.push(e); });
+  broken = true;
+  msg(1);
+  broken = false;
+  msg(2);
+  relay.attachWatcher((e) => events.push(e));
+  assert.deepEqual(events.filter((e) => e.event === 'message').map((e) => e.id), [1, 2]);
+  void say;
+});
+
+test('a write that throws on refused still drops the pipe', async () => {
+  const { t, relay, say } = setup();
+  await relay.connect();
+  relay.attachWatcher(() => { throw new Error('gone'); });
+  say({ type: 'hello', protocol: 1, state: 'refused', gamePid: 7 });
+  assert.equal(t.closed, 1);
+  const events = [];
+  relay.attachWatcher((e) => events.push(e));
+  assert.deepEqual(events, [{ event: 'refused' }]);
+});
+
+test('a write that throws mid-flush puts the event back and the next watcher gets all once in order', async () => {
+  const { relay, events, msg } = setup();
+  await relay.connect();
+  msg(1); msg(2); msg(3);
+  let n = 0;
+  assert.doesNotThrow(() => relay.attachWatcher((e) => { if (++n === 2) throw new Error('gone'); events.push(e); }));
+  relay.attachWatcher((e) => events.push(e));
+  assert.deepEqual(events.filter((e) => e.event === 'message').map((e) => e.id), [1, 2, 3]);
+});
+
+test('no hello within 10 s of the pipe opening is a lost pipe', async () => {
+  const { t, relay, events, watch } = setup({ autoHello: null });
+  watch();
+  const pending = relay.connect();
+  await new Promise((r) => setImmediate(r));
+  t.now += 9_000;
+  await relay.tick();
+  t.now += 1_000;
+  await relay.tick();
+  assert.deepEqual(await pending, { state: 'closed' });
+  assert.equal(t.closed, 1);
+  assert.deepEqual(events, [{ event: 'game-closed', how: 'lost' }]);
+});

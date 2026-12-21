@@ -116,5 +116,14 @@ mcp.setRequestHandler(CallToolRequestSchema, async (req) => {
   throw new Error(`unknown tool: ${name}`);
 });
 
+// The session is gone when Claude Code closes our stdin: leave the game and exit.
+function shutdown() {
+  try { relay?.disconnect(); } catch { /* exiting anyway */ }
+  attach?.close();
+  process.exit(0);
+}
+process.stdin.on('end', shutdown);
+process.stdin.on('close', shutdown);
+
 mcp.onerror = (e) => log(e?.stack ?? String(e));
 await mcp.connect(new StdioServerTransport());

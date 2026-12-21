@@ -4,6 +4,7 @@ import net from 'node:net';
 import { randomBytes } from 'node:crypto';
 import { attachLines, sendLine } from './lines.js';
 
+// A {"bye":true} line from here is attach-pipe protocol, not a watch event: it tells watch to exit quietly.
 // onAttach(write) returns detach(). write(event) throws when the watcher is gone, so the relay does not
 // count the event as delivered. Known gap: a watcher killed after write() returns but before the bytes
 // arrive loses that one event.

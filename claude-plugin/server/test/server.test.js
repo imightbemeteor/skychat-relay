@@ -182,6 +182,26 @@ test('disconnect sends bye and ends the watcher', () =>
     await until(() => game.connections() === 0);
   }));
 
+test('the server exits and leaves the game when its stdin closes after connect', async () => {
+  const game = await startFakeGame({});
+  const child = spawn(process.execPath, ['src/index.js'], { env: { ...process.env, CLAUDECHAT_PIPE: game.path }, stdio: ['pipe', 'pipe', 'ignore'] });
+  const exited = new Promise((r) => child.on('exit', r));
+  const seen = [];
+  child.stdout.on('data', (d) => seen.push(String(d)));
+  const rpc = (o) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n');
+  try {
+    rpc({ id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 't', version: '0' } } });
+    await until(() => seen.join('').includes('"id":1'));
+    rpc({ method: 'notifications/initialized' });
+    rpc({ id: 2, method: 'tools/call', params: { name: 'connect', arguments: {} } });
+    await until(() => seen.join('').includes('"id":2'));
+    assert.equal(game.connections(), 1);
+    child.stdin.end();
+    await Promise.race([exited, sleep(3000).then(() => { throw new Error('server still running'); })]);
+    await until(() => game.connections() === 0);
+  } finally { child.kill(); await game.close().catch(() => {}); }
+});
+
 test('reply rejects blank options', () =>
   withServer(async ({ client }) => {
     const r = await call(client, 'reply', { text: 'x', options: ['ok', '  '] });

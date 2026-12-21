@@ -1,4 +1,5 @@
 // Usage: node watch.js [--once] <attach pipe> <token>
+// A {"bye":true} line from the link server is attach-pipe protocol, not a watch event, and is never printed.
 // Prints one JSON line per event from the link server, and nothing else on stdout.
 import net from 'node:net';
 import { attachLines, sendLine } from './lines.js';
