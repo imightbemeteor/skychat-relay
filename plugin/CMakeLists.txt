@@ -28,7 +28,9 @@ add_library(claudechat_core STATIC
     src/Json.cpp
     src/Layout.cpp
     src/Latin1.cpp
+    src/LinkGate.cpp
     src/LinkProtocol.cpp
+    src/LinkSettings.cpp
     src/LockUndo.cpp
     src/Markdown.cpp
     src/Placement.cpp
@@ -81,7 +83,9 @@ add_executable(claudechat_tests
     test/Json.test.cpp
     test/Layout.test.cpp
     test/Latin1.test.cpp
+    test/LinkGate.test.cpp
     test/LinkProtocol.test.cpp
+    test/LinkSettings.test.cpp
     test/LockUndo.test.cpp
     test/Markdown.test.cpp
     test/Placement.test.cpp
