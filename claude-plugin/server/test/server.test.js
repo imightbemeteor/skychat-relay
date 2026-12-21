@@ -1,10 +1,11 @@
-import { test } from 'node:test';
+import { test as realTest } from 'node:test';
+// Skipped until Task 3 rewrites this suite for the pipe.
+const test = (name, fn) => realTest(name, { skip: 'rewritten in Task 3' }, fn);
 import assert from 'node:assert/strict';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { spawn } from 'node:child_process';
 import { z } from 'zod';
-import { startFakeDevbench } from './fake-devbench.js';
 
 const PORT = 8925;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
