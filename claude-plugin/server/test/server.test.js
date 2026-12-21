@@ -1,15 +1,13 @@
-import { test as realTest } from 'node:test';
-// Skipped until Task 3 rewrites this suite for the pipe.
-const test = (name, fn) => realTest(name, { skip: 'rewritten in Task 3' }, fn);
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { spawn } from 'node:child_process';
-import { z } from 'zod';
+import net from 'node:net';
+import { startFakeGame } from './fake-game-pipe.js';
 
-const PORT = 8925;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function until(fn, ms = 5000) {
+async function until(fn, ms = 8000) {
   const end = Date.now() + ms;
   for (;;) {
     const v = fn();
@@ -19,158 +17,174 @@ async function until(fn, ms = 5000) {
   }
 }
 
-// Runs fn with a connected client and (optionally) a fake devbench; always cleans up.
-async function withServer({ env = {}, devbench = true }, fn) {
-  const fake = devbench ? await startFakeDevbench({ port: PORT }) : null;
+async function withServer(fn, { confirm = true, start = true } = {}) {
+  const game = await startFakeGame({ confirm });
   const client = new Client({ name: 'test', version: '0' }, { capabilities: {} });
-  const notes = [];
-  client.fallbackNotificationHandler = async (n) => { notes.push(n); };
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: ['src/index.js'],
-    env: { ...process.env, GAMECHAT_TICK_MS: '50', GAMECHAT_PORTS: String(PORT), ...env },
+    env: { ...process.env, CLAUDECHAT_PIPE: game.path },
     stderr: 'ignore',
   });
+  const watchers = [];
   try {
     await client.connect(transport);
-    await fn({ client, fake, notes });
+    await fn({ client, game, watchers });
   } finally {
+    for (const w of watchers) w.child.kill();
     await client.close().catch(() => {});
-    if (fake) await fake.close();
+    await game.close().catch(() => {});
   }
 }
-const active = { GAMECHAT_ACTIVE: '1' };
-const channel = (notes) => notes.filter((n) => n.method === 'notifications/claude/channel');
 
-test('initialize reports channel, permission and tools capabilities and instructions', () =>
-  withServer({ env: active }, async ({ client }) => {
-    const caps = client.getServerCapabilities();
-    assert.deepEqual(caps.experimental['claude/channel'], {});
-    assert.deepEqual(caps.experimental['claude/channel/permission'], {});
-    assert.ok(caps.tools);
-    const ins = client.getInstructions();
-    assert.ok(ins.length > 0);
-    for (const needle of ['<channel source="gamechat">', 'reply', 'Markdown', 'options', 'choice="true"', 'inspect', 'instance', 'handshake', 'ready']) {
-      assert.ok(ins.includes(needle), `instructions mention ${needle}`);
-    }
-  }));
+const call = async (client, name, args = {}) => {
+  const r = await client.callTool({ name, arguments: args });
+  return { isError: r.isError === true, text: r.content.map((c) => c.text).join('\n') };
+};
+const commandOf = (text) => {
+  const m = text.match(/^node "([^"]+)" "([^"]+)" "([0-9a-f]{32})"$/m);
+  assert.ok(m, `command in: ${text}`);
+  return { file: m[1], pipe: m[2], token: m[3], line: m[0] };
+};
+function startWatch(cmd, watchers, extra = []) {
+  const child = spawn(process.execPath, [cmd.file, ...extra, cmd.pipe, cmd.token], { stdio: ['ignore', 'pipe', 'ignore'] });
+  const events = [];
+  let buf = '';
+  child.stdout.on('data', (d) => {
+    buf += d;
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) { events.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); }
+  });
+  const exited = new Promise((r) => child.on('close', (code) => r(code)));
+  const w = { child, events, exited };
+  watchers.push(w);
+  return w;
+}
 
-test('tools/list returns exactly reply and ready', () =>
-  withServer({ env: active }, async ({ client }) => {
+test('with no tool call the server opens no pipe and lists exactly connect, reply, disconnect', () =>
+  withServer(async ({ client, game }) => {
     const { tools } = await client.listTools();
-    assert.deepEqual(tools.map((t) => t.name).sort(), ['ready', 'reply']);
-    const reply = tools.find((t) => t.name === 'reply');
-    assert.equal(reply.inputSchema.properties.text.type, 'string');
-    assert.deepEqual(reply.inputSchema.required, ['text']);
-    assert.deepEqual(tools.find((t) => t.name === 'ready').inputSchema.properties, {});
-  }));
-
-test('after connect the client receives one handshake channel notification', () =>
-  withServer({ env: active }, async ({ notes }) => {
-    await until(() => channel(notes).length >= 1);
-    await sleep(200);
-    const hs = channel(notes);
-    assert.equal(hs.length, 1);
-    assert.equal(hs[0].params.meta.kind, 'handshake');
-  }));
-
-test('after ready, a devbench message arrives as a channel notification and is acknowledged', () =>
-  withServer({ env: active }, async ({ client, fake, notes }) => {
-    await until(() => channel(notes).length >= 1);
-    await client.callTool({ name: 'ready', arguments: {} });
-    fake.emit('claudechat.message', { id: 7, text: 'hello from Skyrim', sentAt: Date.now() });
-    const msg = await until(() => channel(notes).find((n) => n.params.content === 'hello from Skyrim'));
-    assert.equal(msg.params.meta.id, '7');
-    await until(() => fake.toolCalls.some((c) => c.ackId === 7));
-  }));
-
-test('reply posts role assistant; with no devbench the result is an error', async () => {
-  await withServer({ env: active }, async ({ client, fake }) => {
-    const res = await client.callTool({ name: 'reply', arguments: { text: 'hi there' } });
-    assert.ok(!res.isError);
-    assert.ok(fake.toolCalls.some((c) => c.role === 'assistant' && c.text === 'hi there'));
-  });
-  await withServer({ env: active, devbench: false }, async ({ client }) => {
-    const res = await client.callTool({ name: 'reply', arguments: { text: 'hi there' } });
-    assert.equal(res.isError, true);
-  });
-});
-
-test('reply with options posts them; invalid options are a tool error', () =>
-  withServer({ env: active }, async ({ client, fake }) => {
-    const ok = await client.callTool({ name: 'reply', arguments: { text: 'pick', options: ['a', 'b'] } });
-    assert.ok(!ok.isError);
-    assert.deepEqual(fake.toolCalls.find((c) => c.text === 'pick').options, ['a', 'b']);
-    await client.callTool({ name: 'reply', arguments: { text: 'plain' } });
-    assert.ok(!('options' in fake.toolCalls.find((c) => c.text === 'plain')));
-    for (const options of [['one'], ['a', 'b', 'c', 'd', 'e', 'f', 'g'], ['a', ''], ['a', '   '], ['\t\n', 'b'], ['a', 'x'.repeat(81)], ['a', 2], 'ab']) {
-      const res = await client.callTool({ name: 'reply', arguments: { text: 'bad', options } });
-      assert.equal(res.isError, true, JSON.stringify(options));
-      assert.match(res.content[0].text, /options must be 2 to 6 non-blank strings of 1 to 80 characters/);
-    }
-    assert.ok(!fake.toolCalls.some((c) => c.text === 'bad'));
-  }));
-
-test('a permission_request becomes a status post and no verdict is sent', () =>
-  withServer({ env: active }, async ({ client, fake, notes }) => {
-    await client.callTool({ name: 'ready', arguments: {} });
-    await client.notification({
-      method: 'notifications/claude/channel/permission_request',
-      params: { request_id: 'abcde', tool_name: 'Bash', description: 'run it', input_preview: 'ls' },
-    });
-    await until(() => fake.toolCalls.some((c) => c.role === 'status' && c.text === 'may need approval in the terminal: Bash'));
-    await sleep(200);
-    assert.equal(notes.filter((n) => n.method === 'notifications/claude/channel/permission').length, 0);
-  }));
-
-test('without GAMECHAT_ACTIVE=1 the server lists no tools, sends no handshake, never contacts devbench', () =>
-  withServer({ env: {} }, async ({ client, fake, notes }) => {
+    assert.deepEqual(tools.map((t) => t.name).sort(), ['connect', 'disconnect', 'reply']);
     const caps = client.getServerCapabilities();
     assert.equal(caps.experimental, undefined);
-    assert.deepEqual((await client.listTools()).tools, []);
-    await sleep(400);
-    assert.equal(notes.length, 0);
-    assert.equal(fake.toolCalls.length, 0);
+    assert.equal(client.getServerVersion().name, 'link');
+    await sleep(300);
+    assert.equal(game.connections(), 0);
   }));
 
-for (const [label, value] of [['GAMECHAT_ACTIVE=0', '0'], ['an empty GAMECHAT_ACTIVE', '']]) {
-  test(`with ${label} the server is inert`, () =>
-    withServer({ env: { GAMECHAT_ACTIVE: value } }, async ({ client, fake, notes }) => {
-      assert.equal(client.getServerCapabilities().experimental, undefined);
-      assert.deepEqual((await client.listTools()).tools, []);
-      await sleep(400);
-      assert.equal(notes.length, 0);
-      assert.equal(fake.toolCalls.length, 0);
-    }));
-}
-
-test('a permission_request with only tool_name still sets the status', () =>
-  withServer({ env: active }, async ({ client, fake }) => {
-    await client.callTool({ name: 'ready', arguments: {} });
-    await client.notification({
-      method: 'notifications/claude/channel/permission_request',
-      params: { tool_name: 'Edit' },
-    });
-    await until(() => fake.toolCalls.some((c) => c.role === 'status' && c.text === 'may need approval in the terminal: Edit'));
+test('connect returns the state and the exact watch command', () =>
+  withServer(async ({ client, game }) => {
+    const r = await call(client, 'connect');
+    assert.equal(r.isError, false);
+    assert.match(r.text, /waiting/i);
+    const cmd = commandOf(r.text);
+    assert.ok(cmd.file.endsWith('watch.js'));
+    assert.match(cmd.pipe, /^\\\\\.\\pipe\\ClaudeChat\.watch\./);
+    assert.equal(game.pending().name.endsWith('(Claude Code)'), true);
+    // again while connected: same command, still one game connection
+    const again = commandOf((await call(client, 'connect')).text);
+    assert.equal(again.line, cmd.line);
+    assert.equal(game.connections(), 1);
   }));
 
-for (const [label, value] of [['active', '1'], ['inert', '0']]) {
-  test(`the ${label} server exits within 2 s when its stdin closes`, async () => {
-    const fake = await startFakeDevbench({ port: PORT }); // live devbench: open keep-alive sockets must not hold it
-    const child = spawn(process.execPath, ['src/index.js'], {
-      env: { ...process.env, GAMECHAT_ACTIVE: value, GAMECHAT_TICK_MS: '50', GAMECHAT_PORTS: String(PORT) },
-      stdio: ['pipe', 'ignore', 'ignore'],
-    });
-    const exited = new Promise((resolve) => child.once('exit', (code) => resolve(code)));
-    try {
-      await sleep(500); // let it start and tick
-      if (value === '1') assert.ok(fake.toolCalls.length > 0, 'the active server heartbeats before stdin closes');
-      child.stdin.end();
-      const code = await Promise.race([exited, sleep(2000).then(() => 'timeout')]);
-      assert.notEqual(code, 'timeout', 'server still running 2 s after stdin closed');
-    } finally {
-      if (child.exitCode === null) child.kill();
-      await fake.close();
-    }
-  });
-}
+test('watch prints one JSON line per event and exits after game-closed; --once exits after a message', () =>
+  withServer(async ({ client, game, watchers }) => {
+    const cmd = commandOf((await call(client, 'connect')).text);
+    const w = startWatch(cmd, watchers, ['--once']);
+    await until(() => w.events.some((e) => e.event === 'waiting'));
+    game.allow();
+    await until(() => w.events.some((e) => e.event === 'allowed'));
+    game.emit('hi');
+    assert.equal(await w.exited, 0);
+    assert.deepEqual(w.events.map((e) => e.event), ['waiting', 'allowed', 'message']);
+    const w2 = startWatch(cmd, watchers);
+    await game.close();
+    assert.equal(await w2.exited, 0);
+    assert.deepEqual(w2.events.at(-1), { event: 'game-closed', how: 'closing' });
+  }));
+
+test('a watcher without the right token receives nothing and is closed', () =>
+  withServer(async ({ client }) => {
+    const cmd = commandOf((await call(client, 'connect')).text);
+    const s = net.connect(cmd.pipe);
+    let got = '';
+    s.on('data', (d) => { got += d; });
+    s.on('error', () => {});
+    await new Promise((r) => s.once('connect', r));
+    s.write('{"token":"wrong"}\n');
+    await new Promise((r) => s.once('close', r));
+    assert.equal(got, '');
+  }));
+
+test('end to end: message, reply, watcher restart loses and repeats nothing', () =>
+  withServer(async ({ client, game, watchers }) => {
+    const cmd = commandOf((await call(client, 'connect')).text);
+    const w = startWatch(cmd, watchers);
+    await until(() => w.events.some((e) => e.event === 'waiting'));
+    game.allow();
+    await until(() => w.events.some((e) => e.event === 'allowed'));
+    game.emit('hello');
+    await until(() => w.events.some((e) => e.event === 'message'));
+    assert.deepEqual(w.events.at(-1), { event: 'message', id: 1, text: 'hello' });
+
+    const r = await call(client, 'reply', { text: 'hi there', options: ['a', 'b'] });
+    assert.equal(r.isError, false);
+    await until(() => game.posts.some((p) => p.role === 'assistant' && p.text === 'hi there'));
+    assert.deepEqual(game.posts.find((p) => p.text === 'hi there').options, ['a', 'b']);
+
+    w.child.kill();
+    await w.exited;
+    game.emit('two');
+    game.emit('three');
+    await sleep(200);
+    const w2 = startWatch(cmd, watchers);
+    await until(() => w2.events.filter((e) => e.event === 'message').length >= 2);
+    await sleep(200);
+    assert.deepEqual(w2.events.filter((e) => e.event === 'message'), [
+      { event: 'message', id: 2, text: 'two' },
+      { event: 'message', id: 3, text: 'three' },
+    ]);
+  }));
+
+test('a crash of the game reaches watch as game-closed lost, and reply then fails', () =>
+  withServer(async ({ client, game, watchers }) => {
+    const cmd = commandOf((await call(client, 'connect')).text);
+    const w = startWatch(cmd, watchers);
+    await until(() => w.events.some((e) => e.event === 'waiting'));
+    game.allow();
+    await until(() => w.events.some((e) => e.event === 'allowed'));
+    game.crash();
+    assert.equal(await w.exited, 0);
+    assert.deepEqual(w.events.at(-1), { event: 'game-closed', how: 'lost' });
+    const r = await call(client, 'reply', { text: 'x' });
+    assert.equal(r.isError, true);
+    assert.match(r.text, /the game is not running/);
+  }));
+
+test('reply says why before connect and while waiting', () =>
+  withServer(async ({ client }) => {
+    assert.match((await call(client, 'reply', { text: 'x' })).text, /not connected/);
+    await call(client, 'connect');
+    const r = await call(client, 'reply', { text: 'x' });
+    assert.equal(r.isError, true);
+    assert.match(r.text, /waiting for Allow/);
+  }));
+
+test('disconnect sends bye and ends the watcher', () =>
+  withServer(async ({ client, game, watchers }) => {
+    const cmd = commandOf((await call(client, 'connect')).text);
+    const w = startWatch(cmd, watchers);
+    await until(() => w.events.some((e) => e.event === 'waiting'));
+    game.allow();
+    await until(() => w.events.some((e) => e.event === 'allowed'));
+    assert.equal((await call(client, 'disconnect')).isError, false);
+    assert.equal(await w.exited, 0);
+    await until(() => game.connections() === 0);
+  }));
+
+test('reply rejects blank options', () =>
+  withServer(async ({ client }) => {
+    const r = await call(client, 'reply', { text: 'x', options: ['ok', '  '] });
+    assert.equal(r.isError, true);
+    assert.match(r.text, /options/);
+  }));

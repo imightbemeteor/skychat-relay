@@ -1,0 +1,70 @@
+// The local pipe a session's `watch` script attaches to. One watcher at a time; the first line it sends
+// must be {"token":"<token>"}, anything else closes it without a reply.
+import net from 'node:net';
+import { randomBytes } from 'node:crypto';
+import { attachLines, sendLine } from './lines.js';
+
+// onAttach(write) returns detach(). write(event) throws when the watcher is gone, so the relay does not
+// count the event as delivered. Known gap: a watcher killed after write() returns but before the bytes
+// arrive loses that one event.
+export async function startAttach({ onAttach }) {
+  const path = `\\\\.\\pipe\\ClaudeChat.watch.${randomBytes(6).toString('hex')}`;
+  const token = randomBytes(16).toString('hex');
+  const sockets = new Set();
+  let current = null; // { socket, detach }
+
+  function release(entry) {
+    if (current === entry) current = null;
+    const detach = entry.detach;
+    entry.detach = null;
+    detach?.();
+  }
+
+  function dropWatcher() {
+    const entry = current;
+    if (!entry) return;
+    release(entry);
+    sendLine(entry.socket, { bye: true });
+    entry.socket.end();
+  }
+
+  const server = net.createServer((socket) => {
+    sockets.add(socket);
+    socket.on('error', () => {});
+    let entry = null;
+    socket.on('close', () => {
+      sockets.delete(socket);
+      if (entry) release(entry);
+    });
+    attachLines(socket, (obj) => {
+      if (entry) return; // lines after the token are ignored
+      if (obj.token !== token) { socket.destroy(); return; }
+      if (current) {
+        const old = current;
+        release(old);
+        old.socket.destroy();
+      }
+      entry = { socket, detach: null };
+      current = entry;
+      const write = (event) => {
+        if (socket.destroyed || !socket.writable) throw new Error('watcher is gone');
+        sendLine(socket, event);
+      };
+      entry.detach = onAttach(write);
+    }, () => {});
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(path, resolve);
+  });
+
+  return {
+    path,
+    token,
+    dropWatcher,
+    close() {
+      for (const s of sockets) s.destroy();
+      server.close();
+    },
+  };
+}

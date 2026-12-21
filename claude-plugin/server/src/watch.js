@@ -1,0 +1,40 @@
+// Usage: node watch.js [--once] <attach pipe> <token>
+// Prints one JSON line per event from the link server, and nothing else on stdout.
+import net from 'node:net';
+import { attachLines, sendLine } from './lines.js';
+
+const TERMINAL = new Set(['game-closed', 'refused', 'replaced', 'game-not-found']);
+const args = process.argv.slice(2);
+const once = args[0] === '--once' ? (args.shift(), true) : false;
+const [path, token] = args;
+
+let finished = false;
+function finish(code, socket) {
+  if (finished) return;
+  finished = true;
+  process.exitCode = code;
+  socket?.destroy();
+}
+const print = (event) => process.stdout.write(JSON.stringify(event) + '\n');
+const fail = (text, socket) => {
+  if (finished) return;
+  print({ event: 'error', text });
+  finish(1, socket);
+};
+
+if (!path || !token) {
+  fail('usage: node watch.js [--once] <attach pipe> <token>');
+} else {
+  const socket = net.connect(path);
+  socket.on('error', (e) => fail(`cannot reach the link server: ${e.message}`, socket));
+  socket.on('connect', () => {
+    sendLine(socket, { token });
+    attachLines(socket, (obj) => {
+      if (finished) return;
+      if (obj.bye === true) return finish(0, socket); // the session disconnected
+      print(obj);
+      if (TERMINAL.has(obj.event) || (once && obj.event === 'message')) finish(0, socket);
+    }, () => fail('the link server sent bad data', socket));
+  });
+  socket.on('close', () => fail('the link server closed the connection', socket));
+}
