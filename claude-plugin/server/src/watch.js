@@ -1,4 +1,5 @@
-// Usage: node watch.js [--once] <attach pipe> <token>
+// Usage: node watch.js [--once] <attach pipe name> <token>
+// The pipe name is bare (ClaudeChat.watch.<hex>); watch adds the \\.\pipe\ prefix. A full path is used as is.
 // A {"bye":true} line from the link server is attach-pipe protocol, not a watch event, and is never printed.
 // Prints one JSON line per event from the link server, and nothing else on stdout. With --once the link
 // server hands over one event of any kind; watch prints it and exits 0.
@@ -8,7 +9,9 @@ import { attachLines, sendLine } from './lines.js';
 const TERMINAL = new Set(['game-closed', 'refused', 'replaced', 'game-not-found']);
 const args = process.argv.slice(2);
 const once = args[0] === '--once' ? (args.shift(), true) : false;
-const [path, token] = args;
+const [pipe, token] = args;
+const PREFIX = '\\\\.\\pipe\\';
+const path = pipe && (pipe.startsWith(PREFIX) ? pipe : PREFIX + pipe);
 
 let finished = false;
 function finish(code, socket) {
@@ -24,8 +27,8 @@ const fail = (text, socket) => {
   finish(1, socket);
 };
 
-if (!path || !token) {
-  fail('usage: node watch.js [--once] <attach pipe> <token>');
+if (!pipe || !token) {
+  fail('usage: node watch.js [--once] <attach pipe name> <token>');
 } else {
   const socket = net.connect(path);
   socket.on('error', (e) => fail(`cannot reach the link server: ${e.message}`, socket));

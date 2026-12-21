@@ -9,7 +9,8 @@ import { attachLines, sendLine } from './lines.js';
 // write(event) throws when the watcher is gone, so the relay does not count the event as delivered.
 // Known gap: a watcher killed after write() returns but before the bytes arrive loses that one event.
 export async function startAttach({ onAttach }) {
-  const path = `\\\\.\\pipe\\ClaudeChat.watch.${randomBytes(6).toString('hex')}`;
+  const name = `ClaudeChat.watch.${randomBytes(6).toString('hex')}`;
+  const path = `\\\\.\\pipe\\${name}`;
   const token = randomBytes(16).toString('hex');
   const sockets = new Set();
   let current = null; // { socket, detach }
@@ -59,6 +60,7 @@ export async function startAttach({ onAttach }) {
 
   return {
     path,
+    name, // the bare name: it and the token contain only [A-Za-z0-9.], so a shell needs no quoting
     token,
     dropWatcher,
     close() {

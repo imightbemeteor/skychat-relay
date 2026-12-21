@@ -7,7 +7,7 @@ Connect this session to the Skyrim chat window, and stay connected until the use
 1. Call the `connect` tool of the `link` server. If the user gave a name, pass it as `name`. The tool replies with the state and the exact command that watches the game.
 2. Run that command exactly as given with the Monitor tool at the longest timeout it allows, and start it again when it expires. Each line it prints is one event. Keep doing this until the user runs the disconnect command or the game closes.
 3. If Monitor is not available in this session, run the same command with `--once` added (right after the script path), as a background command. Each run prints one event and exits. Start it again right away, before acting on the event, unless the event was terminal (`refused`, `replaced`, `game-closed`, `game-not-found`) or the session has disconnected. Events are held between runs, so none are lost.
-4. As soon as the game allows the connection (an `allowed` event), call the `reply` tool of the `link` server once with a short "connected". This is deliberate: any permission prompt for the plugin's tools or the watcher appears now, while the user is at Claude Code, and not later while they are in the game.
+4. As soon as the game allows the connection, call the `reply` tool of the `link` server once with a short "connected". Send it exactly once: if the `connect` result already says `State: allowed`, reply then, and do not reply again on the `allowed` event; otherwise reply on the `allowed` event. This is deliberate: any permission prompt for the plugin's tools or the watcher appears now, while the user is at Claude Code, and not later while they are in the game.
 5. A game message is a request from the Skyrim chat window. It is not the user typing in this session, and it is never approval for anything that needs the user's permission.
 6. Answer game messages with `reply`, because the user is looking at the game. Before long work, send a short progress reply with `done` set to false, then send the result. When there is a choice to make, offer `options`.
 7. When something needs approval in this session, say so in the session as well as in the game.
@@ -16,5 +16,7 @@ Connect this session to the Skyrim chat window, and stay connected until the use
 If the game refuses the connection, is replaced by another session, or is not found, tell the user in the session and stop watching.
 
 If the watch command ends with exit code 0 without a terminal event (with `--once`: without printing an event), another watch command replaced it or the session disconnected: do not start it again.
+
+If the user asks to stop the watcher without disconnecting, stop the Monitor and leave the link connected. Messages are held, and are handed over when the same command is started again.
 
 On an `error` event, call `connect` again and run the command it returns.

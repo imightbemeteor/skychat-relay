@@ -2,10 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import net from 'node:net';
 import { startFakeGame } from './fake-game-pipe.js';
 
+function bashOnPath() {
+  return spawnSync('bash', ['-c', 'true'], { stdio: 'ignore' }).status === 0;
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, ms = 8000) {
   const end = Date.now() + ms;
@@ -42,9 +45,10 @@ const call = async (client, name, args = {}) => {
   return { isError: r.isError === true, text: r.content.map((c) => c.text).join('\n') };
 };
 const commandOf = (text) => {
-  const m = text.match(/^node "([^"]+)" "([^"]+)" "([0-9a-f]{32})"$/m);
+  const m = text.match(/^node "([^"\\]+)" (ClaudeChat\.watch\.[0-9a-f]{12}) ([0-9a-f]{32})$/m);
   assert.ok(m, `command in: ${text}`);
-  return { file: m[1], pipe: m[2], token: m[3], line: m[0] };
+  assert.ok(!m[0].includes('\\'), `no backslash in: ${m[0]}`);
+  return { file: m[1], pipe: m[2], path: '\\\\.\\pipe\\' + m[2], token: m[3], line: m[0] };
 };
 function startWatch(cmd, watchers, extra = []) {
   const child = spawn(process.execPath, [cmd.file, ...extra, cmd.pipe, cmd.token], { stdio: ['ignore', 'pipe', 'ignore'] });
@@ -79,12 +83,24 @@ test('connect returns the state and the exact watch command', () =>
     assert.match(r.text, /waiting/i);
     const cmd = commandOf(r.text);
     assert.ok(cmd.file.endsWith('watch.js'));
-    assert.match(cmd.pipe, /^\\\\\.\\pipe\\ClaudeChat\.watch\./);
+    assert.match(cmd.file, /^([A-Za-z]:)?\/.*\/watch\.js$/);
     assert.equal(game.pending().name.endsWith('(Claude Code)'), true);
     // again while connected: same command, still one game connection
     const again = commandOf((await call(client, 'connect')).text);
     assert.equal(again.line, cmd.line);
     assert.equal(game.connections(), 1);
+  }));
+
+test('the returned command line, run through Git Bash, attaches and receives an event', { skip: !bashOnPath() }, () =>
+  withServer(async ({ client, watchers }) => {
+    const cmd = commandOf((await call(client, 'connect')).text);
+    const child = spawn('bash', ['-c', cmd.line.replace('watch.js" ', 'watch.js" --once ')], { stdio: ['ignore', 'pipe', 'ignore'] });
+    watchers.push({ child });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    const code = await new Promise((r) => child.on('close', r));
+    assert.equal(code, 0);
+    assert.deepEqual(JSON.parse(out.trim().split('\n')[0]), { event: 'waiting' });
   }));
 
 test('watch prints one JSON line per event and exits after game-closed; --once exits after one event', () =>
@@ -148,7 +164,7 @@ test('a name given to a later connect is shown in the game', () =>
 test('a watcher without the right token receives nothing and is closed', () =>
   withServer(async ({ client }) => {
     const cmd = commandOf((await call(client, 'connect')).text);
-    const s = net.connect(cmd.pipe);
+    const s = net.connect(cmd.path);
     let got = '';
     s.on('data', (d) => { got += d; });
     s.on('error', () => {});

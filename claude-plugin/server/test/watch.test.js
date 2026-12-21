@@ -107,3 +107,17 @@ test('a dead watcher makes write throw and detaches', async () => {
     assert.throws(() => write({ event: 'allowed' }));
   } finally { a.close(); }
 });
+
+test('a bare pipe name gets the pipe prefix and attaches', async () => {
+  let write;
+  const a = await startAttach({ onAttach: (w) => { write = w; return () => {}; } });
+  try {
+    assert.match(a.name, /^ClaudeChat\.watch\.[0-9a-f]{12}$/);
+    const w = run(['--once', a.name, a.token]);
+    while (!write) await new Promise((r) => setTimeout(r, 20));
+    write({ event: 'allowed' });
+    const { code, out } = await w.done;
+    assert.equal(code, 0);
+    assert.deepEqual(lines(out), [{ event: 'allowed' }]);
+  } finally { a.close(); }
+});

@@ -97,7 +97,8 @@ mcp.setRequestHandler(CallToolRequestSchema, async (req) => {
     const r = ensureRelay(args?.name);
     const a = await ensureAttach();
     const { state } = await r.connect(args?.name);
-    const cmd = `node "${WATCH_JS}" "${a.path}" "${a.token}"`;
+    // No backslash anywhere: Git Bash (which runs Monitor commands) eats them inside double quotes.
+    const cmd = `node "${WATCH_JS.replaceAll('\\', '/')}" ${a.name} ${a.token}`;
     return text(`${STATE_TEXT[state] ?? state}\nState: ${state}\nRun this with the Monitor tool at the longest timeout it allows, start it again when it expires, and act on each line it prints:\n${cmd}`);
   }
   if (name === 'reply') {
