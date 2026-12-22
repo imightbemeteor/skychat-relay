@@ -20,7 +20,7 @@ async function until(fn, ms = 8000) {
   }
 }
 
-async function withServer(fn, { confirm = true, start = true } = {}) {
+async function withServer(fn, { confirm = true } = {}) {
   const game = await startFakeGame({ confirm });
   const client = new Client({ name: 'test', version: '0' }, { capabilities: {} });
   const transport = new StdioClientTransport({
@@ -295,4 +295,13 @@ test('reply rejects blank options', () =>
     const r = await call(client, 'reply', { text: 'x', options: ['ok', '  '] });
     assert.equal(r.isError, true);
     assert.match(r.text, /options/);
+  }));
+
+test('bad arguments and an unknown tool are errors, and the server keeps working', () =>
+  withServer(async ({ client, game }) => {
+    assert.deepEqual(await call(client, 'connect', { name: 5 }), { isError: true, text: 'name must be a string' });
+    assert.deepEqual(await call(client, 'reply', { text: 5 }), { isError: true, text: 'reply needs a text string' });
+    await assert.rejects(call(client, 'nope'), /unknown tool: nope/);
+    assert.equal(game.connections(), 0);
+    assert.match((await call(client, 'connect')).text, /State: waiting/);
   }));

@@ -592,3 +592,29 @@ test('a game found by tick that never says hello is a lost pipe after 10 s', asy
   await relay.tick();
   assert.deepEqual(events, [{ event: 'game-closed', how: 'lost' }]);
 });
+
+test('a hello that cannot be sent ends the connect as a lost pipe', async () => {
+  const { t, relay, events, watch } = setup();
+  watch();
+  t.writable = false;
+  assert.deepEqual(await relay.connect(), { state: 'closed' });
+  assert.equal(t.closed, 1);
+  assert.deepEqual(events, [{ event: 'game-closed', how: 'lost' }]);
+});
+
+test('a pipe whose send throws makes reply fail instead of throwing', async () => {
+  const relay = createRelay({
+    now: () => 0,
+    name: 'sess',
+    openGame: async ({ onLine }) => ({
+      send: (o) => {
+        if (o.type !== 'hello') throw new Error('broken');
+        onLine({ type: 'hello', protocol: 1, state: 'allowed' });
+        return true;
+      },
+      close: () => {},
+    }),
+  });
+  assert.deepEqual(await relay.connect(), { state: 'allowed' });
+  assert.deepEqual(await relay.reply('hi'), { ok: false, error: 'the game is not running' });
+});

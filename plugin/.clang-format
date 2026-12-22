@@ -1,0 +1,46 @@
+# scripts/format.ps1 applies this to src and test; scripts/check.ps1 checks it.
+BasedOnStyle: LLVM
+Standard: Latest
+ColumnLimit: 130
+IndentWidth: 2
+TabWidth: 2
+UseTab: Never
+ContinuationIndentWidth: 4
+ConstructorInitializerIndentWidth: 2
+AccessModifierOffset: -2
+NamespaceIndentation: All
+FixNamespaceComments: false
+PointerAlignment: Left
+SpaceBeforeCpp11BracedList: false
+Cpp11BracedListStyle: false
+BreakConstructorInitializers: AfterColon
+PackConstructorInitializers: NextLineOnly
+AlignAfterOpenBracket: DontAlign
+AllowShortFunctionsOnASingleLine: InlineOnly
+AllowShortIfStatementsOnASingleLine: AllIfsAndElse
+BreakTemplateDeclarations: Yes
+BreakBeforeTernaryOperators: false
+AllowShortLambdasOnASingleLine: All
+AllowShortBlocksOnASingleLine: Empty
+BreakStringLiterals: false
+ReflowComments: false
+SortIncludes: Never
+SeparateDefinitionBlocks: Leave
+InsertNewlineAtEOF: true
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterClass: true
+  AfterStruct: true
+  AfterEnum: true
+  AfterUnion: true
+  AfterNamespace: true
+  AfterFunction: true
+  AfterExternBlock: true
+  AfterCaseLabel: false
+  AfterControlStatement: Never
+  BeforeCatch: false
+  BeforeElse: false
+  BeforeLambdaBody: false
+  SplitEmptyFunction: false
+  SplitEmptyRecord: false
+  SplitEmptyNamespace: false

@@ -2,4 +2,5 @@ node_modules/
 plugin/build/
 plugin/vcpkg_installed/
 .superpowers/
+.tools/
 /dist/

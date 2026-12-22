@@ -27,7 +27,7 @@ Setting it up on another PC: see [SETUP.md](SETUP.md).
   - the link server, an MCP server named `link`. Claude Code starts one with each session that has the plugin enabled, and it lives as long as the session. It does nothing, and touches no pipe, until its `connect` tool is called. Its tools are `connect`, `reply` and `disconnect`.
   - `server/src/watch.js`, the watcher. The session runs it with Claude Code's Monitor tool. It prints one JSON line for each thing the session must act on (waiting for Allow, allowed, refused, a game message, the game closed, the game not found, the pipe not served by Skyrim, replaced by another session, an error) and nothing else. Each line wakes Claude.
   - the commands `connect` and `disconnect`, which tell the session what to do.
-- `scripts/` holds the build, package and check scripts, and a fake game for trying the connection with Skyrim closed.
+- `scripts/` holds the build, package, format and check scripts, and a fake game for trying the connection with Skyrim closed.
 
 The game and the link server talk over the pipe in UTF-8 JSON, one object per line. The link server posts the session's status to the game every 2 seconds; that is also how the game knows a session is there.
 
@@ -243,10 +243,21 @@ npm test
 
 The game plugin's unit tests run with the build (`-Test`, above).
 
-Before a release, run everything at once (about a minute once the plugin has been built):
+Before a release, run every check at once (about a minute once the plugin has been built):
 
 ```powershell
+npm install   # once, in the repo's root: ESLint and Prettier
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1
 ```
 
-It runs both test suites, `npm audit`, clang-tidy (`plugin/.clang-tidy`) and MSVC's `/analyze`, and exits 1 if any fails. clang-tidy needs the "C++ Clang tools for Windows" component of the Build Tools.
+It exits 1 if any of these fails:
+
+| | C++ | JavaScript | PowerShell |
+| --- | --- | --- | --- |
+| Formatting | clang-format (`plugin/.clang-format`) | Prettier (`.prettierrc.json`) | PSScriptAnalyzer (`PSScriptAnalyzerSettings.psd1`) |
+| Linting | clang-tidy (`plugin/.clang-tidy`) and MSVC's `/analyze` | ESLint (`eslint.config.js`) | PSScriptAnalyzer |
+| Tests | Catch2, for everything that does not need the game | `node:test`, with a lower limit on coverage | none of their own |
+
+It also runs `npm audit`. `scripts/format.ps1` formats everything, with 2-space indentation. The clang tools need the "C++ Clang tools for Windows" component of the Build Tools; PSScriptAnalyzer is downloaded into `.tools/` the first time.
+
+`git config blame.ignoreRevsFile .git-blame-ignore-revs` makes `git blame` skip the commit that only reformatted the code.

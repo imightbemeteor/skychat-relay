@@ -119,7 +119,7 @@ test('exits 0 after a terminal event', async () => {
 test('a new watcher replaces the old: old is detached first and exits 0 quietly', async () => {
   const log = [];
   const a = await startAttach({
-    onAttach: (w) => {
+    onAttach: () => {
       log.push('attach');
       return () => log.push('detach');
     },
@@ -181,5 +181,16 @@ test('a bare pipe name gets the pipe prefix and attaches', async () => {
     assert.deepEqual(lines(out), [{ event: 'allowed' }]);
   } finally {
     a.close();
+  }
+});
+
+test('without a pipe name and token it prints the usage as one error event and exits 1', async () => {
+  for (const args of [[], ['--once'], ['ClaudeChat.watch.abc']]) {
+    const { code, out } = await run(args).done;
+    assert.equal(code, 1);
+    const events = lines(out);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].event, 'error');
+    assert.match(events[0].text, /^usage: node watch\.js/);
   }
 });

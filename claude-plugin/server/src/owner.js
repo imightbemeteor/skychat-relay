@@ -3,7 +3,7 @@
 // messages" would then reach the session as requests. The check is by the serving process's file
 // name, so it stops a program that merely holds the name, not one that also names itself SkyrimSE.exe.
 import { execFile } from 'node:child_process';
-import path from 'node:path';
+import { win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPT = fileURLToPath(new URL('./owner.ps1', import.meta.url));
@@ -17,7 +17,7 @@ const coded = (code, message) => Object.assign(new Error(message), { code });
 // The full path, never the bare name: Windows looks for a bare name in the current folder first, and that is
 // the user's project, so a powershell.exe in a cloned repo would run.
 export function powershellPath(env = process.env) {
-  return path.win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  return win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 }
 
 // Resolves what owner.ps1 printed: { pid, exe } or { error, code }. Never rejects.
