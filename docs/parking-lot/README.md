@@ -16,3 +16,4 @@ This folder holds only open items. Once one is built or answered, add a `## Reso
 | [Make setup as easy as possible for people](2026-12-22-easiest-possible-setup.md) (fewer manual steps, a ready-made zip) | enhancement | 2026-12-22 | after the in-game test, before handing it to testers |
 | [The character may walk instead of run after opening the chat](2026-12-22-shift-stuck-after-opening.md) (Shift+F10 hides the release of Shift from the game) | bug | 2026-12-22 | the next in-game test, which decides whether it is real |
 | [Make the mod work with any LLM provider](2026-12-22-work-with-any-llm-provider.md) (a shared core, with LLM-specific extras on top) | idea | 2026-12-22 | 0.3.0 is merged, and before the setup is reworked |
+| [Slash commands could work in the in-game chat window](2026-12-22-slash-commands-in-chat-window.md) (allow some, or make some for the relay, such as `/exit`) | idea | 2026-12-22 |  |
