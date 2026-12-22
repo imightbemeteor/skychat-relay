@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { judgeOwner, checkedOpen, probeOwner } from '../src/owner.js';
+import { judgeOwner, checkedOpen, probeOwner, powershellPath } from '../src/owner.js';
 import { startFakeGame } from './fake-game-pipe.js';
 
 const PIPE = '\\\\.\\pipe\\ClaudeChat.v1';
@@ -55,4 +55,9 @@ test('the real check names the program serving a pipe, and reports a missing pip
     await game.close();
   }
   assert.deepEqual(await probeOwner('\\\\.\\pipe\\ClaudeChat.test.no-such-pipe'), { error: 'open', code: 2 });
+});
+
+test('PowerShell is run by its full path, so a powershell.exe in the project folder is never picked up', () => {
+  assert.equal(powershellPath({ SystemRoot: 'D:\\Win' }), 'D:\\Win\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
+  assert.ok(path.win32.isAbsolute(powershellPath({})));
 });

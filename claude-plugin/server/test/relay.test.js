@@ -463,3 +463,42 @@ test('a name passed to a later connect is used for that hello', async () => {
   await relay.connect();
   assert.equal(t.sent.filter((o) => o.type === 'hello').at(-1).name, 'second');
 });
+
+test('a connect right after a disconnect starts its own attempt, even while the first is still opening the pipe', async () => {
+  const pending = [];
+  const relay = createRelay({
+    now: () => 0,
+    name: 'sess',
+    openGame: ({ onLine }) => new Promise((resolve) => {
+      pending.push(() => resolve({
+        send: (o) => { if (o.type === 'hello') onLine({ type: 'hello', protocol: 1, state: 'waiting' }); return true; },
+        close: () => {},
+      }));
+    }),
+  });
+  relay.connect();
+  relay.disconnect();
+  const second = relay.connect();
+  assert.equal(pending.length, 2);
+  pending[0](); // the abandoned attempt finishes first and must not disturb the second
+  await new Promise((r) => setImmediate(r));
+  assert.equal(relay.connect(), second);
+  pending[1]();
+  assert.deepEqual(await second, { state: 'waiting' });
+});
+
+test('a game found by tick that never says hello is a lost pipe after 10 s', async () => {
+  const { t, relay, events, watch } = setup({ found: false, autoHello: null });
+  await relay.connect();
+  watch();
+  t.found = true;
+  t.now += 2_000;
+  const settled = await Promise.race([
+    relay.tick().then(() => true),
+    new Promise((r) => setTimeout(() => r(false), 200)),
+  ]);
+  assert.equal(settled, true, 'tick must not wait for the hello, or the next tick cannot time it out');
+  t.now += 10_000;
+  await relay.tick();
+  assert.deepEqual(events, [{ event: 'game-closed', how: 'lost' }]);
+});

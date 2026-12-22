@@ -24,7 +24,8 @@ export function createRelay({ now, openGame, name }) {
   let state = 'none'; // none | searching | opening (before the game's hello) | waiting | allowed | refused | replaced | closed
   let conn = null; // { send, close } of the current pipe
   let token = 0; // identifies the current pipe, so a late line or close from an old one is ignored
-  let connecting = null;
+  let connecting = null; // the promise connect() returned, until it settles or disconnect() abandons it
+  let opening = null; // the attempt behind it
   let firstHello = null; // resolves connect() with the state of the game's first hello
   let searchSince = null;
   let openedAt = null; // when the pipe opened, until the game's first hello
@@ -141,24 +142,26 @@ export function createRelay({ now, openGame, name }) {
     emit({ event: 'game-closed', how });
   }
 
+  // Settles once the pipe is open and our hello is sent, or could not be. Its `hello` is the state, or a
+  // promise of it while the game has not answered; wrapped, so awaiting the attempt does not await that.
   async function attempt() {
     const mine = ++token;
     let opened;
     try {
       opened = await openGame({ onLine: (line) => { try { onLine(mine, line); } catch { /* never throw into the socket */ } }, onClose: () => { try { end(mine, 'lost'); } catch { /* never throw into the socket */ } } });
     } catch (e) {
-      if (mine !== token) return state;
+      if (mine !== token) return { hello: state };
       if (e?.code === 'NOT_THE_GAME') { // the pipe is not Skyrim's: say so once and do not try again
         state = 'none';
         searchSince = null;
         emit({ event: 'not-the-game', text: String(e.message) });
-        return 'not-the-game';
+        return { hello: 'not-the-game' };
       }
       if (e?.code !== 'GAME_NOT_FOUND') emit({ event: 'error', text: String(e?.message ?? e) });
       state = 'searching';
-      return state;
+      return { hello: state };
     }
-    if (mine !== token) { try { opened.close(); } catch { /* ignore */ } return state; }
+    if (mine !== token) { try { opened.close(); } catch { /* ignore */ } return { hello: state }; }
     conn = opened;
     searchSince = null;
     openedAt = now();
@@ -168,9 +171,9 @@ export function createRelay({ now, openGame, name }) {
     const hello = new Promise((resolve) => { firstHello = resolve; });
     if (!post({ type: 'hello', protocol: 1, name })) {
       end(mine, 'lost');
-      return state;
+      return { hello: state };
     }
-    return hello;
+    return { hello };
   }
 
   // Resolves { state }: 'waiting' | 'allowed' | 'searching' (game not found, retrying), 'not-the-game', or 'refused' |
@@ -181,13 +184,17 @@ export function createRelay({ now, openGame, name }) {
     if (connecting) return connecting;
     if (conn) return Promise.resolve({ state });
     if (state !== 'searching') searchSince = now();
-    connecting = attempt().then((s) => ({ state: s })).finally(() => { connecting = null; });
-    return connecting;
+    opening = attempt();
+    const mine = opening.then(async ({ hello }) => ({ state: await hello }))
+      .finally(() => { if (connecting === mine) connecting = null; });
+    connecting = mine;
+    return mine;
   }
 
   function disconnect() {
     if (conn) post({ type: 'bye' });
     drop();
+    connecting = null; // a connect from here on starts its own attempt
     openedAt = null;
     state = 'none';
     searchSince = null;
@@ -218,7 +225,9 @@ export function createRelay({ now, openGame, name }) {
         searchSince = null;
         emit({ event: 'game-not-found' });
       } else {
-        await connect();
+        const connected = connect();
+        await opening;
+        if (state !== 'opening') await connected; // not for the hello: the next ticks time that out
       }
     }
   }
