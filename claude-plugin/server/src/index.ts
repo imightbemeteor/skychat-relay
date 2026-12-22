@@ -11,8 +11,10 @@ import { connectGame, PIPE } from './gamepipe.ts';
 import { checkedOpen } from './owner.ts';
 import { startAttach, type Attach } from './attach.ts';
 import { checkOptions } from './options.ts';
+import { displayName, sessionFile, waitForTitle } from './session-name.ts';
 
 const TICK_MS = 2000;
+const TITLE_WAIT_MS = 5000;
 const WATCH_JS = fileURLToPath(new URL('./watch.ts', import.meta.url));
 
 const TOOLS = [
@@ -78,15 +80,18 @@ const text = (t: string, isError = false): CallToolResult => ({
   content: [{ type: 'text', text: t }],
 });
 
-const mcp = new Server({ name: 'link', version: '0.3.0' }, { capabilities: { tools: {} } });
+const mcp = new Server({ name: 'link', version: '0.3.1' }, { capabilities: { tools: {} } });
 
 let relay: Relay | null = null;
 let attach: Attach | null = null;
 let attaching: Promise<Attach> | null = null;
+let givenName: string | undefined; // the last name asked for with connect; it wins over the tab title
 
-function ensureRelay(given?: string): Relay {
+const nameToShow = async (): Promise<string> =>
+  givenName ?? displayName(path.basename(process.cwd()), await waitForTitle(sessionFile(), TITLE_WAIT_MS));
+
+function ensureRelay(name: string): Relay {
   if (relay) return relay;
-  const name = given || `${path.basename(process.cwd())} (Claude Code)`;
   const made = createRelay({ now: Date.now, openGame, name });
   relay = made;
   let ticking = false;
@@ -114,9 +119,11 @@ mcp.setRequestHandler(CallToolRequestSchema, async (req) => {
   const { name, arguments: args } = req.params;
   if (name === 'connect') {
     if (args?.name !== undefined && typeof args.name !== 'string') return text('name must be a string', true);
-    const r = ensureRelay(args?.name);
+    givenName = args?.name || givenName;
+    const shown = await nameToShow();
+    const r = ensureRelay(shown);
     const a = await ensureAttach(r);
-    const { state } = await r.connect(args?.name);
+    const { state } = await r.connect(shown);
     // No backslash anywhere: Git Bash (which runs Monitor commands) eats them inside double quotes.
     const cmd = `node "${WATCH_JS.replaceAll('\\', '/')}" ${a.name} ${a.token}`;
     return text(
