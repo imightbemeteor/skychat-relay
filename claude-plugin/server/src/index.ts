@@ -31,7 +31,7 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        text: { type: 'string', description: 'The message to show' },
+        text: { type: 'string', description: 'The message to show, up to 8000 bytes' },
         done: {
           type: 'boolean',
           description:

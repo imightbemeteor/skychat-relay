@@ -265,11 +265,14 @@ test('reply posts as assistant, ends working, and passes options only when given
   watch();
   msg(1);
   assert.deepEqual(relay.reply('pick', { options: ['a', 'b'] }), { ok: true });
-  assert.deepEqual(posts().at(-1), { type: 'post', role: 'assistant', text: 'pick', options: ['a', 'b'] });
-  assert.equal(relay.status(), 'ready');
+  assert.deepEqual(posts().slice(-2), [
+    { type: 'post', role: 'assistant', text: 'pick', options: ['a', 'b'] },
+    { type: 'post', role: 'status', text: 'ready' }, // at once, so the working line goes with the reply
+  ]);
   relay.reply('plain');
-  assert.ok(!('options' in (posts().at(-1) ?? {})));
-  assert.equal(lastText(), 'plain');
+  assert.deepEqual(posts().at(-2), { type: 'post', role: 'assistant', text: 'plain' });
+  relay.reply('on it', { done: false });
+  assert.equal(lastText(), 'Claude is working');
 });
 
 test('reply done:false keeps working and restarts the clock', async () => {
@@ -521,21 +524,24 @@ test('a once watcher whose write throws keeps the event for the next watcher', a
   assert.deepEqual(once(), [{ event: 'message', id: 1, text: 'm1' }]);
 });
 
-test('a reply whose line would exceed 65536 bytes is refused and nothing is sent', async () => {
+test('a reply longer than the window shows is refused, and nothing is sent', async () => {
   const { relay, posts } = setup();
   await relay.connect();
+  assert.deepEqual(relay.reply('x'.repeat(8000)), { ok: true });
   const before = posts().length;
-  const overhead = Buffer.byteLength(JSON.stringify({ type: 'post', role: 'assistant', text: '' }));
-  assert.deepEqual(relay.reply('x'.repeat(65536 - overhead)), { ok: true });
-  const n = 65537; // the line, one byte over
-  assert.deepEqual(relay.reply('x'.repeat(65536 - overhead + 1)), {
-    ok: false,
-    error: `the reply is too long (${n} bytes; the limit for one reply is about 60000 bytes)`,
-  });
-  assert.equal(posts().length, before + 1);
-  const quotes = '"'.repeat(40_000); // 80000 bytes once escaped
-  assert.equal(relay.reply(quotes).ok, false);
-  assert.equal(posts().length, before + 1);
+  const result = relay.reply('x'.repeat(8001));
+  assert.match(errorOf(result) ?? '', /8001 bytes.*8000.*done.*false/);
+  assert.equal(relay.reply('é'.repeat(4001)).ok, false); // bytes, not characters
+  assert.equal(posts().length, before);
+});
+
+test('a new search does not hand its watcher the end of the last connection', async () => {
+  const { t, relay, once } = setup();
+  await relay.connect();
+  t.onClose();
+  t.found = false;
+  assert.deepEqual(await relay.connect(), { state: 'searching' });
+  assert.deepEqual(once(), []);
 });
 
 test('disconnect clears held messages but a later connect still gets its state event', async () => {
