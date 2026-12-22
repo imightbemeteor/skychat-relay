@@ -3,15 +3,14 @@
 #include <catch2/catch_test_macros.hpp>
 
 using ClaudeChat::FitPlacement;
-using ClaudeChat::FormatWindowFile;
-using ClaudeChat::ParseKeepTyping;
+using ClaudeChat::FormatPlacement;
 using ClaudeChat::ParsePlacement;
 using ClaudeChat::Placement;
 using ClaudeChat::PlacementSaver;
 
 TEST_CASE("a written placement reads back")
 {
-	const auto back = ParsePlacement(FormatWindowFile(Placement{ 120.0f, -40.0f, 900.0f, 650.0f }, false));
+	const auto back = ParsePlacement(FormatPlacement(Placement{ 120.0f, -40.0f, 900.0f, 650.0f }));
 	REQUIRE(back);
 	CHECK(back->x == 120.0f);
 	CHECK(back->y == -40.0f);
@@ -74,41 +73,16 @@ TEST_CASE("moving back to the written placement before it settles writes nothing
 	CHECK_FALSE(saver.Observe(Placement{ 0, 0, 100, 100 }, 2000));
 }
 
-TEST_CASE("keep typing is off when it is missing")
+TEST_CASE("a file with a key this build does not know still gives its placement")
 {
-	CHECK_FALSE(ParseKeepTyping(""));
-	CHECK_FALSE(ParseKeepTyping("[Window]\nX = 1\nY = 2\nWidth = 3\nHeight = 4\n"));
-	CHECK_FALSE(ParseKeepTyping("KeepTyping = true\n"));
-	CHECK_FALSE(ParseKeepTyping("[Other]\nKeepTyping = true\n"));
-	CHECK_FALSE(ParseKeepTyping("[Window]\n; KeepTyping = true\n"));
-}
-
-TEST_CASE("keep typing is off when the value is not understood, on for true or 1 in any case")
-{
-	CHECK_FALSE(ParseKeepTyping("[Window]\nKeepTyping =\n"));
-	CHECK_FALSE(ParseKeepTyping("[Window]\nKeepTyping = yes please\n"));
-	CHECK_FALSE(ParseKeepTyping("[Window]\nKeepTyping = false\n"));
-	CHECK_FALSE(ParseKeepTyping("[Window]\nKeepTyping = 0\n"));
-	CHECK(ParseKeepTyping("[Window]\nKeepTyping = 1\n"));
-	CHECK(ParseKeepTyping("\xEF\xBB\xBF[window]\r\nkeeptyping = TRUE\r\n"));
-}
-
-TEST_CASE("the window file round-trips keep typing and the placement together")
-{
-	for (const bool keepTyping : { false, true }) {
-		CAPTURE(keepTyping);
-		const auto text = FormatWindowFile(Placement{ 1.0f, 2.0f, 300.0f, 400.0f }, keepTyping);
-		CHECK(ParseKeepTyping(text) == keepTyping);
-		const auto placement = ParsePlacement(text);
-		REQUIRE(placement);
-		CHECK(placement->x == 1.0f);
-		CHECK(placement->height == 400.0f);
-	}
-}
-
-TEST_CASE("keep typing reads even when the placement is unusable")
-{
-	const auto text = "[Window]\nX = abc\nKeepTyping = true\n";
-	CHECK(ParseKeepTyping(text));
-	CHECK_FALSE(ParsePlacement(text));
+	// A whole file as a build with a KeepTyping setting wrote it.
+	const auto p = ParsePlacement(
+		"; Written by ClaudeChat: where the chat window was last left, and its Keep typing box.\n"
+		"; Delete it to recentre the window and untick the box.\n"
+		"[Window]\nX = 120\nY = 80\nWidth = 900\nHeight = 650\nKeepTyping = true\n");
+	REQUIRE(p);
+	CHECK(p->x == 120.0f);
+	CHECK(p->y == 80.0f);
+	CHECK(p->width == 900.0f);
+	CHECK(p->height == 650.0f);
 }

@@ -110,10 +110,6 @@ namespace ClaudeChat::Window
 		std::optional<Placement> g_savedPlacement;
 		PlacementSaver g_placementSaver{ std::nullopt };
 		bool g_placementErrorLogged = false;
-		// The "Keep typing" box (ChatMode.h), kept in the same file, and where the window was on
-		// this frame: ticking the box writes the file at once, placement and all.
-		bool g_keepTyping = false;
-		Placement g_currentPlacement;
 		// The working line (Working.h): when this window first saw "Claude is working", the verb
 		// seed, and this frame's parts (made in UpdateWorking, before Begin, since they allocate).
 		constexpr std::string_view kWorkingStatus = "Claude is working";  // the relay's status text
@@ -178,7 +174,6 @@ namespace ClaudeChat::Window
 			bool send = false;
 			bool newline = false;
 			bool close = false;
-			bool toggleKeepTyping = false;
 			int resendId = 0;
 			struct Choice
 			{
@@ -330,14 +325,13 @@ namespace ClaudeChat::Window
 		}
 
 		// While typing the framework feeds the keyboard to ImGui instead of the game, so the input
-		// sink never sees the hotkey; it is read here instead. Escape closes, or with Keep typing goes to
-		// watching (NextMode). The hotkey switches to
-		// watching on its key-up, and only if it went down while typing: leaving on key-down let the
-		// key-up reach the game and other plugins (Community Shaders toggles its performance overlay
-		// on F10's key-up). Opening and the switch to typing are on key-down, seen by the sink, and
-		// the typing window then keeps the key-up. mayArm is false on the frame that entered typing:
-		// ImGui can see that same press as fresh then, and arming on it would make its key-up switch
-		// straight back to watching once the debounce has run out (a hold of over 300 ms).
+		// sink never sees the hotkey; it is read here instead. Escape switches to watching. So does
+		// the hotkey, on its key-up, and only if it went down while typing: leaving on key-down let
+		// the key-up reach the game and other plugins (Community Shaders toggles its performance
+		// overlay on F10's key-up). Opening and the switch to typing are on key-down, seen by the
+		// sink, and the typing window then keeps the key-up. mayArm is false on the frame that entered
+		// typing: ImGui can see that same press as fresh then, and arming on it would make its key-up
+		// switch straight back to watching once the debounce has run out (a hold of over 300 ms).
 		std::optional<ModeEvent> LeaveKeyPressed(bool mayArm)
 		{
 			if (im::IsKeyPressed(im::ImGuiKey_Escape, false)) {
@@ -484,8 +478,6 @@ namespace ClaudeChat::Window
 			switch (event) {
 			case ModeEvent::Hotkey:
 				return "hotkey";
-			case ModeEvent::Sent:
-				return "sent";
 			case ModeEvent::Escape:
 				return "escape";
 			case ModeEvent::Close:
@@ -498,7 +490,7 @@ namespace ClaudeChat::Window
 		void StepMode(ModeEvent event, const char* reason)
 		{
 			const auto from = g_mode;
-			g_mode = NextMode(from, event, g_keepTyping);
+			g_mode = NextMode(from, event);
 			spdlog::info("Mode: {} -> {} ({})", ModeName(from), ModeName(g_mode), reason);
 		}
 
@@ -526,11 +518,11 @@ namespace ClaudeChat::Window
 			case Mode::Watching:
 				g_window->BlockUserInput = false;
 				// From here the framework stops feeding the keyboard to ImGui, so a key still down
-				// (Enter, which sent on its key-down) never gets its key-up there. ImGui then kept
-				// Enter held: back in typing it auto-repeated a newline every 50 ms, each dropped as
-				// not fresh, and the first real Enter only released it (found 2026-11-29 from the
-				// Enter diagnostics: "it takes two Enters to send"). The framework does the same
-				// when the last window closes (GameLock::SetState, Unlocked).
+				// (Escape, which switches on its key-down) never gets its key-up there, and ImGui
+				// keeps it held. Seen with a held Enter on 2026-11-29: back in typing it
+				// auto-repeated a newline every 50 ms, each dropped as not fresh, and the first real
+				// Enter only released it. The framework does the same when the last window closes
+				// (GameLock::SetState, Unlocked).
 				if (auto* io = im::GetIO()) {
 					im::ImGuiIOManager::ClearInputKeys(io);
 				}
@@ -628,7 +620,7 @@ namespace ClaudeChat::Window
 			}
 		}
 
-		// Window file I/O: the placement and Keep typing. Never throws; a failure is logged once and the window carries on.
+		// Placement file I/O. Never throws; a failure is logged once and the window carries on.
 		void LoadPlacement()
 		{
 			try {
@@ -638,16 +630,12 @@ namespace ClaudeChat::Window
 					if (in) {
 						std::stringstream text;
 						text << in.rdbuf();
-						const auto contents = text.str();
-						g_savedPlacement = ParsePlacement(contents);
-						g_keepTyping = ParseKeepTyping(contents);
+						g_savedPlacement = ParsePlacement(text.str());
 					}
 				}
 			} catch (...) {
 				g_savedPlacement.reset();
-				g_keepTyping = false;
 			}
-			spdlog::info("Keep typing: {}", g_keepTyping ? "on" : "off");
 			g_placementSaver = PlacementSaver{ g_savedPlacement };
 			if (g_savedPlacement) {
 				spdlog::info("Window placement loaded: {:.0f},{:.0f} {:.0f}x{:.0f}", g_savedPlacement->x, g_savedPlacement->y,
@@ -662,7 +650,7 @@ namespace ClaudeChat::Window
 			}
 			try {
 				std::ofstream out(g_placementPath, std::ios::binary | std::ios::trunc);
-				out << FormatWindowFile(placement, g_keepTyping);
+				out << FormatPlacement(placement);
 				if (out) {
 					return;
 				}
@@ -670,7 +658,7 @@ namespace ClaudeChat::Window
 			}
 			if (!g_placementErrorLogged) {
 				g_placementErrorLogged = true;
-				spdlog::error("Could not save the window placement and Keep typing (logged once)");
+				spdlog::error("Could not save the window placement (logged once)");
 			}
 		}
 
@@ -1051,8 +1039,7 @@ namespace ClaudeChat::Window
 		constexpr std::string_view kReadyStatus = "ready";
 		constexpr const char* kSendIcon = "\xEF\x81\xA2";  // FontAwesome's arrow-up, U+F062, in the Icons face
 		// The placeholders, naming the configured hotkey (HotkeyText); made in Install.
-		std::string g_typingHint = "Enter sends, Ctrl+Enter adds a line, Shift+F10 watches";
-		std::string g_keepTypingHint = "Enter sends, Ctrl+Enter adds a line, Esc or Shift+F10 watches";
+		std::string g_typingHint = "Enter sends, Ctrl+Enter adds a line, Esc or Shift+F10 watches";
 		std::string g_watchingHint = "Shift+F10 to type";
 
 		// Measures in multiples of the body face's size, as for the history; "px" ones are pixels.
@@ -1064,10 +1051,6 @@ namespace ClaudeChat::Window
 		constexpr float kModeChipPadX = 0.35f;
 		constexpr float kModeChipPadY = 0.1f;
 		constexpr float kPromptBorderPx = 1.5f;   // the accent border while typing
-		constexpr float kTickSide = 0.7f;         // the Keep typing box, square
-		constexpr float kTickGap = 0.3f;          // between it and its label
-		constexpr float kKeepTypingGap = 0.6f;    // between the mode chip and the box
-		constexpr const char* kKeepTypingLabel = "Keep typing";
 		constexpr float kInputLines = 3.0f;       // the input's height, in frame heights (as before)
 		// Not in the palette: the send button hovered, a step lighter than the accent.
 		constexpr im::ImVec4 kSendHover = Look::Rgb(0xe3896b);
@@ -1252,49 +1235,8 @@ namespace ClaudeChat::Window
 			}
 		}
 
-		// The Keep typing box and its label, one button, at `min` in a row `height` tall. Drawn with
-		// the draw list like the chips; while watching it is faint and not a button. Left out if it
-		// would reach `maxX` (the send button) in a very narrow window.
-		void DrawKeepTyping(im::ImVec2 min, float height, float maxX, bool watching, Actions& actions) noexcept
-		{
-			auto* const list = im::GetWindowDrawList();
-			const float body = im::GetFontSize();
-			const float side = std::floor(kTickSide * body);
-			const float gap = std::floor(kTickGap * body);
-			const float width = side + gap + std::ceil(im::CalcTextSize(kKeepTypingLabel, nullptr, false, -1.0f).x);
-			if (min.x + width > maxX) {
-				return;
-			}
-			im::SetCursorScreenPos(min);
-			bool hovered = false;
-			if (!watching) {
-				if (im::InvisibleButton("##keeptyping", im::ImVec2{ width, height }, 0)) {
-					actions.toggleKeepTyping = true;
-				}
-				hovered = im::IsItemHovered(0);
-			} else {
-				im::Dummy(im::ImVec2{ width, height });
-			}
-			const im::ImVec2 box{ min.x, min.y + std::floor((height - side) * 0.5f) };
-			const im::ImVec2 boxMax{ box.x + side, box.y + side };
-			const auto& ink = watching ? Look::kFaint : (hovered ? Look::kText : Look::kDim);
-			if (g_keepTyping) {
-				im::ImDrawListManager::AddRectFilled(list, box, boxMax, U32(watching ? Look::kBoxHover : Look::kAccent), 3.0f, 0);
-				const auto tick = U32(watching ? Look::kFaint : Look::kBright);
-				const im::ImVec2 elbow{ box.x + side * 0.42f, box.y + side * 0.72f };
-				im::ImDrawListManager::AddLine(list, im::ImVec2{ box.x + side * 0.2f, box.y + side * 0.5f }, elbow, tick, 2.0f);
-				im::ImDrawListManager::AddLine(list, elbow, im::ImVec2{ box.x + side * 0.8f, box.y + side * 0.3f }, tick, 2.0f);
-			} else {
-				im::ImDrawListManager::AddRect(list, box, boxMax, U32(ink), 3.0f, 0, kChipBorderPx);
-			}
-			im::ImDrawListManager::AddText(list, im::GetFont(), body,
-				im::ImVec2{ box.x + side + gap, min.y + std::floor((height - body) * 0.5f) }, U32(ink), kKeepTypingLabel, nullptr, 0.0f,
-				nullptr);
-		}
-
-		// The toolbar along the prompt box's bottom edge: the mode chip and the Keep typing box on the
-		// left, the send button on the right. The button is greyed out, and not a button, while
-		// watching or with a blank draft.
+		// The toolbar along the prompt box's bottom edge: the mode chip on the left, the send button
+		// on the right. The button is greyed out, and not a button, while watching or with a blank draft.
 		void DrawToolbar(const Footer& footer, im::ImVec2 inputTop, float inputWidth, bool watching, Actions& actions) noexcept
 		{
 			const auto& style = *im::GetStyle();
@@ -1317,8 +1259,6 @@ namespace ClaudeChat::Window
 				label, nullptr, 0.0f, nullptr);
 
 			const im::ImVec2 send{ inputTop.x + inputWidth - side, top };
-			const float keepGap = std::floor(kKeepTypingGap * body);
-			DrawKeepTyping(im::ImVec2{ chip.x + chipSize.x + keepGap, top }, side, send.x - keepGap, watching, actions);
 			const bool enabled = !watching && !IsBlankDraft(g_input);
 			bool hovered = false;
 			im::SetCursorScreenPos(send);
@@ -1389,7 +1329,7 @@ namespace ClaudeChat::Window
 				const im::ImVec2 origin{ inputTop.x + style.FramePadding.x, inputTop.y + style.FramePadding.y };
 				const im::ImVec4 clip{ inputTop.x, inputTop.y, inputTop.x + inputWidth, inputTop.y + footer.inputHeight };
 				im::ImDrawListManager::AddText(im::GetWindowDrawList(), im::GetFont(), body, origin, U32(Look::kFaint),
-					(watching ? g_watchingHint : (g_keepTyping ? g_keepTypingHint : g_typingHint)).c_str(), nullptr,
+					(watching ? g_watchingHint : g_typingHint).c_str(), nullptr,
 					std::max(inputWidth - 2.0f * style.FramePadding.x, 1.0f), &clip);
 			}
 			DrawToolbar(footer, inputTop, inputWidth, watching, actions);
@@ -1446,7 +1386,6 @@ namespace ClaudeChat::Window
 					const auto pos = im::GetWindowPos();
 					const auto size = im::GetWindowSize();
 					const Placement current{ pos.x, pos.y, size.x, size.y };
-					g_currentPlacement = current;
 					if (g_placementSaver.Observe(current, SteadyMs())) {
 						SavePlacement(current);
 					}
@@ -1478,7 +1417,7 @@ namespace ClaudeChat::Window
 					// The footer: the request banner when a session asks to connect, the status
 					// banner when the status needs attention, then the prompt box.
 					// No Send or Close button: the send button is in the box's toolbar, and the title
-					// bar's X closes (Escape too, without Keep typing).
+					// bar's X closes.
 					if (footer.requestHeight > 0.0f) {
 						DrawRequestBanner(footer, watching, actions);
 					}
@@ -1497,8 +1436,8 @@ namespace ClaudeChat::Window
 			g_scrollToBottom = false;
 		}
 
-		// True if the message went out (an empty or blank box sends nothing).
-		bool SendText(std::string_view text)
+		// An empty or blank text sends nothing.
+		void SendText(std::string_view text)
 		{
 			const auto out = g_model->Send(text);
 			if (out) {
@@ -1506,33 +1445,23 @@ namespace ClaudeChat::Window
 				g_snapshotDue = true;
 				g_scrollToBottom = true;
 			}
-			return out.has_value();
 		}
 
 		void Apply(const Actions& actions)
 		{
-			// First, so a send in the same frame already follows the new setting.
-			if (actions.toggleKeepTyping) {
-				g_keepTyping = !g_keepTyping;
-				spdlog::info("Keep typing: {}", g_keepTyping ? "on" : "off");
-				SavePlacement(g_currentPlacement);
-				g_focusFrames = 3;  // the box took focus; give it back to the input box
-				g_inputState.cursorToEnd = true;  // a draft is picked up at its end
-			}
-			bool sent = false;
 			// Both send paths send the text as typed: the soft breaks go back to spaces. Each text is
 			// the one the last re-flow left, which Unwrap needs; then the soft-break record goes.
 			if (g_inputState.captured) {  // Enter: the box kept focus and is already empty
 				g_inputState.captured = false;
 				const auto typed = g_softWrap.Unwrap(std::string_view{ g_inputState.capturedText, g_inputState.capturedLen });
 				g_softWrap.Clear();
-				sent |= SendText(typed);
+				SendText(typed);
 			}
 			if (actions.send) {  // send button, gamepad validate: the box has lost focus, so ours is the text
 				const auto typed = g_softWrap.Unwrap(std::string_view{ g_input, std::strlen(g_input) });
 				g_input[0] = '\0';
 				g_softWrap.Clear();
-				sent |= SendText(typed);
+				SendText(typed);
 				g_focusFrames = 3;
 			}
 			// A hard break: the next re-flow (on g_input, the box being inactive) sees it as typed.
@@ -1549,7 +1478,6 @@ namespace ClaudeChat::Window
 					g_link->Emit(*out);
 					g_snapshotDue = true;
 					g_scrollToBottom = true;
-					sent = true;
 				}
 				g_focusFrames = 3;  // the button took focus; give it back to the input box
 			}
@@ -1558,7 +1486,6 @@ namespace ClaudeChat::Window
 					g_link->Emit(*out);
 					g_snapshotDue = true;
 					g_scrollToBottom = true;
-					sent = true;
 				}
 				g_focusFrames = 3;  // the chip took focus; give it back to the input box
 			}
@@ -1571,13 +1498,10 @@ namespace ClaudeChat::Window
 				g_snapshotDue = true;
 				g_focusFrames = 3;  // the chip took focus; give it back to the input box
 			}
-			// A sent message goes back to watching, so the reply can be read while playing, unless Keep
-			// typing is on: then nothing is left, so no frame is skipped, and the box keeps focus (Enter)
-			// or gets it back (the focus frames above). The same if nothing went out.
+			// Sending stays in typing: the box keeps focus (Enter) or gets it back (the focus frames
+			// above).
 			if (actions.close) {
 				RequestLeave(ModeEvent::Close);
-			} else if (sent && NextMode(g_mode, ModeEvent::Sent, g_keepTyping) != g_mode) {
-				RequestLeave(ModeEvent::Sent);
 			}
 		}
 
@@ -1627,8 +1551,8 @@ namespace ClaudeChat::Window
 		}
 
 		// Whether typing also cancels the framework's pause. Off since 2026-11-29: tried in game,
-		// typing with the world frozen is fine, since sending drops to watching and the game runs
-		// again; only the blur is unwanted. True brings back the unpaused typing that passed in game
+		// typing with the world frozen is fine, since Escape or the hotkey goes to watching and the
+		// game runs again; only the blur is unwanted. True brings back the unpaused typing that passed in game
 		// the same day (with the FreezeTime offset fix).
 		constexpr bool kCancelPause = false;
 
@@ -1850,12 +1774,11 @@ namespace ClaudeChat::Window
 		}
 		g_model = &model;
 		g_link = &link;
-		g_typingHint = "Enter sends, Ctrl+Enter adds a line, " + HotkeyText(hotkey) + " watches";
-		g_watchingHint = HotkeyText(hotkey) + " to type";
 		// A key that cannot switch from typing to watching (ToImGuiKey) is not offered for it.
-		g_keepTypingHint = "Enter sends, Ctrl+Enter adds a line, " +
-		                   (ToImGuiKey(hotkey.key) == im::ImGuiKey_None ? std::string{ "Esc" } : "Esc or " + HotkeyText(hotkey)) +
-		                   " watches";
+		g_typingHint = "Enter sends, Ctrl+Enter adds a line, " +
+		               (ToImGuiKey(hotkey.key) == im::ImGuiKey_None ? std::string{ "Esc" } : "Esc or " + HotkeyText(hotkey)) +
+		               " watches";
+		g_watchingHint = HotkeyText(hotkey) + " to type";
 		g_hotkey = hotkey;
 		g_isAnyBlockingWindowOpened = isAnyBlockingWindowOpened;
 		g_hotkeyKey = ToImGuiKey(hotkey.key);
@@ -1873,8 +1796,7 @@ namespace ClaudeChat::Window
 		spdlog::info("Registered window \"{}\" and HUD element {} with SKSE Menu Framework", kTitle, g_hudElementId);
 		if (g_hotkeyKey == im::ImGuiKey_None) {
 			spdlog::info("Hotkey 0x{:02X} is not an F-key, Pause or Scroll Lock, so it opens the window and switches "
-			             "it to typing but cannot switch back to watching; sending does (Escape with Keep typing), "
-			             "and the title bar's X (or Escape without Keep typing) closes it",
+			             "it to typing but cannot switch back to watching; Escape does, and the title bar's X closes it",
 				hotkey.key);
 		}
 		return true;

@@ -8,8 +8,7 @@
 namespace ClaudeChat
 {
 	// The chat window's position and size, kept between launches (SKSE Menu Framework keeps no
-	// ImGui settings file), in a file that also holds the window's "Keep typing" setting.
-	// Game-free so it can be unit-tested.
+	// ImGui settings file). Game-free so it can be unit-tested.
 	struct Placement
 	{
 		float x = 0.0f;
@@ -21,11 +20,7 @@ namespace ClaudeChat
 	// Reads `[Window]` `X`, `Y`, `Width` and `Height` (numbers; any key case; `;` and `#` comments).
 	// Nothing unless all four are there and the width and height are positive. Never throws.
 	std::optional<Placement> ParsePlacement(std::string_view text) noexcept;
-	// Reads `[Window]` `KeepTyping` from the same file, on its own: it counts with or without a
-	// placement. On only for `true` or `1` (any case); missing or not understood is off. Never throws.
-	bool ParseKeepTyping(std::string_view text) noexcept;
-	// The whole file. Every write holds both, so saving one never loses the other.
-	std::string FormatWindowFile(const Placement& placement, bool keepTyping);
+	std::string FormatPlacement(const Placement& placement);
 
 	// Fits a saved placement on the screen it is shown on (the resolution may have changed): no
 	// larger than the screen, and inside it.

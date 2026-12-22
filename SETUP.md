@@ -174,8 +174,8 @@ Stop the fake game (Ctrl+C) before starting Skyrim. While it runs, the game cann
 2. In the session, run `/skyrim-chat:connect`. This can also come first: `connect` keeps looking for the game every 2 seconds for 60 seconds.
 3. A HUD notice says "A Claude session wants to connect (Shift+F10 opens the chat window)". Press **Shift+F10**: the window opens ready to type, with the request above the prompt box. Click **Allow**.
 4. The session replies "connected" in the window, and the status is `ready`.
-5. Type `hello` and press **Enter**. The window goes to watching (see-through, and the game has the keys), and Claude's reply appears in it.
-6. **Shift+F10** switches between watching and typing. **Escape** (while typing) closes the window.
+5. Type `hello` and press **Enter**. The window stays ready for the next message, and Claude's reply appears in it.
+6. **Escape** (while typing) goes to watching (see-through, and the game has the keys), and **Shift+F10** switches between watching and typing. The **X** in the title bar closes the window.
 7. When you're done, run `/skyrim-chat:disconnect` in the session, or just close the session or the game.
 
 The README's "Use" section has the full behaviour of the window.
