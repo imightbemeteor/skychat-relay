@@ -50,6 +50,7 @@ const REPLY_ERRORS: Record<Exclude<RelayState, 'allowed'>, string> = {
 export function createRelay({ now, openGame, name }: { now: () => number; openGame: OpenGame; name: string }) {
   let state: RelayState = 'none';
   let conn: GameConnection | null = null; // the current pipe
+  let shownName = name; // the name in the current pipe's hello, which the game shows
   let token = 0; // identifies the current pipe, so a late line or close from an old one is ignored
   let connecting: Promise<{ state: ConnectState }> | null = null; // the promise connect() returned, until it settles or disconnect() abandons it
   let opening: ReturnType<typeof attempt> | null = null; // the attempt behind it
@@ -231,6 +232,7 @@ export function createRelay({ now, openGame, name }: { now: () => number; openGa
     const hello = new Promise<ConnectState>((resolve) => {
       firstHello = resolve;
     });
+    shownName = name;
     if (!post({ type: 'hello', protocol: 1, name })) {
       end(mine);
       return { hello: state };
@@ -324,5 +326,8 @@ export function createRelay({ now, openGame, name }: { now: () => number; openGa
     return () => detachWatcher(write);
   }
 
-  return { connect, disconnect, reply, tick, attachWatcher, status };
+  // The name the game shows for this session, or will show once a pipe is open.
+  const gameName = (): string => (conn ? shownName : name);
+
+  return { connect, disconnect, reply, tick, attachWatcher, status, gameName };
 }

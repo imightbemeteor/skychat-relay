@@ -164,7 +164,7 @@ The fake game serves a pipe of its own, `\\.\pipe\ClaudeChat.fake`. A session us
 1. **A terminal**, in the repo: `node scripts/fake-game.ts`. It prints `[fake-game] pipe \\.\pipe\ClaudeChat.fake` and `[fake-game] listening`.
 2. **The session** (with the plugin loaded, step 3): run `/skyrim-chat:connect`, or with the fallback, ask it to follow `connect.md`.
 3. **The fake game** prints `[request] <name>` and `[fake-game] type /allow or /refuse`. Type `/allow`.
-   - Right: `[fake-game] allowed` and `[session] connected`, then `[status] ready` and `[assistant] connected`, in either order.
+   - Right: `[fake-game] allowed` and `[session] connected`, then `[status] ready` and `[assistant] Connected to <name>`, in either order.
    - If Claude Code asks for permission now, that is the first connect without allow rules (step 3). Answer it in Claude Code.
    - If no `[request]` comes, check `/mcp` in the session: the link server is not loaded.
 4. **Type `hello` in the fake game.** Right: `[status] Claude is working` and `[ack] 1`, then `[assistant] ...` with a reply, then `[status] ready`.
@@ -177,7 +177,7 @@ When you're done, stop the fake game (Ctrl+C), remove `CLAUDECHAT_PIPE`, and sta
 1. Launch the game from MO2, then load a save.
 2. In the session, run `/skyrim-chat:connect`. This can also come first: `connect` keeps looking for the game every 2 seconds for 60 seconds.
 3. A HUD notice says "A Claude session wants to connect (Shift+F10 opens the chat window)". Press **Shift+F10**: the window opens ready to type, with the request above the prompt box. Click **Allow**.
-4. The session replies "connected" in the window, and the status is `ready`.
+4. The session replies "Connected to <name>" in the window, and the status is `ready`.
 5. Type `hello` and press **Enter**. The window stays ready for the next message, and Claude's reply appears in it.
 6. **Escape** (while typing) goes to watching (see-through, and the game has the keys), and **Shift+F10** switches between watching and typing. The **X** in the title bar closes the window.
 7. When you're done, run `/skyrim-chat:disconnect` in the session, or just close the session or the game.

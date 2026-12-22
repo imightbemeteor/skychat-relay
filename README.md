@@ -84,7 +84,7 @@ Permission prompts for anything else Claude does stay in Claude Code. They are n
 1. Start the game, or the fake game (below). The order does not matter: if the game is not running yet, `connect` says so and keeps looking for it every 2 seconds for 60 seconds.
 2. In the session, run `/skyrim-chat:connect`, or say "connect to Skyrim". The session calls `connect`, starts the watcher with Monitor at the longest timeout, and starts it again each time the monitor expires.
 3. The chat window shows `A Claude session wants to connect: <name>` with Allow and Refuse. The name is the session's folder followed by "(Claude Code)", unless you ask for another name when you connect. If the window is closed, a HUD notice says "A Claude session wants to connect (Shift+F10 opens the chat window)". The buttons work while typing; while watching they are greyed out.
-4. Click **Allow**. The session sends one short reply, "connected", at once. This is deliberate: any permission prompt for the plugin's tools or the watcher shows up now, while you are at Claude Code, and not later while you are in the game.
+4. Click **Allow**. The session sends one short reply, "Connected to <name>", at once, with the same name as the banner. This is deliberate: any permission prompt for the plugin's tools or the watcher shows up now, while you are at Claude Code, and not later while you are in the game.
 
 The Allow belongs to that connection. A session keeps one connection open for as long as it is connected, so you see the banner once per connect. **Refuse** closes the connection, and the session tells you so and stops watching.
 
@@ -110,7 +110,7 @@ The connect command tells the session:
 1. In a terminal, from this folder: `node scripts/fake-game.ts`. It prints `[fake-game] pipe \\.\pipe\ClaudeChat.fake` and `[fake-game] listening`.
 2. In a session with the plugin loaded, run `/skyrim-chat:connect`.
 3. The fake game prints `[request] <name>` and `[fake-game] type /allow or /refuse`. Type `/allow`.
-4. Expect `[fake-game] allowed` and `[session] connected`, then `[status] ready` and `[assistant] connected`, in either order.
+4. Expect `[fake-game] allowed` and `[session] connected`, then `[status] ready` and `[assistant] Connected to <name>`, in either order.
 5. Type a line, such as `hello`. Expect `[status] Claude is working` and `[ack] 1`, then `[assistant] ...` with Claude's reply, then `[status] ready`.
 6. Run `/skyrim-chat:disconnect` in the session. About 10 seconds later the fake game prints `[no session] no heartbeat for 10 s`.
 

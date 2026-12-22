@@ -161,6 +161,18 @@ test('the connect text says how to run the command with Monitor', () =>
     assert.doesNotMatch(r.text, /persistent/i);
   }));
 
+test('connect says the name the game shows, also when a later connect asks for another one', () =>
+  withServer(async ({ client, game }) => {
+    assert.match((await call(client, 'connect', { name: 'alpha' })).text, /^Name in the game: alpha$/m);
+    // still the same connection, so the game still shows the first name
+    assert.match((await call(client, 'connect', { name: 'beta' })).text, /^Name in the game: alpha$/m);
+    assert.equal(game.pending()?.name, 'alpha');
+    await call(client, 'disconnect');
+    await until(() => game.pending() === null);
+    assert.match((await call(client, 'connect')).text, /^Name in the game: beta$/m);
+    assert.equal(game.pending()?.name, 'beta');
+  }));
+
 test('a name given to a later connect is shown in the game', () =>
   withServer(async ({ client, game }) => {
     await call(client, 'connect', { name: 'alpha' });
