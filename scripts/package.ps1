@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-    Packages the built ClaudeChat plugin as the loose mod "Claude Chat" under dist/.
+    Packages the built ClaudeChat plugin as the loose mod "Claude Chat Relay" under dist/.
 .DESCRIPTION
     Copies plugin/build/release/ClaudeChat.dll and plugin/dist/SKSE/Plugins/ClaudeChat.ini
-    into dist/Claude Chat/SKSE/Plugins/. It does not build (run scripts/build-plugin.ps1
+    into dist/Claude Chat Relay/SKSE/Plugins/. It does not build (run scripts/build-plugin.ps1
     first) and does not install anything: copying the folder into a mod manager is up to you.
     Works in Windows PowerShell 5.1 and PowerShell 7.
 .EXAMPLE
@@ -18,7 +18,7 @@ $repo   = Split-Path -Parent $PSScriptRoot
 $dll    = Join-Path $repo 'plugin\build\release\ClaudeChat.dll'
 $ini    = Join-Path $repo 'plugin\dist\SKSE\Plugins\ClaudeChat.ini'
 $fonts  = Join-Path $repo 'plugin\dist\SKSE\Plugins\Fonts'
-$outDir = Join-Path $repo 'dist\Claude Chat\SKSE\Plugins'
+$outDir = Join-Path $repo 'dist\Claude Chat Relay\SKSE\Plugins'
 
 if (-not (Test-Path -LiteralPath $dll)) {
     throw "ClaudeChat.dll has not been built: $dll is missing. Run scripts\build-plugin.ps1 first."
@@ -35,7 +35,7 @@ Copy-Item -LiteralPath $dll -Destination $outDir -Force
 Copy-Item -LiteralPath $ini -Destination $outDir -Force
 Copy-Item -LiteralPath $fonts -Destination $outDir -Recurse -Force
 
-Write-Host "Packaged into: $(Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $outDir)))\Claude Chat"
+Write-Host "Packaged into: $(Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $outDir)))\Claude Chat Relay"
 $files = @('ClaudeChat.dll', 'ClaudeChat.ini') + @(Get-ChildItem -LiteralPath (Join-Path $outDir 'Fonts') -File -Recurse | ForEach-Object { $_.FullName.Substring($outDir.Length + 1) })
 foreach ($name in $files) {
     $path = Join-Path $outDir $name

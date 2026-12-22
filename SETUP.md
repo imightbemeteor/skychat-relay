@@ -1,6 +1,6 @@
-# Setting up Claude Chat on another PC
+# Setting up Claude Chat Relay on another PC
 
-Claude Chat is a chat window inside Skyrim. Whatever you type in it goes to a Claude Code session you have open on the same PC, and Claude's replies show up in the window. It has two parts:
+Claude Chat Relay is a chat window inside Skyrim. Whatever you type in it goes to a Claude Code session you have open on the same PC, and Claude's replies show up in the window. It has two parts:
 
 - **In the game:** `ClaudeChat.dll`, an SKSE plugin installed as an MO2 mod. It needs **SKSE Menu Framework 3**, which draws the window, and Address Library.
 - **In Claude Code:** the plugin `skyrim-chat`, in this repo's `claude-plugin/` folder. It adds a small Node server (the link server, MCP server `link`) to each session it is loaded in, and the commands `/skyrim-chat:connect` and `/skyrim-chat:disconnect`. You load it from the folder by its path.
@@ -31,7 +31,7 @@ Check each of these, and report what's missing before going on:
 - **In the MO2 instance's `mods` folder**, each enabled in the profile:
   - `Address Library for SKSE Plugins`
   - `SKSE Menu Framework` (3.x)
-  - `Claude Chat` (step 4)
+  - `Claude Chat Relay` (step 4)
 
   devbench is not needed for the chat. A session may still use devbench's tools for its own work.
 
@@ -129,20 +129,20 @@ Permission prompts for anything else Claude does stay in Claude Code. They are n
 
 ## 4. The plugin in the game
 
-Build output isn't committed (`dist/` is ignored), so get `Claude Chat` one of these ways:
+Build output isn't committed (`dist/` is ignored), so get `Claude Chat Relay` one of these ways:
 
-1. **On a PC that shares the instance's `mods` folder with the author's, it's already there.** Nordic Souls PBR development shares it this way. Check that `mods\Claude Chat\SKSE\Plugins\ClaudeChat.dll` exists, with `ClaudeChat.ini` beside it, and that `SKSE Menu Framework` arrived the same way.
+1. **On a PC that shares the instance's `mods` folder with the author's, it's already there.** Nordic Souls PBR development shares it this way. Check that `mods\Claude Chat Relay\SKSE\Plugins\ClaudeChat.dll` exists, with `ClaudeChat.ini` beside it, and that `SKSE Menu Framework` arrived the same way.
    - New builds the author installs then reach this PC on their own, so don't build or copy a DLL over a shared one.
    - `ClaudeChat.ini` is shared too, so a hotkey or `ConfirmConnection` change applies on both PCs. Agree a change with the author first.
    - The window's saved position (`ClaudeChat.window.ini`) is per machine, because it lives in the SKSE log folder, not in `mods`.
-2. **Otherwise the author can send the `Claude Chat` mod folder.** Copy it into `mods\`, with Skyrim closed.
+2. **Otherwise the author can send the `Claude Chat Relay` mod folder.** Copy it into `mods\`, with Skyrim closed.
 3. **Last resort: build it.**
-   - Run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-plugin.ps1 -Test`, then `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1`, then copy `dist\Claude Chat` into `mods\`.
+   - Run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-plugin.ps1 -Test`, then `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1`, then copy `dist\Claude Chat Relay` into `mods\`.
    - This needs Visual Studio 2022 Build Tools with the C++ workload.
    - The first build compiles CommonLibSSE-NG through vcpkg and takes a long time.
    - Keep the repo in a short path; a long one breaks that build.
 
-Then ask the user to refresh MO2 (F5) and enable `Claude Chat`.
+Then ask the user to refresh MO2 (F5) and enable `Claude Chat Relay`.
 
 **The hotkey is Shift+F10.**
 
@@ -151,7 +151,7 @@ Then ask the user to refresh MO2 (F5) and enable `Claude Chat`.
 
 **Each connecting session must be allowed in the window.** To turn that off, set `ConfirmConnection = false` in the `[Connection]` section of `ClaudeChat.ini`. Any session started by the same Windows user then connects at once.
 
-It's a personal dev tool, so disable `Claude Chat` before any Wabbajack compile.
+It's a personal dev tool, so disable `Claude Chat Relay` before any Wabbajack compile.
 
 ## 5. Test without the game
 

@@ -159,12 +159,12 @@ This needs Visual Studio 2022 Build Tools with the C++ workload. The first build
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1
 ```
 
-This copies the DLL, `ClaudeChat.ini` and the `Fonts` folder into `dist/Claude Chat/SKSE/Plugins/` and prints each file's size and SHA256 (9 files: the DLL, the INI, five TTFs, the heading face's JSON and the OFL licence). It does not build. Build first.
+This copies the DLL, `ClaudeChat.ini` and the `Fonts` folder into `dist/Claude Chat Relay/SKSE/Plugins/` and prints each file's size and SHA256 (9 files: the DLL, the INI, five TTFs, the heading face's JSON and the OFL licence). It does not build. Build first.
 
 ### Install
 
 1. Close Skyrim.
-2. Copy `dist/Claude Chat` into the MO2 instance's `mods` folder.
+2. Copy `dist/Claude Chat Relay` into the MO2 instance's `mods` folder.
 3. Refresh MO2 and enable the mod.
 
 It is a personal dev tool. Disable it before a Wabbajack compile. The plugin writes `ClaudeChat.log` to the SKSE log folder. It logs the pipe it serves, each connection (`Pipe connection N connected`, the `hello` with the session's name, Allow or Refuse, and why it closed), a `Mode: <from> -> <to> (<reason>)` line for each switch of the window, a `Pause and blur cancelled (...)` or `Pause and blur not cancelled: ...` line when typing starts, and a `Typing ended; gave back blur: yes/no, pause: yes/no` line when it ends. A `HUD callback skipped` warning (logged once) means the framework rendered the window on a frame without the HUD callback, so the pause and blur may drift out of balance.
