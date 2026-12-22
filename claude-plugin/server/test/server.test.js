@@ -51,13 +51,18 @@ const commandOf = (text) => {
   return { file: m[1], pipe: m[2], path: '\\\\.\\pipe\\' + m[2], token: m[3], line: m[0] };
 };
 function startWatch(cmd, watchers, extra = []) {
-  const child = spawn(process.execPath, [cmd.file, ...extra, cmd.pipe, cmd.token], { stdio: ['ignore', 'pipe', 'ignore'] });
+  const child = spawn(process.execPath, [cmd.file, ...extra, cmd.pipe, cmd.token], {
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
   const events = [];
   let buf = '';
   child.stdout.on('data', (d) => {
     buf += d;
     let i;
-    while ((i = buf.indexOf('\n')) >= 0) { events.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); }
+    while ((i = buf.indexOf('\n')) >= 0) {
+      events.push(JSON.parse(buf.slice(0, i)));
+      buf = buf.slice(i + 1);
+    }
   });
   const exited = new Promise((r) => child.on('close', (code) => r(code)));
   const w = { child, events, exited };
@@ -94,14 +99,19 @@ test('connect returns the state and the exact watch command', () =>
 test('the returned command line, run through Git Bash, attaches and receives an event', { skip: !bashOnPath() }, () =>
   withServer(async ({ client, watchers }) => {
     const cmd = commandOf((await call(client, 'connect')).text);
-    const child = spawn('bash', ['-c', cmd.line.replace('watch.js" ', 'watch.js" --once ')], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const child = spawn('bash', ['-c', cmd.line.replace('watch.js" ', 'watch.js" --once ')], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
     watchers.push({ child });
     let out = '';
-    child.stdout.on('data', (d) => { out += d; });
+    child.stdout.on('data', (d) => {
+      out += d;
+    });
     const code = await new Promise((r) => child.on('close', r));
     assert.equal(code, 0);
     assert.deepEqual(JSON.parse(out.trim().split('\n')[0]), { event: 'waiting' });
-  }));
+  }),
+);
 
 test('watch prints one JSON line per event and exits after game-closed; --once exits after one event', () =>
   withServer(async ({ client, game, watchers }) => {
@@ -166,7 +176,9 @@ test('a watcher without the right token receives nothing and is closed', () =>
     const cmd = commandOf((await call(client, 'connect')).text);
     const s = net.connect(cmd.path);
     let got = '';
-    s.on('data', (d) => { got += d; });
+    s.on('data', (d) => {
+      got += d;
+    });
     s.on('error', () => {});
     await new Promise((r) => s.once('connect', r));
     s.write('{"token":"wrong"}\n');
@@ -198,10 +210,13 @@ test('end to end: message, reply, watcher restart loses and repeats nothing', ()
     const w2 = startWatch(cmd, watchers);
     await until(() => w2.events.filter((e) => e.event === 'message').length >= 2);
     await sleep(200);
-    assert.deepEqual(w2.events.filter((e) => e.event === 'message'), [
-      { event: 'message', id: 2, text: 'two' },
-      { event: 'message', id: 3, text: 'three' },
-    ]);
+    assert.deepEqual(
+      w2.events.filter((e) => e.event === 'message'),
+      [
+        { event: 'message', id: 2, text: 'two' },
+        { event: 'message', id: 3, text: 'three' },
+      ],
+    );
   }));
 
 test('a crash of the game reaches watch as game-closed lost, and reply then fails', () =>
@@ -242,22 +257,37 @@ test('disconnect sends bye and ends the watcher', () =>
 
 test('the server exits and leaves the game when its stdin closes after connect', async () => {
   const game = await startFakeGame({});
-  const child = spawn(process.execPath, ['src/index.js'], { env: { ...process.env, CLAUDECHAT_PIPE: game.path }, stdio: ['pipe', 'pipe', 'ignore'] });
+  const child = spawn(process.execPath, ['src/index.js'], {
+    env: { ...process.env, CLAUDECHAT_PIPE: game.path },
+    stdio: ['pipe', 'pipe', 'ignore'],
+  });
   const exited = new Promise((r) => child.on('exit', r));
   const seen = [];
   child.stdout.on('data', (d) => seen.push(String(d)));
   const rpc = (o) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n');
   try {
-    rpc({ id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 't', version: '0' } } });
+    rpc({
+      id: 1,
+      method: 'initialize',
+      params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 't', version: '0' } },
+    });
     await until(() => seen.join('').includes('"id":1'));
     rpc({ method: 'notifications/initialized' });
     rpc({ id: 2, method: 'tools/call', params: { name: 'connect', arguments: {} } });
     await until(() => seen.join('').includes('"id":2'));
     assert.equal(game.connections(), 1);
     child.stdin.end();
-    await Promise.race([exited, sleep(3000).then(() => { throw new Error('server still running'); })]);
+    await Promise.race([
+      exited,
+      sleep(3000).then(() => {
+        throw new Error('server still running');
+      }),
+    ]);
     await until(() => game.connections() === 0);
-  } finally { child.kill(); await game.close().catch(() => {}); }
+  } finally {
+    child.kill();
+    await game.close().catch(() => {});
+  }
 });
 
 test('reply rejects blank options', () =>

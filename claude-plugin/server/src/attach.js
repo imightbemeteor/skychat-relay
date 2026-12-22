@@ -40,18 +40,25 @@ export async function startAttach({ onAttach }) {
       sockets.delete(socket);
       if (entry) release(entry);
     });
-    attachLines(socket, (obj) => {
-      if (entry) return; // lines after the token are ignored
-      if (obj.token !== token) { socket.destroy(); return; }
-      if (current) sendBye(current);
-      entry = { socket, detach: null };
-      current = entry;
-      const write = (event) => {
-        if (socket.destroyed || !socket.writable) throw new Error('watcher is gone');
-        sendLine(socket, event);
-      };
-      entry.detach = onAttach(write, { once: obj.once === true });
-    }, () => {});
+    attachLines(
+      socket,
+      (obj) => {
+        if (entry) return; // lines after the token are ignored
+        if (obj.token !== token) {
+          socket.destroy();
+          return;
+        }
+        if (current) sendBye(current);
+        entry = { socket, detach: null };
+        current = entry;
+        const write = (event) => {
+          if (socket.destroyed || !socket.writable) throw new Error('watcher is gone');
+          sendLine(socket, event);
+        };
+        entry.detach = onAttach(write, { once: obj.once === true });
+      },
+      () => {},
+    );
   });
   await new Promise((resolve, reject) => {
     server.once('error', reject);

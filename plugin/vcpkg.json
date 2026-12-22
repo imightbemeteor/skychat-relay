@@ -3,21 +3,13 @@
   "name": "claudechat",
   "version-string": "0.1.0",
   "description": "In-game chat window for a Claude Code session (SKSE plugin).",
-  "dependencies": [
-    "commonlibsse-ng-fork",
-    "spdlog",
-    "nlohmann-json",
-    "md4c",
-    "catch2"
-  ],
+  "dependencies": ["commonlibsse-ng-fork", "spdlog", "nlohmann-json", "md4c", "catch2"],
   "vcpkg-configuration": {
     "default-registry": {
       "kind": "git",
       "repository": "https://github.com/microsoft/vcpkg.git",
       "baseline": "f7805f1a46ba696714b74479ac358305cb087fd4"
     },
-    "overlay-ports": [
-      "./cmake/ports"
-    ]
+    "overlay-ports": ["./cmake/ports"]
   }
 }

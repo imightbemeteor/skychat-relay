@@ -9,7 +9,13 @@ test('checkOptions accepts no options and 2 to 6 non-blank strings of 1 to 80 ch
 });
 
 test('checkOptions refuses a blank or white-space-only option', () => {
-  for (const options of [['a', ''], ['a', ' '], ['   ', 'b'], ['a', '\t\n'], ['a', ' ']]) {
+  for (const options of [
+    ['a', ''],
+    ['a', ' '],
+    ['   ', 'b'],
+    ['a', '\t\n'],
+    ['a', ' '],
+  ]) {
     assert.equal(checkOptions(options), OPTIONS_ERROR, JSON.stringify(options));
   }
   assert.match(OPTIONS_ERROR, /non-blank/);

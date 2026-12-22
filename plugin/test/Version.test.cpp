@@ -7,6 +7,6 @@
 
 TEST_CASE("VersionString is major.minor.patch")
 {
-	const std::string version{ ClaudeChat::VersionString() };
-	CHECK(std::regex_match(version, std::regex{ R"(\d+\.\d+\.\d+)" }));
+  const std::string version{ ClaudeChat::VersionString() };
+  CHECK(std::regex_match(version, std::regex{ R"(\d+\.\d+\.\d+)" }));
 }

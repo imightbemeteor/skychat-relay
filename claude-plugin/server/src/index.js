@@ -18,7 +18,8 @@ const WATCH_JS = fileURLToPath(new URL('./watch.js', import.meta.url));
 const TOOLS = [
   {
     name: 'connect',
-    description: 'Connect this session to Skyrim\'s in-game chat window. Returns the command to run with the Monitor tool.',
+    description:
+      "Connect this session to Skyrim's in-game chat window. Returns the command to run with the Monitor tool.",
     inputSchema: {
       type: 'object',
       properties: { name: { type: 'string', description: 'Name shown in the game for this session' } },
@@ -33,14 +34,16 @@ const TOOLS = [
         text: { type: 'string', description: 'The message to show' },
         done: {
           type: 'boolean',
-          description: 'false for a progress reply with more work to follow: the game keeps showing that Claude is working. Omit (true) on the reply that ends the turn.',
+          description:
+            'false for a progress reply with more work to follow: the game keeps showing that Claude is working. Omit (true) on the reply that ends the turn.',
         },
         options: {
           type: 'array',
           items: { type: 'string', minLength: 1, maxLength: 80 },
           minItems: 2,
           maxItems: 6,
-          description: 'Answer options shown as buttons under the message (2 to 6 non-blank strings, up to 80 characters each). A click arrives as the user\'s message marked choice.',
+          description:
+            "Answer options shown as buttons under the message (2 to 6 non-blank strings, up to 80 characters each). A click arrives as the user's message marked choice.",
         },
       },
       required: ['text'],
@@ -56,11 +59,13 @@ const TOOLS = [
 const STATE_TEXT = {
   waiting: 'Waiting for the player to click Allow in the game.',
   allowed: 'Connected and allowed.',
-  searching: 'The game is not running. Still looking for it every 2 seconds, for up to 60 seconds; the watch command will report game-not-found if it never appears.',
+  searching:
+    'The game is not running. Still looking for it every 2 seconds, for up to 60 seconds; the watch command will report game-not-found if it never appears.',
   refused: 'The player refused the connection in the game.',
   replaced: 'Another session has replaced this one in the game.',
   closed: 'The game closed the connection.',
-  'not-the-game': 'The game\'s pipe is not served by Skyrim, so this session did not connect. Tell the user; the watch command reports the details.',
+  'not-the-game':
+    "The game's pipe is not served by Skyrim, so this session did not connect. Tell the user; the watch command reports the details.",
 };
 
 // A pipe named by CLAUDECHAT_PIPE is a test or the fake game, which no Skyrim serves: only the real pipe is checked.
@@ -83,7 +88,13 @@ function ensureRelay(given) {
   setInterval(async () => {
     if (ticking) return;
     ticking = true;
-    try { await relay.tick(); } catch (e) { log(e?.stack ?? String(e)); } finally { ticking = false; }
+    try {
+      await relay.tick();
+    } catch (e) {
+      log(e?.stack ?? String(e));
+    } finally {
+      ticking = false;
+    }
   }, TICK_MS).unref();
   return relay;
 }
@@ -104,7 +115,9 @@ mcp.setRequestHandler(CallToolRequestSchema, async (req) => {
     const { state } = await r.connect(args?.name);
     // No backslash anywhere: Git Bash (which runs Monitor commands) eats them inside double quotes.
     const cmd = `node "${WATCH_JS.replaceAll('\\', '/')}" ${a.name} ${a.token}`;
-    return text(`${STATE_TEXT[state] ?? state}\nState: ${state}\nRun this with the Monitor tool at the longest timeout it allows, start it again when it expires, and act on each line it prints:\n${cmd}`);
+    return text(
+      `${STATE_TEXT[state] ?? state}\nState: ${state}\nRun this with the Monitor tool at the longest timeout it allows, start it again when it expires, and act on each line it prints:\n${cmd}`,
+    );
   }
   if (name === 'reply') {
     if (typeof args?.text !== 'string') return text('reply needs a text string', true);
@@ -124,7 +137,11 @@ mcp.setRequestHandler(CallToolRequestSchema, async (req) => {
 
 // The session is gone when Claude Code closes our stdin: leave the game and exit.
 function shutdown() {
-  try { relay?.disconnect(); } catch { /* exiting anyway */ }
+  try {
+    relay?.disconnect();
+  } catch {
+    /* exiting anyway */
+  }
   attach?.close();
   process.exit(0);
 }

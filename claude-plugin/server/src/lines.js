@@ -10,7 +10,11 @@ export function attachLines(socket, onObject, onBad) {
     if (dead) return;
     dead = true;
     pending = Buffer.alloc(0);
-    try { onBad?.(reason); } finally { socket.destroy(); }
+    try {
+      onBad?.(reason);
+    } finally {
+      socket.destroy();
+    }
   };
   socket.on('data', (chunk) => {
     if (dead) return;
@@ -23,7 +27,11 @@ export function attachLines(socket, onObject, onBad) {
       const text = pending.toString('utf8', start, nl);
       start = nl + 1;
       let obj;
-      try { obj = JSON.parse(text); } catch { return fail('not json'); }
+      try {
+        obj = JSON.parse(text);
+      } catch {
+        return fail('not json');
+      }
       if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) return fail('not an object');
       onObject(obj);
       if (dead) return;

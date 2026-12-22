@@ -7,7 +7,11 @@ function pair() {
   const socket = new PassThrough();
   const got = [];
   const bad = [];
-  attachLines(socket, (o) => got.push(o), (r) => bad.push(r));
+  attachLines(
+    socket,
+    (o) => got.push(o),
+    (r) => bad.push(r),
+  );
   return { socket, got, bad };
 }
 

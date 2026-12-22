@@ -28,11 +28,16 @@ export function probeOwner(pipe) {
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT, '-Pipe', pipe],
       { timeout: PROBE_MS, windowsHide: true },
       (err, stdout) => {
-        const line = String(stdout ?? '').trim().split(/\r?\n/).pop();
+        const line = String(stdout ?? '')
+          .trim()
+          .split(/\r?\n/)
+          .pop();
         try {
           const parsed = JSON.parse(line);
           if (parsed !== null && typeof parsed === 'object') return resolve(parsed);
-        } catch { /* fall through */ }
+        } catch {
+          /* fall through */
+        }
         resolve({ error: err ? `the check did not run: ${err.message}` : 'the check printed nothing', code: 0 });
       },
     );
@@ -46,14 +51,22 @@ export function judgeOwner(result, path) {
   if (typeof result?.exe === 'string' && Number.isInteger(result.pid)) {
     const file = result.exe.split(/[\\/]/).pop();
     if (GAME_EXES.has(file.toLowerCase())) return;
-    throw coded('NOT_THE_GAME', `the pipe ${path} is served by ${file} (process ${result.pid}), not by Skyrim, so nothing was sent to it`);
+    throw coded(
+      'NOT_THE_GAME',
+      `the pipe ${path} is served by ${file} (process ${result.pid}), not by Skyrim, so nothing was sent to it`,
+    );
   }
-  if (result?.error === 'open' && result.code === ERROR_FILE_NOT_FOUND) throw coded('GAME_NOT_FOUND', `no game on ${path}`);
+  if (result?.error === 'open' && result.code === ERROR_FILE_NOT_FOUND)
+    throw coded('GAME_NOT_FOUND', `no game on ${path}`);
   if (result?.error === 'open' && result.code === ERROR_PIPE_BUSY) throw new Error(`the pipe ${path} is busy`);
-  const why = result?.error === 'open' || result?.error === 'server-pid'
-    ? `Windows error ${result.code}`
-    : String(result?.error ?? 'no answer');
-  throw coded('NOT_THE_GAME', `could not check which program serves the pipe ${path} (${why}), so nothing was sent to it`);
+  const why =
+    result?.error === 'open' || result?.error === 'server-pid'
+      ? `Windows error ${result.code}`
+      : String(result?.error ?? 'no answer');
+  throw coded(
+    'NOT_THE_GAME',
+    `could not check which program serves the pipe ${path} (${why}), so nothing was sent to it`,
+  );
 }
 
 // An openGame that checks the owner first. `probe` and `open` are injected for tests.

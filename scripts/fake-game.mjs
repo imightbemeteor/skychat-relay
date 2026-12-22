@@ -19,7 +19,9 @@ try {
   fake = await startFakeGame({ path: PIPE, confirm });
 } catch (e) {
   if (e.code === 'EADDRINUSE') {
-    console.error(`The pipe ${PIPE} is already in use. Another fake game may be running; stop it, or whatever holds the pipe.`);
+    console.error(
+      `The pipe ${PIPE} is already in use. Another fake game may be running; stop it, or whatever holds the pipe.`,
+    );
   } else {
     console.error(`Cannot start the fake game: ${e.message}`);
   }
@@ -79,8 +81,13 @@ rl.on('line', (line) => {
   if (!text) return;
   if (text === '/allow' || text === '/refuse') {
     if (!fake.pending()) out('[fake-game] no request is waiting');
-    else if (text === '/allow') { fake.allow(); out('[fake-game] allowed'); }
-    else { fake.refuse(); out('[fake-game] refused'); }
+    else if (text === '/allow') {
+      fake.allow();
+      out('[fake-game] allowed');
+    } else {
+      fake.refuse();
+      out('[fake-game] refused');
+    }
     return;
   }
   const choose = /^\/choose\s+(\S+)$/.exec(text);

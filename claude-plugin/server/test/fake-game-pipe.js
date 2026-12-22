@@ -42,8 +42,9 @@ export async function startFakeGame({ path, confirm = true, pid = 1000 } = {}) {
 
   function onObject(socket, msg) {
     if (msg.type === 'hello') onHello(socket, msg);
-    else if (msg.type === 'post') { if (allowed?.socket === socket) posts.push(msg); }
-    else if (msg.type === 'bye') end(socket);
+    else if (msg.type === 'post') {
+      if (allowed?.socket === socket) posts.push(msg);
+    } else if (msg.type === 'bye') end(socket);
   }
 
   const server = net.createServer((socket) => {
@@ -57,7 +58,11 @@ export async function startFakeGame({ path, confirm = true, pid = 1000 } = {}) {
       }
       if (pending?.socket === socket) pending = null;
     });
-    attachLines(socket, (o) => onObject(socket, o), () => {});
+    attachLines(
+      socket,
+      (o) => onObject(socket, o),
+      () => {},
+    );
   });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -83,7 +88,14 @@ export async function startFakeGame({ path, confirm = true, pid = 1000 } = {}) {
     },
     emit(text, { choice } = {}) {
       const id = nextId++;
-      if (allowed) sendLine(allowed.socket, { type: 'message', id, text, sentAt: Date.now(), ...(choice ? { choice: true } : {}) });
+      if (allowed)
+        sendLine(allowed.socket, {
+          type: 'message',
+          id,
+          text,
+          sentAt: Date.now(),
+          ...(choice ? { choice: true } : {}),
+        });
       return id;
     },
     connections: () => sockets.size,

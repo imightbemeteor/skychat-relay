@@ -7,7 +7,15 @@ const NO_REPLY_MS = 5 * 60_000;
 const NOT_LISTENING_MS = 10_000;
 const SEARCH_MS = 60_000;
 const HELLO_MS = 10_000;
-const STATE_EVENTS = new Set(['waiting', 'allowed', 'refused', 'replaced', 'game-closed', 'game-not-found', 'not-the-game']);
+const STATE_EVENTS = new Set([
+  'waiting',
+  'allowed',
+  'refused',
+  'replaced',
+  'game-closed',
+  'game-not-found',
+  'not-the-game',
+]);
 const HELLO_STATES = new Set(['waiting', 'allowed', 'refused', 'replaced']);
 
 const REPLY_ERRORS = {
@@ -98,7 +106,11 @@ export function createRelay({ now, openGame, name }) {
     token += 1; // late lines and the close of this pipe are ignored from here on
     const old = conn;
     conn = null;
-    try { old?.close(); } catch { /* already gone */ }
+    try {
+      old?.close();
+    } catch {
+      /* already gone */
+    }
   }
 
   function setState(next) {
@@ -119,7 +131,10 @@ export function createRelay({ now, openGame, name }) {
       if (!HELLO_STATES.has(line.state)) return;
       openedAt = null;
       setState(line.state);
-      if (firstHello) { firstHello(state); firstHello = null; }
+      if (firstHello) {
+        firstHello(state);
+        firstHello = null;
+      }
     } else if (line.type === 'message') {
       if (!Number.isInteger(line.id) || typeof line.text !== 'string' || line.id <= highestId) return;
       highestId = line.id;
@@ -138,7 +153,10 @@ export function createRelay({ now, openGame, name }) {
     openedAt = null;
     state = 'closed';
     workingSince = null;
-    if (firstHello) { firstHello(state); firstHello = null; }
+    if (firstHello) {
+      firstHello(state);
+      firstHello = null;
+    }
     emit({ event: 'game-closed', how });
   }
 
@@ -148,10 +166,26 @@ export function createRelay({ now, openGame, name }) {
     const mine = ++token;
     let opened;
     try {
-      opened = await openGame({ onLine: (line) => { try { onLine(mine, line); } catch { /* never throw into the socket */ } }, onClose: () => { try { end(mine, 'lost'); } catch { /* never throw into the socket */ } } });
+      opened = await openGame({
+        onLine: (line) => {
+          try {
+            onLine(mine, line);
+          } catch {
+            /* never throw into the socket */
+          }
+        },
+        onClose: () => {
+          try {
+            end(mine, 'lost');
+          } catch {
+            /* never throw into the socket */
+          }
+        },
+      });
     } catch (e) {
       if (mine !== token) return { hello: state };
-      if (e?.code === 'NOT_THE_GAME') { // the pipe is not Skyrim's: say so once and do not try again
+      if (e?.code === 'NOT_THE_GAME') {
+        // the pipe is not Skyrim's: say so once and do not try again
         state = 'none';
         searchSince = null;
         emit({ event: 'not-the-game', text: String(e.message) });
@@ -161,14 +195,23 @@ export function createRelay({ now, openGame, name }) {
       state = 'searching';
       return { hello: state };
     }
-    if (mine !== token) { try { opened.close(); } catch { /* ignore */ } return { hello: state }; }
+    if (mine !== token) {
+      try {
+        opened.close();
+      } catch {
+        /* ignore */
+      }
+      return { hello: state };
+    }
     conn = opened;
     searchSince = null;
     openedAt = now();
     highestId = 0;
     workingSince = null;
     state = 'opening'; // the game's hello sets the state, and emits its event
-    const hello = new Promise((resolve) => { firstHello = resolve; });
+    const hello = new Promise((resolve) => {
+      firstHello = resolve;
+    });
     if (!post({ type: 'hello', protocol: 1, name })) {
       end(mine, 'lost');
       return { hello: state };
@@ -185,8 +228,11 @@ export function createRelay({ now, openGame, name }) {
     if (conn) return Promise.resolve({ state });
     if (state !== 'searching') searchSince = now();
     opening = attempt();
-    const mine = opening.then(async ({ hello }) => ({ state: await hello }))
-      .finally(() => { if (connecting === mine) connecting = null; });
+    const mine = opening
+      .then(async ({ hello }) => ({ state: await hello }))
+      .finally(() => {
+        if (connecting === mine) connecting = null;
+      });
     connecting = mine;
     return mine;
   }
@@ -200,7 +246,10 @@ export function createRelay({ now, openGame, name }) {
     searchSince = null;
     workingSince = null;
     for (let i = queue.length - 1; i >= 0; i--) if (queue[i].event === 'message') queue.splice(i, 1);
-    if (firstHello) { firstHello('closed'); firstHello = null; }
+    if (firstHello) {
+      firstHello('closed');
+      firstHello = null;
+    }
   }
 
   async function reply(text, { done = true, options } = {}) {
@@ -209,7 +258,10 @@ export function createRelay({ now, openGame, name }) {
     if (options !== undefined) object.options = options;
     const bytes = Buffer.byteLength(JSON.stringify(object));
     if (bytes > MAX_LINE) {
-      return { ok: false, error: `the reply is too long (${bytes} bytes; the limit for one reply is about 60000 bytes)` };
+      return {
+        ok: false,
+        error: `the reply is too long (${bytes} bytes; the limit for one reply is about 60000 bytes)`,
+      };
     }
     if (!post(object)) return { ok: false, error: REPLY_ERRORS.closed };
     workingSince = done ? null : now();

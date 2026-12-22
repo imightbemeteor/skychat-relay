@@ -6,7 +6,11 @@ import { startFakeGame } from './fake-game-pipe.js';
 
 const PIPE = '\\\\.\\pipe\\ClaudeChat.v1';
 const thrown = (result) => {
-  try { judgeOwner(result, PIPE); } catch (e) { return e; }
+  try {
+    judgeOwner(result, PIPE);
+  } catch (e) {
+    return e;
+  }
   return null;
 };
 
@@ -36,7 +40,10 @@ test('no pipe is game-not-found, a busy pipe is a plain error, and anything unkn
 
 test('checkedOpen opens the pipe only after the owner passes', async () => {
   let opened = 0;
-  const open = async (o) => { opened += 1; return o; };
+  const open = async (o) => {
+    opened += 1;
+    return o;
+  };
   const good = checkedOpen({ path: PIPE, probe: async () => ({ pid: 1, exe: 'C:\\g\\SkyrimSE.exe' }), open });
   assert.deepEqual(await good({ onLine: 1 }), { onLine: 1, path: PIPE });
   const bad = checkedOpen({ path: PIPE, probe: async () => ({ pid: 1, exe: 'C:\\g\\other.exe' }), open });

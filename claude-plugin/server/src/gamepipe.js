@@ -25,7 +25,11 @@ export function connectGame({ path = PIPE, onLine, onClose } = {}) {
     });
     socket.once('connect', () => {
       connected = true;
-      attachLines(socket, (o) => onLine?.(o), () => {});
+      attachLines(
+        socket,
+        (o) => onLine?.(o),
+        () => {},
+      );
       socket.on('error', () => {});
       socket.once('close', () => onClose?.());
       resolve({

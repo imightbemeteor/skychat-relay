@@ -34,12 +34,16 @@ if (!pipe || !token) {
   socket.on('error', (e) => fail(`cannot reach the link server: ${e.message}`, socket));
   socket.on('connect', () => {
     sendLine(socket, once ? { token, once: true } : { token });
-    attachLines(socket, (obj) => {
-      if (finished) return;
-      if (obj.bye === true) return finish(0, socket); // the session disconnected
-      print(obj);
-      if (once || TERMINAL.has(obj.event)) finish(0, socket);
-    }, () => fail('the link server sent bad data', socket));
+    attachLines(
+      socket,
+      (obj) => {
+        if (finished) return;
+        if (obj.bye === true) return finish(0, socket); // the session disconnected
+        print(obj);
+        if (once || TERMINAL.has(obj.event)) finish(0, socket);
+      },
+      () => fail('the link server sent bad data', socket),
+    );
   });
   socket.on('close', () => fail('the link server closed the connection', socket));
 }

@@ -43,9 +43,15 @@ async function connectClient(pipe, name) {
   });
   const got = [];
   let closed = false;
-  socket.on('close', () => { closed = true; });
+  socket.on('close', () => {
+    closed = true;
+  });
   socket.on('error', () => {});
-  attachLines(socket, (o) => got.push(o), () => {});
+  attachLines(
+    socket,
+    (o) => got.push(o),
+    () => {},
+  );
   sendLine(socket, { type: 'hello', protocol: 1, name });
   return { socket, got, isClosed: () => closed };
 }
