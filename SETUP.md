@@ -140,7 +140,7 @@ Build output isn't committed (`dist/` is ignored), so get `Claude Chat Relay` on
    - Folder: copy `Claude Chat Relay` into `mods\`.
 3. **Last resort: build it.**
    - Run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-plugin.ps1 -Test`, then `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1`, then copy `dist\Claude Chat Relay` into `mods\`.
-   - This needs Visual Studio 2022 Build Tools with the C++ workload.
+   - This needs Visual Studio 2022, any edition (Build Tools is enough), with the "Desktop development with C++" workload, including its CMake tools and vcpkg. A newer Visual Studio may be installed too; the script does not use it.
    - The first build compiles CommonLibSSE-NG through vcpkg and takes a long time.
    - Keep the repo in a short path; a long one breaks that build.
 

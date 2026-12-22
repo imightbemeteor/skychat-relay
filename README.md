@@ -151,7 +151,7 @@ If the framework is missing, the plugin logs one `Not active: SKSE Menu Framewor
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-plugin.ps1 -Test
 ```
 
-This needs Visual Studio 2022 Build Tools with the C++ workload. The first build is long, because it builds CommonLibSSE-NG through vcpkg. A long checkout path breaks that build. Keep the repo in a short path, or map one with `subst`. The result is `plugin/build/release/ClaudeChat.dll`.
+This needs Visual Studio 2022, any edition (Build Tools is enough), with the "Desktop development with C++" workload, including its CMake tools and vcpkg. A newer Visual Studio may be installed too; the script does not use it. The first build is long, because it builds CommonLibSSE-NG through vcpkg. A long checkout path breaks that build. Keep the repo in a short path, or map one with `subst`. The result is `plugin/build/release/ClaudeChat.dll`.
 
 ### Package
 
@@ -258,6 +258,6 @@ It exits 1 if any of these fails:
 | Linting | clang-tidy (`plugin/.clang-tidy`) and MSVC's `/analyze` | `tsc` (`tsconfig.json`) and ESLint (`eslint.config.js`) | PSScriptAnalyzer |
 | Tests | Catch2, for everything that does not need the game | `node:test`, with a lower limit on coverage | none of their own |
 
-It also runs `npm audit`. `scripts/format.ps1` formats everything, with 2-space indentation. The clang tools need the "C++ Clang tools for Windows" component of the Build Tools; PSScriptAnalyzer is downloaded into `.tools/` the first time.
+It also runs `npm audit`. `scripts/format.ps1` formats everything, with 2-space indentation. The clang tools need the "C++ Clang tools for Windows" component of Visual Studio 2022; PSScriptAnalyzer is downloaded into `.tools/` the first time.
 
 `git config blame.ignoreRevsFile .git-blame-ignore-revs` makes `git blame` skip the commit that only reformatted the code.

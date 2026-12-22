@@ -2,7 +2,7 @@
 .SYNOPSIS
     Configures and builds the ClaudeChat SKSE plugin (Release x64, VS 2022).
 .DESCRIPTION
-    Loads the Visual Studio 2022 Build Tools developer environment, then runs CMake
+    Loads the developer environment of Visual Studio 2022 (any edition), then runs CMake
     (configure preset "release") with the VS-bundled vcpkg in manifest mode. CMake,
     Ninja and vcpkg are called by full path; none of them needs to be on PATH.
     Output: plugin/build/release/ClaudeChat.dll.
@@ -27,20 +27,18 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$vsRoot = 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools'
-$vsDevCmd = Join-Path $vsRoot 'Common7\Tools\VsDevCmd.bat'
-$cmakeBin = Join-Path $vsRoot 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin'
-$cmake = Join-Path $cmakeBin 'cmake.exe'
-$ctest = Join-Path $cmakeBin 'ctest.exe'
-$ninja = Join-Path $vsRoot 'Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe'
-$vcpkgRoot = Join-Path $vsRoot 'VC\vcpkg'
-$vcpkg = Join-Path $vcpkgRoot 'vcpkg.exe'
+. (Join-Path $PSScriptRoot 'tools.ps1')
 
-foreach ($tool in @($vsDevCmd, $cmake, $ctest, $ninja, $vcpkg)) {
-  if (-not (Test-Path -LiteralPath $tool)) {
-    throw "Missing build tool: $tool"
-  }
-}
+$vsDevCmd = 'Common7\Tools\VsDevCmd.bat'
+$cmake = 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
+$ctest = 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\ctest.exe'
+$ninja = 'Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe'
+$vcpkg = 'VC\vcpkg\vcpkg.exe'
+$vsRoot = Get-VsRoot @($vsDevCmd, $cmake, $ctest, $ninja, $vcpkg, 'VC\Tools\MSVC') `
+  "'Desktop development with C++', including its CMake tools and vcpkg,"
+$vsDevCmd, $cmake, $ctest, $ninja, $vcpkg = $vsDevCmd, $cmake, $ctest, $ninja, $vcpkg | ForEach-Object { Join-Path $vsRoot $_ }
+$vcpkgRoot = Split-Path -Parent $vcpkg
+Write-Host "Using $vsRoot"
 
 $pluginDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'plugin'
 
@@ -87,6 +85,8 @@ if (-not $env:VCToolsInstallDir -or -not $env:VCToolsInstallDir.StartsWith($vsRo
 # The presets read the vcpkg toolchain file from VCPKG_ROOT; the toolchain then
 # runs $env:VCPKG_ROOT\vcpkg.exe.
 $env:VCPKG_ROOT = $vcpkgRoot
+# Without this vcpkg builds the libraries with the newest Visual Studio on the PC, and linking them fails.
+$env:VCPKG_VISUAL_STUDIO_PATH = $vsRoot
 
 Push-Location $pluginDir
 try {

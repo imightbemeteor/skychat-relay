@@ -1,13 +1,30 @@
-# Shared by check.ps1 and format.ps1, which dot-source it: finding and running the lint and format tools.
+# Shared by the other scripts, which dot-source it: finding and running the build, lint and format tools.
 
 $toolsRepo = Split-Path -Parent $PSScriptRoot
 
-function Get-ClangTool([string]$Name) {
-  $path = Join-Path 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\Llvm\x64\bin' $Name
-  if (-not (Test-Path -LiteralPath $path)) {
-    throw "Missing $path. Add 'C++ Clang tools for Windows' in the Visual Studio Installer."
+# The folder of a Visual Studio 2022 install, of any edition, that has every file in $Needs (paths relative
+# to it). Newer versions are passed over: the build is only known to work with 2022. $Hint says what to install.
+function Get-VsRoot([string[]]$Needs, [string]$Hint) {
+  $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+  $roots = @()
+  if (Test-Path -LiteralPath $vswhere) {
+    $roots = @(& $vswhere -products * -version '[17.0,18.0)' -property installationPath | Where-Object { $_ })
   }
-  return $path
+  if ($roots.Count -eq 0) {
+    throw "Visual Studio 2022 was not found. Install it (Build Tools, Community or another edition) with $Hint."
+  }
+  $problems = @()
+  foreach ($root in $roots) {
+    $missing = @($Needs | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root $_)) })
+    if ($missing.Count -eq 0) { return $root }
+    $problems += "  $root lacks $($missing -join ', ')"
+  }
+  throw "No Visual Studio 2022 install has everything needed. Add $Hint in the Visual Studio Installer.`n$($problems -join "`n")"
+}
+
+function Get-ClangTool([string]$Name) {
+  $file = "VC\Tools\Llvm\x64\bin\$Name"
+  return Join-Path (Get-VsRoot @($file) "'C++ Clang tools for Windows'") $file
 }
 
 # Our own PowerShell files, by full path.
