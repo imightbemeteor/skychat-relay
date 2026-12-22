@@ -26,7 +26,8 @@ Check each of these, and report what's missing before going on:
 - **Claude Code:** `claude --version` in a terminal, or the Claude Code extension's version in VS Code's Extensions view. Loading the plugin by path in the VS Code panel needs v2.1.280 or later.
 - **Git Bash** (part of Git for Windows): `git --version`. On Windows, Claude Code offers the Monitor tool, which the chat's watcher runs in, only when Git Bash is installed.
 - **Skyrim SE 1.6.1170 with SKSE.**
-  - 1.6.1170 is the only version tested. The plugin finds the game's functions through Address Library and is built for 1.5.97, 1.6 and 1.7 (up to 1.7.104) as well as VR, but nobody has tried those yet.
+  - 1.6.1170 is the only version tested. The plugin finds the game's functions through Address Library and is built for 1.5.97, 1.6 and 1.7 (up to 1.7.104), but nobody has tried the others yet.
+  - Skyrim VR is most likely not compatible, and the developers have no VR hardware to test with.
   - On another version, use the SKSE, Address Library and SKSE Menu Framework made for it.
   - If the game has been run before, `skse64.log` in the SKSE log folder names the runtime. That folder is `Documents\My Games\Skyrim Special Edition\SKSE`; OneDrive may move `Documents`.
 - **In the MO2 instance's `mods` folder**, each enabled in the profile:

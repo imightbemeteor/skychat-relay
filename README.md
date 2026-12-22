@@ -140,7 +140,8 @@ Each message you send also shows its own state: "sending", then "sent to session
 
 ### What it needs
 
-- Skyrim SE 1.6.1170 with SKSE and Address Library.
+- Skyrim SE 1.6.1170, the only version tested, with SKSE and Address Library. The plugin is also built for 1.5.97, other 1.6 versions and 1.7 (up to 1.7.104).
+- Skyrim VR: most likely not compatible, and the developers have no VR hardware to test with.
 - SKSE Menu Framework 3.x (Nexus mod 120352).
 
 If the framework is missing, the plugin logs one `Not active: SKSE Menu Framework not found` line and does nothing. If the pipe cannot be made, for example because another program holds the name, the window still opens and shows `no session connected`, and `ClaudeChat.log` has a `Not active: ...` line saying why.
@@ -164,7 +165,7 @@ This copies the DLL, `ClaudeChat.ini` and the `Fonts` folder into `dist/Claude C
 To make a zip that MO2 can install, run this from the repo after packaging (delete an older zip first):
 
 ```powershell
-& "$env:SystemRoot\System32\tar.exe" -a -c -f "dist\Claude Chat Relay-0.2.0.zip" -C "dist\Claude Chat Relay" SKSE
+& "$env:SystemRoot\System32\tar.exe" -a -c -f "dist\Claude Chat Relay-0.3.0.zip" -C "dist\Claude Chat Relay" SKSE Docs
 ```
 
 ### Install
