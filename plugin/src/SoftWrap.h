@@ -14,7 +14,7 @@ namespace ClaudeChat
   // re-flows the draft itself: at the last space before the box's width it puts a "soft" line
   // break in place of the space. A space and a line break are both one byte (and neither byte
   // occurs inside a multi-byte UTF-8 sequence), so the length, the cursor and the selection stay
-  // valid. Line breaks the user typed (Ctrl+Enter) or pasted are "hard" and stay.
+  // valid. Line breaks the user typed (Shift+Enter, Ctrl+Enter) or pasted are "hard" and stay.
   //
   // The soft breaks are remembered by offset. After an edit, Reflow compares the new text with
   // the text it left last time (one common prefix and one common suffix): soft breaks inside the

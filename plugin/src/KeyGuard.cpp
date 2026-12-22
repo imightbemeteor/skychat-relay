@@ -8,9 +8,9 @@ namespace ClaudeChat
       return heldSecs;
     }
     if (value > 0.0F) {
-      if (typing && heldSecs == 0.0F) {
-        _down.set(scanCode);
-        return kHeld;
+      if (heldSecs == 0.0F) {
+        _down.set(scanCode, typing); // also clears a key whose release never came (alt-tab while typing)
+        return typing ? kHeld : heldSecs;
       }
       return heldSecs; // a repeat: nobody reads it as a press
     }

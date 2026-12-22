@@ -2,11 +2,14 @@
 
 namespace ClaudeChat
 {
-  NewlineAction OnNewlineChar(bool enterDown, bool enterFresh) noexcept
+  NewlineAction OnNewlineChar(bool enterDown, bool enterFresh, bool shift) noexcept
   {
     if (!enterDown) {
       return NewlineAction::Keep;
     }
-    return enterFresh ? NewlineAction::Send : NewlineAction::Drop;
+    if (!enterFresh) {
+      return NewlineAction::Drop;
+    }
+    return shift ? NewlineAction::Keep : NewlineAction::Send;
   }
 }

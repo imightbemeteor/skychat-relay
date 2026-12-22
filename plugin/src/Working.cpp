@@ -8,9 +8,8 @@ namespace ClaudeChat
 {
   namespace
   {
-    // Mostly one word, in Claude Code's own style ("Thinking..."). Changed 2026-11-29 at the user's
-    // request: the Shout words cut to the three best known, a few longer jokes kept, the rest
-    // one-word game actions. The size comes from the list, so no entry can be left empty.
+    // In Claude Code's own style ("Thinking..."): its own words, then Skyrim's, in groups. The user
+    // picked them, last on 2026-12-22. The size comes from the list, so no entry can be left empty.
     constexpr auto kVerbs = std::to_array<std::string_view>({
         // Claude Code's own.
         "Thinking",
@@ -50,21 +49,80 @@ namespace ClaudeChat
         "Training",
         "Studying",
         "Meditating",
-        "Praying to Talos",
-        "Praying to Mara",
-        "Praying to Kynareth",
-        "Praying to Akatosh",
-        "Accepting the Warrior Stone",
-        "Accepting the Mage Stone",
-        "Accepting the Thief Stone",
-        "Accepting the Lover Stone",
         "Conjuring",
         "Summoning",
         "Soul-trapping",
-        "Fast-travelling",
-        "Waiting",
         "Shouting",
         "Thu'uming",
+        "Seeking a Standing Stone",
+        // The Nine Divines.
+        "Asking Akatosh for time",
+        "Keeping Arkay's cycle",
+        "Admiring Dibella",
+        "Consulting Julianos",
+        "Riding Kynareth's wind",
+        "Wearing Mara's amulet",
+        "Dodging Stendarr's Vigil",
+        "Shouting with Talos",
+        "Haggling for Zenithar",
+        // The Daedric Princes.
+        "Returning Azura's Star",
+        "Betraying for Boethiah",
+        "Dealing with Clavicus Vile",
+        "Reading Hermaeus Mora's books",
+        "Hunting with Hircine",
+        "Sorting for Jyggalag",
+        "Keeping Malacath's code",
+        "Reforging Mehrunes' Razor",
+        "Heeding Mephala",
+        "Cleansing Meridia's temple",
+        "Avoiding Molag Bal",
+        "Dining with Namira",
+        "Owing Nocturnal",
+        "Inhaling Peryite's fumes",
+        "Drinking with Sanguine",
+        "Tea time with Sheogorath",
+        "Dreaming of Vaermina",
+        // The Companions.
+        "Drinking at Jorrvaskr",
+        "Howling with the Circle",
+        "Reforging Wuuthrad",
+        // The College of Winterhold.
+        "Practicing wards with Tolfdir",
+        "Returning Urag's books",
+        "Poking the Eye of Magnus",
+        // The Thieves Guild.
+        "Running jobs for Brynjolf",
+        "Fencing goods with Tonilia",
+        "Chasing Mercer Frey",
+        // The Dark Brotherhood.
+        "Performing the Black Sacrament",
+        "Listening to the Night Mother",
+        "Hailing Sithis",
+        // The Imperial Legion.
+        "Reporting to Legate Rikke",
+        "Saluting General Tullius",
+        "Holding Solitude",
+        // The Stormcloaks.
+        "Marching with Ulfric",
+        "Strategizing with Galmar",
+        "Holding Windhelm",
+        // The Dawnguard.
+        "Reporting to Isran",
+        "Borrowing Sorine's crossbow",
+        "Armoring Gunmar's trolls",
+        // The Volkihar vampires.
+        "Joining Harkon's court",
+        "Adventuring with Serana",
+        "Avoiding sunlight",
+        // The Blades.
+        "Arguing with Delphine",
+        "Deciphering Alduin's Wall",
+        "Moving into Sky Haven Temple",
+        // The Thalmor.
+        "Crashing Elenwen's party",
+        "Stealing Thalmor dossiers",
+        "Reviewing the White-Gold Concordat",
         // The best-known Shouts.
         "Fus Ro Dah'ing",
         "Yol Toor Shul'ing",
@@ -73,7 +131,7 @@ namespace ClaudeChat
         "Taking an arrow to the knee",
         "Stealing a sweetroll",
         "Consulting the Greybeards",
-        "Conversing (at length) with Paarthurnax",
+        "Conversing--at length--with Paarthurnax",
         "Climbing 7,000 steps",
     });
 
@@ -113,7 +171,6 @@ namespace ClaudeChat
     const auto verb = kVerbs[PassOrder(seed, step / kVerbs.size())[step % kVerbs.size()]];
     WorkingParts parts;
     parts.verb = verb;
-    parts.dots.assign(static_cast<std::size_t>((ms / kWorkingDotMs) % 4), '.');
     parts.seconds = "(" + std::to_string(ms / 1000) + "s)";
     return parts;
   }

@@ -124,8 +124,9 @@ namespace
 SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 {
   try {
-    // false: skip CommonLib's own logger, which would open the same ClaudeChat.log.
-    SKSE::Init(a_skse, false);
+    // No log: CommonLib's own logger would open the same ClaudeChat.log. The trampoline has room
+    // for the one call KeyGuardHook replaces.
+    SKSE::Init(a_skse, { .log = false, .trampoline = true, .trampolineSize = 14 });
     InitializeLogging();
     spdlog::info("ClaudeChat {} loaded", ClaudeChat::VersionString());
 

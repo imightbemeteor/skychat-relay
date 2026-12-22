@@ -94,7 +94,7 @@ namespace ClaudeChat::KeyGuardHook
       return false;
     }
     g_typing = typing;
-    SKSE::AllocTrampoline(14);
+    // main.cpp has SKSE::Init make room for this.
     g_original = SKSE::GetTrampoline().write_call<5>(site, Thunk);
     return true;
   }

@@ -36,7 +36,7 @@ without a null check (they only run inside the framework's own render call, so t
 and `SKSEMenuFramework::AddWindow` dereferences the framework's result without one; `Window.cpp`
 therefore looks `AddWindow` up itself, through the header's `GetMenuFrameworkFunction`, and checks
 both pointers. It does the same for `RegisterHudElement` (the header's `HudElement` class hides the
-id and unregisters in its destructor), so it can keep the id, and for `IsAnyBlockingWindowOpened`.
+id and unregisters in its destructor), so it can keep the id.
 Before registering anything, `Window::Install` also checks that the framework DLL is loaded and that
 every export in its `kRequiredExports` array (the export column of the table below) exists; if not,
 it logs the missing names and the plugin stays inert. The array is the one list for the whole DLL
@@ -57,7 +57,6 @@ The header resolves every function by name with `GetProcAddress`. Each function 
 | --- | --- | --- |
 | `GetMenuFrameworkFunction<AddWindowFunction>("AddWindow")` | `AddWindow` | yes (2) |
 | `GetMenuFrameworkFunction<RegisterHudElementFuction>("RegisterHudElement")` | `RegisterHudElement` | yes (484) |
-| `GetMenuFrameworkFunction<IsAnyBlockingWindowOpenedFuction>("IsAnyBlockingWindowOpened")` | `IsAnyBlockingWindowOpened` | yes (471) |
 | `SKSEMenuFramework::PushFont(std::string)` | `PushFont` | yes (478) |
 | `SKSEMenuFramework::IsInstalled` | none (checks that the DLL file exists) | n/a |
 | `ImGuiMCP::Begin` | `igBegin` | yes (504) |
@@ -126,7 +125,7 @@ The header resolves every function by name with `GetProcAddress`. Each function 
 | `ImGuiMCP::TextUnformatted` | `igTextUnformatted` | yes (1388) |
 | `ImGuiMCP::TextWrapped` | `igTextWrappedV` | yes (1391) |
 
-Missing names: none. (The `RegisterHudElement` and `IsAnyBlockingWindowOpened` rows were added
+Missing names: none. (The `RegisterHudElement` row was added
 2026-11-29, checked the same way against the same DLL, still 1430 named exports; so were the
 `BeginDisabled`, `EndDisabled`, `CalcTextSize`, `GetCursorPosX`, `GetIO`, `ClearInputKeys`, `GetWindowPos` and `GetWindowSize` rows, later that day. The `PushFont`, `GetFont`, `PopFont`, `PushFont(ImFont*)`,
 `PushStyleColor`, `PopStyleColor`, `PushStyleVar` and `PopStyleVar` rows were added 2026-11-30 for

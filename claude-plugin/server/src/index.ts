@@ -31,7 +31,7 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        text: { type: 'string', description: 'The message to show' },
+        text: { type: 'string', description: 'The message to show, up to 8000 bytes' },
         done: {
           type: 'boolean',
           description:
@@ -78,7 +78,7 @@ const text = (t: string, isError = false): CallToolResult => ({
   content: [{ type: 'text', text: t }],
 });
 
-const mcp = new Server({ name: 'link', version: '0.2.0' }, { capabilities: { tools: {} } });
+const mcp = new Server({ name: 'link', version: '0.3.0' }, { capabilities: { tools: {} } });
 
 let relay: Relay | null = null;
 let attach: Attach | null = null;
@@ -120,7 +120,7 @@ mcp.setRequestHandler(CallToolRequestSchema, async (req) => {
     // No backslash anywhere: Git Bash (which runs Monitor commands) eats them inside double quotes.
     const cmd = `node "${WATCH_JS.replaceAll('\\', '/')}" ${a.name} ${a.token}`;
     return text(
-      `${STATE_TEXT[state] ?? state}\nState: ${state}\nRun this with the Monitor tool at the longest timeout it allows, start it again when it expires, and act on each line it prints:\n${cmd}`,
+      `${STATE_TEXT[state] ?? state}\nState: ${state}\nName in the game: ${r.gameName()}\nRun this with the Monitor tool at the longest timeout it allows, start it again when it expires, and act on each line it prints:\n${cmd}`,
     );
   }
   if (name === 'reply') {

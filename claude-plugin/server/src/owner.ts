@@ -1,7 +1,7 @@
 // Checks that the game's pipe is served by Skyrim before this server says anything on it. Another
 // program started by the same user could create the pipe first and pose as the game; its "game
-// messages" would then reach the session as requests. The check is by the serving process's file
-// name, so it stops a program that merely holds the name, not one that also names itself SkyrimSE.exe.
+// messages" would then reach the session as requests. The check is by the serving process's Windows
+// user and file name, so it does not stop a program of this user that also names itself SkyrimSE.exe.
 import { execFile } from 'node:child_process';
 import { win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,7 +24,7 @@ export function powershellPath(env: NodeJS.ProcessEnv = process.env): string {
   return win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 }
 
-// Resolves what owner.ps1 printed: { pid, exe } or { error, code }. Never rejects.
+// Resolves what owner.ps1 printed: { pid, exe, sameUser } or { error, code }. Never rejects.
 export function probeOwner(pipe: string): Promise<JsonObject> {
   return new Promise((resolve) => {
     execFile(
@@ -49,13 +49,14 @@ export function probeOwner(pipe: string): Promise<JsonObject> {
 // pipe, a plain error when every pipe instance is busy (tried again later), and NOT_THE_GAME for
 // everything else, because a pipe whose owner cannot be shown to be the game is not used.
 export function judgeOwner(result: JsonObject | null, path: string): void {
-  const { exe, pid, error, code } = result ?? {};
+  const { exe, pid, sameUser, error, code } = result ?? {};
   if (typeof exe === 'string' && typeof pid === 'number' && Number.isInteger(pid)) {
     const file = win32.basename(exe);
-    if (GAME_EXES.has(file.toLowerCase())) return;
+    const isGame = GAME_EXES.has(file.toLowerCase());
+    if (isGame && sameUser === true) return;
     throw coded(
       'NOT_THE_GAME',
-      `the pipe ${path} is served by ${file} (process ${pid}), not by Skyrim, so nothing was sent to it`,
+      `the pipe ${path} is served by ${file} (process ${pid})${isGame ? ' of another Windows user' : ''}, not by Skyrim, so nothing was sent to it`,
     );
   }
   if (error === 'open' && code === ERROR_FILE_NOT_FOUND) throw coded('GAME_NOT_FOUND', `no game on ${path}`);

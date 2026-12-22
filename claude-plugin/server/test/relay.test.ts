@@ -210,11 +210,11 @@ test('an id at or below the highest seen is skipped and not acked again', async 
 });
 
 test('ids reset when the game connection is new', async () => {
-  const { relay, events, watch, msg, say } = setup();
+  const { t, relay, events, watch, msg } = setup();
   await relay.connect();
   watch();
   msg(5);
-  say({ type: 'closing' });
+  t.onClose();
   await relay.connect();
   msg(1, 'again');
   assert.deepEqual(
@@ -265,11 +265,14 @@ test('reply posts as assistant, ends working, and passes options only when given
   watch();
   msg(1);
   assert.deepEqual(relay.reply('pick', { options: ['a', 'b'] }), { ok: true });
-  assert.deepEqual(posts().at(-1), { type: 'post', role: 'assistant', text: 'pick', options: ['a', 'b'] });
-  assert.equal(relay.status(), 'ready');
+  assert.deepEqual(posts().slice(-2), [
+    { type: 'post', role: 'assistant', text: 'pick', options: ['a', 'b'] },
+    { type: 'post', role: 'status', text: 'ready' }, // at once, so the working line goes with the reply
+  ]);
   relay.reply('plain');
-  assert.ok(!('options' in (posts().at(-1) ?? {})));
-  assert.equal(lastText(), 'plain');
+  assert.deepEqual(posts().at(-2), { type: 'post', role: 'assistant', text: 'plain' });
+  relay.reply('on it', { done: false });
+  assert.equal(lastText(), 'Claude is working');
 });
 
 test('reply done:false keeps working and restarts the clock', async () => {
@@ -299,29 +302,16 @@ test('reply errors name the cause', async () => {
   assert.deepEqual(refused.relay.reply('x'), { ok: false, error: 'refused in the game' });
 });
 
-test('pipe break emits game-closed lost and reply says the game is not running', async () => {
+test('pipe break emits game-closed and reply says the game is not running', async () => {
   const { t, relay, events, watch } = setup();
   await relay.connect();
   watch();
   t.onClose();
-  assert.deepEqual(events.at(-1), { event: 'game-closed', how: 'lost' });
+  assert.deepEqual(events.at(-1), { event: 'game-closed' });
   assert.deepEqual(relay.reply('x'), { ok: false, error: 'the game is not running' });
   const before = t.sent.length;
   await relay.tick();
   assert.equal(t.sent.length, before);
-});
-
-test('closing emits game-closed closing, once, even when the pipe then closes', async () => {
-  const { t, relay, events, watch, say } = setup();
-  await relay.connect();
-  watch();
-  say({ type: 'closing' });
-  t.onClose();
-  assert.deepEqual(
-    events.filter((e) => e.event === 'game-closed'),
-    [{ event: 'game-closed', how: 'closing' }],
-  );
-  assert.equal(errorOf(relay.reply('x')), 'the game is not running');
 });
 
 test('replaced emits replaced, further replies fail, and a later pipe close adds nothing', async () => {
@@ -477,7 +467,7 @@ test('no hello within 10 s of the pipe opening is a lost pipe', async () => {
   await relay.tick();
   assert.deepEqual(await pending, { state: 'closed' });
   assert.equal(t.closed, 1);
-  assert.deepEqual(events, [{ event: 'game-closed', how: 'lost' }]);
+  assert.deepEqual(events, [{ event: 'game-closed' }]);
 });
 
 test('a once watcher gets one queued event and the rest stay queued for the next', async () => {
@@ -521,21 +511,24 @@ test('a once watcher whose write throws keeps the event for the next watcher', a
   assert.deepEqual(once(), [{ event: 'message', id: 1, text: 'm1' }]);
 });
 
-test('a reply whose line would exceed 65536 bytes is refused and nothing is sent', async () => {
+test('a reply longer than the window shows is refused, and nothing is sent', async () => {
   const { relay, posts } = setup();
   await relay.connect();
+  assert.deepEqual(relay.reply('x'.repeat(8000)), { ok: true });
   const before = posts().length;
-  const overhead = Buffer.byteLength(JSON.stringify({ type: 'post', role: 'assistant', text: '' }));
-  assert.deepEqual(relay.reply('x'.repeat(65536 - overhead)), { ok: true });
-  const n = 65537; // the line, one byte over
-  assert.deepEqual(relay.reply('x'.repeat(65536 - overhead + 1)), {
-    ok: false,
-    error: `the reply is too long (${n} bytes; the limit for one reply is about 60000 bytes)`,
-  });
-  assert.equal(posts().length, before + 1);
-  const quotes = '"'.repeat(40_000); // 80000 bytes once escaped
-  assert.equal(relay.reply(quotes).ok, false);
-  assert.equal(posts().length, before + 1);
+  const result = relay.reply('x'.repeat(8001));
+  assert.match(errorOf(result) ?? '', /8001 bytes.*8000.*done.*false/);
+  assert.equal(relay.reply('é'.repeat(4001)).ok, false); // bytes, not characters
+  assert.equal(posts().length, before);
+});
+
+test('a new search does not hand its watcher the end of the last connection', async () => {
+  const { t, relay, once } = setup();
+  await relay.connect();
+  t.onClose();
+  t.found = false;
+  assert.deepEqual(await relay.connect(), { state: 'searching' });
+  assert.deepEqual(once(), []);
 });
 
 test('disconnect clears held messages but a later connect still gets its state event', async () => {
@@ -559,14 +552,14 @@ test('reply says the game is not running when the line could not be sent', async
 });
 
 test('a name passed to a later connect is used for that hello', async () => {
-  const { t, relay, say } = setup();
+  const { t, relay } = setup();
   await relay.connect();
-  say({ type: 'closing' });
+  t.onClose();
   await relay.connect('second');
   await relay.connect();
   const hellos = t.sent.filter((o) => o.type === 'hello').map((o) => o.name);
   assert.deepEqual(hellos, ['sess', 'second']);
-  say({ type: 'closing' });
+  t.onClose();
   await relay.connect();
   assert.equal(t.sent.filter((o) => o.type === 'hello').at(-1)?.name, 'second');
 });
@@ -613,7 +606,7 @@ test('a game found by tick that never says hello is a lost pipe after 10 s', asy
   assert.equal(settled, true, 'tick must not wait for the hello, or the next tick cannot time it out');
   t.now += 10_000;
   await relay.tick();
-  assert.deepEqual(events, [{ event: 'game-closed', how: 'lost' }]);
+  assert.deepEqual(events, [{ event: 'game-closed' }]);
 });
 
 test('a hello that cannot be sent ends the connect as a lost pipe', async () => {
@@ -622,7 +615,7 @@ test('a hello that cannot be sent ends the connect as a lost pipe', async () => 
   t.writable = false;
   assert.deepEqual(await relay.connect(), { state: 'closed' });
   assert.equal(t.closed, 1);
-  assert.deepEqual(events, [{ event: 'game-closed', how: 'lost' }]);
+  assert.deepEqual(events, [{ event: 'game-closed' }]);
 });
 
 test('a pipe whose send throws makes reply fail instead of throwing', async () => {

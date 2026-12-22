@@ -87,12 +87,19 @@ test('junk from a second client does not disturb the first', async () => {
   }
 });
 
-test('stand-in gate: refuse, takeover with replaced, and closing', async () => {
+test('stand-in gate: refuse, takeover with replaced, and the pipe closing', async () => {
   const game = await startFakeGame({});
   const a: JsonObject[] = [];
   const b: JsonObject[] = [];
   const ca = await connectGame({ path: game.path, onLine: (o) => a.push(o) });
-  const cb = await connectGame({ path: game.path, onLine: (o) => b.push(o) });
+  let closed = false;
+  const cb = await connectGame({
+    path: game.path,
+    onLine: (o) => b.push(o),
+    onClose: () => {
+      closed = true;
+    },
+  });
   try {
     ca.send({ type: 'hello', protocol: 1, name: 'first' });
     await until(() => game.pending());
@@ -110,7 +117,7 @@ test('stand-in gate: refuse, takeover with replaced, and closing', async () => {
     await until(() => a.some((l) => l.state === 'replaced'));
     await until(() => b.some((l) => l.state === 'allowed'));
     await game.close();
-    await until(() => b.some((l) => l.type === 'closing'));
+    await until(() => closed);
   } finally {
     ca.close();
     cb.close();

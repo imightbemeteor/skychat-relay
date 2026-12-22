@@ -128,10 +128,7 @@ export async function startFakeGame({ path: given, confirm = true, pid = 1000 }:
       server.close();
     },
     async close() {
-      for (const s of sockets) {
-        sendLine(s, { type: 'closing' });
-        s.end();
-      }
+      for (const s of sockets) s.end();
       await new Promise<void>((r) => server.close(() => r()));
     },
   };

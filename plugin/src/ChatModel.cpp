@@ -107,19 +107,20 @@ namespace ClaudeChat
 
   bool ChatModel::ConnectedLocked(int64_t now) const
   {
-    return _hasServer && !_disconnected && now - _lastPostAt < kSilenceMs;
+    return _hasPost && !_disconnected && now - _lastPostAt < kSilenceMs;
   }
 
-  std::string ChatModel::Post(const PostArgs& args)
+  void ChatModel::Post(const PostArgs& args)
   {
     // Parse outside the lock; a failure leaves doc null and the window draws plain text.
     std::string assistantText;
     std::shared_ptr<const Md::Document> doc;
     std::vector<std::string> options;
     if (args.role == "assistant") {
-      assistantText = Truncate(ToLatin1(args.text));
+      const auto source = Truncate(ToLatin1(args.text, true));
+      assistantText = ToLatin1(source);
       try {
-        if (auto parsed = Md::Parse(assistantText)) {
+        if (auto parsed = Md::Parse(source)) {
           doc = std::make_shared<const Md::Document>(std::move(*parsed));
         }
       } catch (...) {
@@ -133,15 +134,7 @@ namespace ClaudeChat
     std::scoped_lock lock{ _mutex };
     const auto now = _clock();
 
-    if (!_hasServer || (args.server != _server && !ConnectedLocked(now))) {
-      if (_hasServer && args.server != _server) {
-        _status = "ready"; // the old server's status says nothing about the new one
-      }
-      _hasServer = true;
-      _server = args.server;
-    } else if (args.server != _server) {
-      return _server; // another server's post: ignored entirely
-    }
+    _hasPost = true;
     _lastPostAt = now;
     _disconnected = false;
 
@@ -166,7 +159,6 @@ namespace ClaudeChat
       }
     }
     // Any other role: heartbeat and ackId only.
-    return _server;
   }
 
   void ChatModel::SetWindowOpen(bool open)

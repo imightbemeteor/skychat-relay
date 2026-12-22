@@ -139,7 +139,7 @@ namespace ClaudeChat::Window
     std::unordered_map<int, Measured> g_measured;
     MarkdownView g_markdown;
 
-    // Undoing the framework's pause and blur while typing (LockUndo.h). Render thread only: the
+    // Undoing the framework's blur while typing (LockUndo.h). Render thread only: the
     // HUD-element callback and the window's render both run inside the framework's frame.
     LockUndo g_lockUndo;
     int64_t g_hudElementId = 0; // kept, never unregistered: the window lives as long as the game
@@ -150,24 +150,15 @@ namespace ClaudeChat::Window
     std::uint64_t g_hudFrames = 0;
     std::uint64_t g_hudFramesAtRender = 0;
     bool g_hudSkippedLogged = false;
-    bool g_noMainLogged = false;
     bool g_noBlurManagerLogged = false;
     // What HudFrame saw before this frame's SetState.
     struct HudSample
     {
-      bool valid = false; // both singletons were there
-      bool freezeTime = false;
+      bool valid = false; // the blur manager was there
       std::uint32_t blurCount = 0;
     };
     HudSample g_hudSample;
-    // What the take took this stretch of typing; the give-back restores only that.
-    struct Taken
-    {
-      bool freeze = false;
-      bool blur = false;
-    };
-    Taken g_taken;
-    SKSEMenuFramework::Model::IsAnyBlockingWindowOpenedFuction g_isAnyBlockingWindowOpened = nullptr;
+    bool g_blurTaken = false; // the blur was taken this stretch of typing, so it is given back
 
     struct Actions
     {
@@ -183,8 +174,7 @@ namespace ClaudeChat::Window
       int decision = 0; // the request banner: 1 Allow, -1 Refuse, 0 neither clicked
     };
 
-    // Every framework export the DLL uses: AddWindow, RegisterHudElement,
-    // IsAnyBlockingWindowOpened, the framework's PushFont, and the export behind each ImGuiMCP::
+    // Every framework export the DLL uses: AddWindow, RegisterHudElement, the framework's PushFont, and the export behind each ImGuiMCP::
     // wrapper called below, in Look.cpp and in MarkdownView.cpp (see plugin/extern/README.md,
     // whose table must list the same names). The wrappers call their export without a null
     // check, so Install refuses to register the window unless all of them exist. Keep this list
@@ -256,7 +246,6 @@ namespace ClaudeChat::Window
       "ImDrawList_AddText_FontPtr",
       "ImDrawList_AddText_Vec2",
       "ImGuiIO_ClearInputKeys",
-      "IsAnyBlockingWindowOpened",
       "PushFont",
       "RegisterHudElement",
     };
@@ -382,11 +371,11 @@ namespace ClaudeChat::Window
       return changed;
     }
 
-    // Enter sends; Ctrl+Enter adds a line (in DrawWindow). Not Shift+Enter: Community Shaders
-    // (Effects 11 editor) and ENB open their menus on it, and CS then kept Enter's key-up from
-    // reaching the window, so Enter looked held. ImGui's multi-line box inserts '\n' on Enter and
-    // passes it through the char filter first, so the filter swallows it and marks the text for
-    // sending, on a fresh press only (OnNewlineChar). Later in the same InputTextMultiline call,
+    // Enter sends; Shift+Enter adds a line at the cursor, and Ctrl+Enter one at the end (Apply).
+    // Community Shaders opens its Effects 11 editor on Shift+Enter; KeyGuard keeps typed keys from
+    // it. ImGui's multi-line box inserts '\n' on Enter and passes it through the char filter first,
+    // so without Shift the filter swallows it and marks the text for sending. Both act on a fresh
+    // press only (OnNewlineChar). Later in the same InputTextMultiline call,
     // the frame's callback re-flows the text, then hands it over and empties the box's own buffer:
     // while the box is active ImGui ignores changes to ours. Called from inside the framework's
     // ImGui; must not throw.
@@ -400,7 +389,7 @@ namespace ClaudeChat::Window
         if (data->EventChar != '\n') {
           return 0;
         }
-        switch (OnNewlineChar(EnterPressed(true), EnterPressed(false))) {
+        switch (OnNewlineChar(EnterPressed(true), EnterPressed(false), im::IsKeyDown(im::ImGuiMod_Shift))) {
         case NewlineAction::Send:
           state->sendOnEnter = true;
           return 1; // discard the newline
@@ -1040,7 +1029,7 @@ namespace ClaudeChat::Window
     constexpr std::string_view kReadyStatus = "ready";
     constexpr const char* kSendIcon = "\xEF\x81\xA2"; // FontAwesome's arrow-up, U+F062, in the Icons face
     // The placeholders, naming the configured hotkey (HotkeyText); made in Install.
-    std::string g_typingHint = "Enter sends, Ctrl+Enter adds a line, Esc or Shift+F10 watches";
+    std::string g_typingHint = "Enter sends, Shift+Enter adds a line, Esc or Shift+F10 watches";
     std::string g_watchingHint = "Shift+F10 to type";
 
     // Measures in multiples of the body face's size, as for the history; "px" ones are pixels.
@@ -1211,7 +1200,7 @@ namespace ClaudeChat::Window
         im::SetKeyboardFocusHere(0); // takes effect a frame later, so it is repeated until the box is active
       }
       // EnterReturnsTrue: InputTextMultiline returns true for Ctrl+Enter, which adds a line,
-      // and a gamepad "validate", which sends. Plain Enter is handled in InputCallback.
+      // and a gamepad "validate", which sends. Enter and Shift+Enter are handled in InputCallback.
       // NoUndoRedo (spec section 6): ImGui 1.90.8 records each re-flow as an undo step and flushes
       // redo (InputTextReconcileUndoStateAfterUserCallback), so Ctrl+Z would re-wrap and stick.
       const im::ImGuiInputTextFlags flags = im::ImGuiInputTextFlags_EnterReturnsTrue |
@@ -1504,8 +1493,7 @@ namespace ClaudeChat::Window
     }
 
     // The framework pauses and blurs the game while a window that blocks user input is open; this
-    // window blocks it only while typing, and cancels the blur then (and the pause too, with
-    // kCancelPause on; it is off, so typing pauses). SKSE Menu
+    // window blocks it only while typing, and cancels the blur then but keeps the pause. SKSE Menu
     // Framework 3 does this each frame, in order (src/Hooks.cpp, src/GameLock.cpp):
     //   1. ImGui::NewFrame
     //   2. HudManager::Render: every HUD-element callback, so HudFrame below
@@ -1514,98 +1502,56 @@ namespace ClaudeChat::Window
     //      Main::freezeTime if its Freeze Time setting is on, and calls IncrementBlurCount once if
     //      its Blur Background setting is on; out of Locked it undoes only what it did.
     //   4. the windows' render functions, so RenderFrame
-    // HudFrame records the blur count and the freeze before SetState runs. The take
-    // (TakePauseAndBlur, in RenderFrame, after SetState) takes only what SetState put on this
-    // frame: a decrement only if the count rose, an unfreeze only if the freeze went from off to
-    // on. So with Blur Background off nothing is decremented (the count floors at 0, and the
+    // HudFrame records the blur count before SetState runs. The take (TakeBlur, in RenderFrame,
+    // after SetState) decrements only if the count rose this frame. So with Blur Background off nothing is decremented (the count floors at 0, and the
     // give-back would then leave a blur nothing removes), and if another framework window (such as
     // the F1 menu) locked first, nothing rose and nothing is taken: that window keeps its pause and
     // blur while ours types. The give-back (GiveBack, in HudFrame) runs before SetState unlocks,
     // on the first frame that is not typing, and restores only what was taken: the framework's
-    // decrement then cancels the increment. LockUndo decides when; g_taken says what.
+    // decrement then cancels the increment. LockUndo decides when; g_blurTaken says whether.
 
-    // Main and UIBlurManager are the game's own singletons (Address Library), not the
-    // framework's. A null one is logged once and the adjustment skipped.
-    template <class T>
-    T* GameSingleton(const char* name, bool& logged)
+    // The game's own singleton (Address Library), not the framework's. A null one is logged once
+    // and the adjustment skipped.
+    RE::UIBlurManager* BlurManager()
     {
-      auto* singleton = T::GetSingleton();
-      if (!singleton && !logged) {
-        logged = true;
-        spdlog::error("{} is not available; the framework's pause and blur are left alone (logged once)", name);
+      auto* singleton = RE::UIBlurManager::GetSingleton();
+      if (!singleton && !g_noBlurManagerLogged) {
+        g_noBlurManagerLogged = true;
+        spdlog::error("UIBlurManager is not available; the framework's blur is left alone (logged once)");
       }
       return singleton;
     }
 
-    // Main::freezeTime at the running game's offset. This build supports SE, AE and VR at once,
-    // so the fork's Main.h uses the VR layout (one event-sink base, freezeTime at 0x0E). On SE
-    // and AE, Main has a second event-sink base and freezeTime sits at 0x16. The framework uses
-    // GetRuntimeData(), which resolves the same way. Reading main->freezeTime directly read a
-    // byte of the second vtable pointer on AE: always false, so the freeze was never taken
-    // (found in game 2026-11-29: the log said "pause not set" while the world stood still).
-    bool& FreezeTime(RE::Main* a_main)
-    {
-      return REL::RelocateMember<bool>(a_main, 0x16, 0x0E);
-    }
-
-    // Whether typing also cancels the framework's pause. Off since 2026-11-29: tried in game,
-    // typing with the world frozen is fine, since Escape or the hotkey goes to watching and the
-    // game runs again; only the blur is unwanted. True brings back the unpaused typing that passed in game
-    // the same day (with the FreezeTime offset fix).
-    constexpr bool kCancelPause = false;
-
     // Called at the top of RenderFrame, after the framework's lock. Takes only the rise since
     // HudFrame's sample this frame; a missing sample (a null singleton) takes nothing.
-    void TakePauseAndBlur()
+    void TakeBlur()
     {
       if (!g_lockUndo.InWindow()) {
         return;
       }
-      auto* main = GameSingleton<RE::Main>("Main", g_noMainLogged);
-      auto* blur = GameSingleton<RE::UIBlurManager>("UIBlurManager", g_noBlurManagerLogged);
-      if constexpr (kCancelPause) {
-        if (main && g_hudSample.valid && !g_hudSample.freezeTime && FreezeTime(main)) {
-          FreezeTime(main) = false;
-          g_taken.freeze = true;
-        }
-      }
+      auto* blur = BlurManager();
       if (blur && g_hudSample.valid && blur->blurCount > g_hudSample.blurCount) {
         blur->DecrementBlurCount();
-        g_taken.blur = true;
-      }
-      if (g_taken.freeze || g_taken.blur) {
-        spdlog::info("Pause and blur cancelled (pause {}, blur {})",
-            g_taken.freeze ? "taken" : (kCancelPause ? "not set" : "left on"), g_taken.blur ? "taken" : "not added");
+        g_blurTaken = true;
+        spdlog::info("Blur cancelled");
       } else {
-        spdlog::info("Pause and blur not cancelled: the framework added neither this frame");
+        spdlog::info("Blur not cancelled: the framework added none this frame");
       }
     }
 
     // Called from HudFrame, before SetState, when LockUndo says typing has ended. The blur goes
-    // back if it was taken; the freeze goes back if it was taken and another framework window
-    // still blocks input (our flags already say not typing, so the export leaves ours out), since
-    // SetState then stays Locked and would not freeze again. Its later unlock clears the freeze.
-    // Always logs one line, so each "Pause and blur (not) cancelled" line at the start of a
-    // stretch of typing pairs with exactly one "Typing ended" line at its end.
+    // back if it was taken. Always logs one line, so each "Blur (not) cancelled" line at the start
+    // of a stretch of typing pairs with exactly one "Typing ended" line at its end.
     void GiveBack()
     {
-      const auto taken = g_taken;
-      g_taken = {};
       bool blurBack = false;
-      bool pauseBack = false;
-      if (taken.blur) {
-        if (auto* blur = GameSingleton<RE::UIBlurManager>("UIBlurManager", g_noBlurManagerLogged)) {
+      if (std::exchange(g_blurTaken, false)) {
+        if (auto* blur = BlurManager()) {
           blur->IncrementBlurCount();
           blurBack = true;
         }
       }
-      if (taken.freeze && g_isAnyBlockingWindowOpened && g_isAnyBlockingWindowOpened()) {
-        if (auto* main = GameSingleton<RE::Main>("Main", g_noMainLogged)) {
-          FreezeTime(main) = true;
-          pauseBack = true;
-        }
-      }
-      spdlog::info("Typing ended; gave back blur: {}, pause: {}", blurBack ? "yes" : "no", pauseBack ? "yes" : "no");
+      spdlog::info("Typing ended; gave back blur: {}", blurBack ? "yes" : "no");
     }
 
     void LogHudError(const char* what)
@@ -1632,10 +1578,8 @@ namespace ClaudeChat::Window
           GiveBack();
         }
         // After any give-back, so the sample is what SetState starts from.
-        auto* main = GameSingleton<RE::Main>("Main", g_noMainLogged);
-        auto* blur = GameSingleton<RE::UIBlurManager>("UIBlurManager", g_noBlurManagerLogged);
-        g_hudSample.valid = main && blur;
-        g_hudSample.freezeTime = main && FreezeTime(main);
+        const auto* blur = BlurManager();
+        g_hudSample.valid = blur != nullptr;
         g_hudSample.blurCount = blur ? blur->blurCount : 0;
       } catch (const std::exception& e) {
         LogHudError(e.what());
@@ -1653,13 +1597,13 @@ namespace ClaudeChat::Window
       // render after an open too.
       if (g_hudFrames == g_hudFramesAtRender && !g_hudSkippedLogged) {
         g_hudSkippedLogged = true;
-        spdlog::warn("HUD callback skipped: a frame rendered the chat window without it, so the pause and "
+        spdlog::warn("HUD callback skipped: a frame rendered the chat window without it, so the "
                      "blur taken and given back may drift out of balance (logged once)");
       }
       g_hudFramesAtRender = g_hudFrames;
       // First, before the mode logic: the framework has locked by now (see above), and a frame
       // that leaves typing below still counts as typing to SetState until the next frame.
-      TakePauseAndBlur();
+      TakeBlur();
       // The framework's flag, not our own bookkeeping, says whether the window is open; it stays
       // true while watching, where the reply is on screen and needs no notice.
       g_model->SetWindowOpen(g_window->IsOpen.load());
@@ -1763,22 +1707,14 @@ namespace ClaudeChat::Window
       spdlog::error("SKSE Menu Framework lacks export(s) RegisterHudElement; the chat window is not available");
       return false;
     }
-    using SKSEMenuFramework::Model::IsAnyBlockingWindowOpenedFuction;
-    const auto isAnyBlockingWindowOpened =
-        GetMenuFrameworkFunction<IsAnyBlockingWindowOpenedFuction>("IsAnyBlockingWindowOpened");
-    if (!isAnyBlockingWindowOpened) {
-      spdlog::error("SKSE Menu Framework lacks export(s) IsAnyBlockingWindowOpened; the chat window is not available");
-      return false;
-    }
     g_model = &model;
     g_link = &link;
     // A key that cannot switch from typing to watching (ToImGuiKey) is not offered for it.
-    g_typingHint = "Enter sends, Ctrl+Enter adds a line, " +
+    g_typingHint = "Enter sends, Shift+Enter adds a line, " +
                    (ToImGuiKey(hotkey.key) == im::ImGuiKey_None ? std::string{ "Esc" } : "Esc or " + HotkeyText(hotkey)) +
                    " watches";
     g_watchingHint = HotkeyText(hotkey) + " to type";
     g_hotkey = hotkey;
-    g_isAnyBlockingWindowOpened = isAnyBlockingWindowOpened;
     g_hotkeyKey = ToImGuiKey(hotkey.key);
     LoadPlacement();
     const auto window = addWindow(&Render);

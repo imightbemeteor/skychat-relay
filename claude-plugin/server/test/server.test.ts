@@ -127,7 +127,7 @@ test('watch prints one JSON line per event and exits after game-closed; --once e
     await until(() => w2.events.some((e) => e.event === 'allowed'));
     await game.close();
     assert.equal(await w2.exited, 0);
-    assert.deepEqual(w2.events.at(-1), { event: 'game-closed', how: 'closing' });
+    assert.deepEqual(w2.events.at(-1), { event: 'game-closed' });
   }));
 
 test('watch --once run again and again hands over every held event, one per run, none lost', () =>
@@ -159,6 +159,18 @@ test('the connect text says how to run the command with Monitor', () =>
     assert.match(r.text, /Monitor tool at the longest timeout it allows/);
     assert.match(r.text, /start it again when it expires/);
     assert.doesNotMatch(r.text, /persistent/i);
+  }));
+
+test('connect says the name the game shows, also when a later connect asks for another one', () =>
+  withServer(async ({ client, game }) => {
+    assert.match((await call(client, 'connect', { name: 'alpha' })).text, /^Name in the game: alpha$/m);
+    // still the same connection, so the game still shows the first name
+    assert.match((await call(client, 'connect', { name: 'beta' })).text, /^Name in the game: alpha$/m);
+    assert.equal(game.pending()?.name, 'alpha');
+    await call(client, 'disconnect');
+    await until(() => game.pending() === null);
+    assert.match((await call(client, 'connect')).text, /^Name in the game: beta$/m);
+    assert.equal(game.pending()?.name, 'beta');
   }));
 
 test('a name given to a later connect is shown in the game', () =>
@@ -221,7 +233,7 @@ test('end to end: message, reply, watcher restart loses and repeats nothing', ()
     );
   }));
 
-test('a crash of the game reaches watch as game-closed lost, and reply then fails', () =>
+test('a crash of the game reaches watch as game-closed, and reply then fails', () =>
   withServer(async ({ client, game, watchers }) => {
     const cmd = commandOf((await call(client, 'connect')).text);
     const w = startWatch(cmd, watchers);
@@ -230,7 +242,7 @@ test('a crash of the game reaches watch as game-closed lost, and reply then fail
     await until(() => w.events.some((e) => e.event === 'allowed'));
     game.crash();
     assert.equal(await w.exited, 0);
-    assert.deepEqual(w.events.at(-1), { event: 'game-closed', how: 'lost' });
+    assert.deepEqual(w.events.at(-1), { event: 'game-closed' });
     const r = await call(client, 'reply', { text: 'x' });
     assert.equal(r.isError, true);
     assert.match(r.text, /the game is not running/);

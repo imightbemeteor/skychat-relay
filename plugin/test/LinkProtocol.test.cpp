@@ -47,7 +47,6 @@ TEST_CASE("post parses role text options ackId")
   CHECK(p.text == "hi");
   CHECK(p.options == std::vector<std::string>{ "a", "b" });
   CHECK(p.ackId == 7);
-  CHECK(p.server.empty());
 
   const auto s = ParseClientLine(R"({"type":"post","role":"status","options":["only"],"ackId":"7"})");
   REQUIRE(s);
@@ -170,7 +169,6 @@ TEST_CASE("HelloLine names each state")
     CHECK(j["state"] == name);
     CHECK(j["gamePid"] == 4242);
   }
-  CHECK(ParseLine(ClosingLine())["type"] == "closing");
 }
 
 TEST_CASE("lines survive bad UTF-8 in text")

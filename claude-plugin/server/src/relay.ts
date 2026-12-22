@@ -2,7 +2,6 @@
 // queue and the delivery rules. No I/O of its own: the pipe is opened through the injected openGame,
 // and time comes from now() and tick().
 import type { GameConnection } from './gamepipe.ts';
-import { MAX_LINE } from './lines.ts';
 import type { OpenGame } from './owner.ts';
 import {
   codeOf,
@@ -27,6 +26,7 @@ const NO_REPLY_MS = 5 * 60_000;
 const NOT_LISTENING_MS = 10_000;
 const SEARCH_MS = 60_000;
 const HELLO_MS = 10_000;
+const MAX_REPLY_BYTES = 8000; // the window cuts a longer entry off (kMaxEntryBytes in ChatModel.h)
 const STATE_EVENTS = new Set<WatchEvent['event']>([
   'waiting',
   'allowed',
@@ -50,6 +50,7 @@ const REPLY_ERRORS: Record<Exclude<RelayState, 'allowed'>, string> = {
 export function createRelay({ now, openGame, name }: { now: () => number; openGame: OpenGame; name: string }) {
   let state: RelayState = 'none';
   let conn: GameConnection | null = null; // the current pipe
+  let shownName = name; // the name in the current pipe's hello, which the game shows
   let token = 0; // identifies the current pipe, so a late line or close from an old one is ignored
   let connecting: Promise<{ state: ConnectState }> | null = null; // the promise connect() returned, until it settles or disconnect() abandons it
   let opening: ReturnType<typeof attempt> | null = null; // the attempt behind it
@@ -163,12 +164,10 @@ export function createRelay({ now, openGame, name }: { now: () => number; openGa
       if (line.choice === true) event.choice = true;
       emit(event); // handed over now if a watcher is attached, which starts "Claude is working"
       if (state === 'allowed') post({ type: 'post', role: 'status', text: status(), ackId: id });
-    } else if (line.type === 'closing') {
-      end(mine, 'closing');
     }
   }
 
-  function end(mine: number, how: 'closing' | 'lost'): void {
+  function end(mine: number): void {
     if (mine !== token) return;
     drop();
     openedAt = null;
@@ -178,7 +177,7 @@ export function createRelay({ now, openGame, name }: { now: () => number; openGa
       firstHello(state);
       firstHello = null;
     }
-    emit({ event: 'game-closed', how });
+    emit({ event: 'game-closed' });
   }
 
   // Settles once the pipe is open and our hello is sent, or could not be. Its `hello` is the state, or a
@@ -197,7 +196,7 @@ export function createRelay({ now, openGame, name }: { now: () => number; openGa
         },
         onClose: () => {
           try {
-            end(mine, 'lost');
+            end(mine);
           } catch {
             /* never throw into the socket */
           }
@@ -233,8 +232,9 @@ export function createRelay({ now, openGame, name }: { now: () => number; openGa
     const hello = new Promise<ConnectState>((resolve) => {
       firstHello = resolve;
     });
+    shownName = name;
     if (!post({ type: 'hello', protocol: 1, name })) {
-      end(mine, 'lost');
+      end(mine);
       return { hello: state };
     }
     return { hello };
@@ -247,7 +247,10 @@ export function createRelay({ now, openGame, name }: { now: () => number; openGa
     if (nextName) name = nextName;
     if (connecting) return connecting;
     if (conn) return Promise.resolve({ state });
-    if (state !== 'searching') searchSince = now();
+    if (state !== 'searching') {
+      searchSince = now();
+      queue = queue.filter((held) => !STATE_EVENTS.has(held.event)); // news of the last connection would end the new watcher
+    }
     opening = attempt();
     const mine = opening
       .then(async ({ hello }) => ({ state: await hello }))
@@ -275,22 +278,23 @@ export function createRelay({ now, openGame, name }: { now: () => number; openGa
 
   function reply(text: string, { done = true, options }: { done?: boolean; options?: string[] } = {}): ReplyResult {
     if (state !== 'allowed') return { ok: false, error: REPLY_ERRORS[state] };
-    const object: AssistantPost = { type: 'post', role: 'assistant', text };
-    if (options !== undefined) object.options = options;
-    const bytes = Buffer.byteLength(JSON.stringify(object));
-    if (bytes > MAX_LINE) {
+    const bytes = Buffer.byteLength(text);
+    if (bytes > MAX_REPLY_BYTES) {
       return {
         ok: false,
-        error: `the reply is too long (${bytes} bytes; the limit for one reply is about 60000 bytes)`,
+        error: `the reply is too long (${bytes} bytes; the window shows up to ${MAX_REPLY_BYTES}). Send it as several replies, with done set to false on all but the last`,
       };
     }
+    const object: AssistantPost = { type: 'post', role: 'assistant', text };
+    if (options !== undefined) object.options = options;
     if (!post(object)) return { ok: false, error: REPLY_ERRORS.closed };
     workingSince = done ? null : now();
+    post({ type: 'post', role: 'status', text: status() }); // the working line goes with the reply, not at the next tick
     return { ok: true };
   }
 
   async function tick(): Promise<void> {
-    if (state === 'opening' && openedAt !== null && now() - openedAt >= HELLO_MS) end(token, 'lost'); // no hello: treat as a lost pipe
+    if (state === 'opening' && openedAt !== null && now() - openedAt >= HELLO_MS) end(token); // no hello: treat as a lost pipe
     if (state === 'allowed') post({ type: 'post', role: 'status', text: status() });
     if (state === 'searching' && searchSince !== null && !connecting) {
       if (now() - searchSince >= SEARCH_MS) {
@@ -322,5 +326,8 @@ export function createRelay({ now, openGame, name }: { now: () => number; openGa
     return () => detachWatcher(write);
   }
 
-  return { connect, disconnect, reply, tick, attachWatcher, status };
+  // The name the game shows for this session, or will show once a pipe is open.
+  const gameName = (): string => (conn ? shownName : name);
+
+  return { connect, disconnect, reply, tick, attachWatcher, status, gameName };
 }

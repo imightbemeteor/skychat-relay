@@ -84,7 +84,7 @@ Permission prompts for anything else Claude does stay in Claude Code. They are n
 1. Start the game, or the fake game (below). The order does not matter: if the game is not running yet, `connect` says so and keeps looking for it every 2 seconds for 60 seconds.
 2. In the session, run `/skyrim-chat:connect`, or say "connect to Skyrim". The session calls `connect`, starts the watcher with Monitor at the longest timeout, and starts it again each time the monitor expires.
 3. The chat window shows `A Claude session wants to connect: <name>` with Allow and Refuse. The name is the session's folder followed by "(Claude Code)", unless you ask for another name when you connect. If the window is closed, a HUD notice says "A Claude session wants to connect (Shift+F10 opens the chat window)". The buttons work while typing; while watching they are greyed out.
-4. Click **Allow**. The session sends one short reply, "connected", at once. This is deliberate: any permission prompt for the plugin's tools or the watcher shows up now, while you are at Claude Code, and not later while you are in the game.
+4. Click **Allow**. The session sends one short reply, "Connected to <name>", at once, with the same name as the banner. This is deliberate: any permission prompt for the plugin's tools or the watcher shows up now, while you are at Claude Code, and not later while you are in the game.
 
 The Allow belongs to that connection. A session keeps one connection open for as long as it is connected, so you see the banner once per connect. **Refuse** closes the connection, and the session tells you so and stops watching.
 
@@ -110,7 +110,7 @@ The connect command tells the session:
 1. In a terminal, from this folder: `node scripts/fake-game.ts`. It prints `[fake-game] pipe \\.\pipe\ClaudeChat.fake` and `[fake-game] listening`.
 2. In a session with the plugin loaded, run `/skyrim-chat:connect`.
 3. The fake game prints `[request] <name>` and `[fake-game] type /allow or /refuse`. Type `/allow`.
-4. Expect `[fake-game] allowed` and `[session] connected`, then `[status] ready` and `[assistant] connected`, in either order.
+4. Expect `[fake-game] allowed` and `[session] connected`, then `[status] ready` and `[assistant] Connected to <name>`, in either order.
 5. Type a line, such as `hello`. Expect `[status] Claude is working` and `[ack] 1`, then `[assistant] ...` with Claude's reply, then `[status] ready`.
 6. Run `/skyrim-chat:disconnect` in the session. About 10 seconds later the fake game prints `[no session] no heartbeat for 10 s`.
 
@@ -140,7 +140,8 @@ Each message you send also shows its own state: "sending", then "sent to session
 
 ### What it needs
 
-- Skyrim SE 1.6.1170 with SKSE and Address Library.
+- Skyrim SE 1.6.1170, the only version tested, with SKSE and Address Library. The plugin is also built for 1.5.97, other 1.6 versions and 1.7 (up to 1.7.104).
+- Skyrim VR: most likely not compatible, and the developers have no VR hardware to test with.
 - SKSE Menu Framework 3.x (Nexus mod 120352).
 
 If the framework is missing, the plugin logs one `Not active: SKSE Menu Framework not found` line and does nothing. If the pipe cannot be made, for example because another program holds the name, the window still opens and shows `no session connected`, and `ClaudeChat.log` has a `Not active: ...` line saying why.
@@ -159,12 +160,12 @@ This needs Visual Studio 2022, any edition (Build Tools is enough), with the "De
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1
 ```
 
-This copies the DLL, `ClaudeChat.ini` and the `Fonts` folder into `dist/Claude Chat Relay/SKSE/Plugins/` and prints each file's size and SHA256 (9 files: the DLL, the INI, five TTFs, the heading face's JSON and the OFL licence). It does not build. Build first.
+This copies the DLL, `ClaudeChat.ini` and the `Fonts` folder into `dist/Claude Chat Relay/SKSE/Plugins/` and prints each file's size and SHA256 (9 files: the DLL, the INI, five TTFs, the heading face's JSON and the OFL licence). It also copies the licence files into the mod's `Docs/Claude Chat Relay/`. It does not build. Build first.
 
 To make a zip that MO2 can install, run this from the repo after packaging (delete an older zip first):
 
 ```powershell
-& "$env:SystemRoot\System32\tar.exe" -a -c -f "dist\Claude Chat Relay-0.2.0.zip" -C "dist\Claude Chat Relay" SKSE
+& "$env:SystemRoot\System32\tar.exe" -a -c -f "dist\Claude Chat Relay-0.3.0.zip" -C "dist\Claude Chat Relay" SKSE Docs
 ```
 
 ### Install
@@ -173,27 +174,27 @@ To make a zip that MO2 can install, run this from the repo after packaging (dele
 2. Copy `dist/Claude Chat Relay` into the MO2 instance's `mods` folder, or install the zip through MO2 and name the mod `Claude Chat Relay`. Replacing an installed copy resets `ClaudeChat.ini`, so note a changed hotkey first.
 3. Refresh MO2 and enable the mod.
 
-It is a personal dev tool. Disable it before a Wabbajack compile. The plugin writes `ClaudeChat.log` to the SKSE log folder. It logs the pipe it serves, each connection (`Pipe connection N connected`, the `hello` with the session's name, Allow or Refuse, and why it closed), a `Mode: <from> -> <to> (<reason>)` line for each switch of the window, a `Pause and blur cancelled (...)` or `Pause and blur not cancelled: ...` line when typing starts, and a `Typing ended; gave back blur: yes/no, pause: yes/no` line when it ends. A `HUD callback skipped` warning (logged once) means the framework rendered the window on a frame without the HUD callback, so the pause and blur may drift out of balance.
+It is a personal dev tool. Disable it before a Wabbajack compile. The plugin writes `ClaudeChat.log` to the SKSE log folder. It logs the pipe it serves, each connection (`Pipe connection N connected`, the `hello` with the session's name, Allow or Refuse, and why it closed), a `Mode: <from> -> <to> (<reason>)` line for each switch of the window, a `Blur cancelled` or `Blur not cancelled: ...` line when typing starts, and a `Typing ended; gave back blur: yes/no` line when it ends. A `HUD callback skipped` warning (logged once) means the framework rendered the window on a frame without the HUD callback, so the blur may drift out of balance.
 
 ### Use
 
 The window looks like the Claude Code panel in VS Code (dark theme): your messages in rounded boxes with the time above them, Claude's replies down a timeline of dots, the prompt box at the bottom. The window background stays partly see-through (full when typing, 50% when watching).
 
 - The window has three modes: closed, typing and watching. Shift+F10 moves between them. Closed: it opens the window for typing. Typing: it switches to watching, on the key-up. Watching: it switches back to typing.
-- The prompt box is rounded, with a Claude-orange border while typing. When it is empty it shows a placeholder: "Enter sends, Ctrl+Enter adds a line, Esc or Shift+F10 watches" while typing, "Shift+F10 to type" while watching. Its toolbar, inside the bottom edge, has a chip naming the mode (`typing` or `watching`) and, on the right, the send button (an orange square with an up arrow; greyed out when the box is empty or while watching).
-- Typing: type in the box. Enter sends. Ctrl+Enter adds a line (at the end of the text). Holding Enter sends once. Not Shift+Enter: Community Shaders' Effects 11 editor and ENB open on it, and CS then swallowed Enter's key-up, so the window sent blank returns until it was closed. An empty Enter sends nothing and stays in typing. The send button does the same as Enter.
+- The prompt box is rounded, with a Claude-orange border while typing. When it is empty it shows a placeholder: "Enter sends, Shift+Enter adds a line, Esc or Shift+F10 watches" while typing, "Shift+F10 to type" while watching. Its toolbar, inside the bottom edge, has a chip naming the mode (`typing` or `watching`) and, on the right, the send button (an orange square with an up arrow; greyed out when the box is empty or while watching).
+- Typing: type in the box. Enter sends. Shift+Enter adds a line at the cursor; Ctrl+Enter adds one at the end of the text. Holding Enter sends once. Community Shaders' Effects 11 editor opens on Shift+Enter, but the key guard keeps typed keys from it. ENB also uses Shift+Enter and has not been tested with the chat: if its menu opens, use Ctrl+Enter. An empty Enter sends nothing and stays in typing. The send button does the same as Enter.
 - Long lines wrap in the box at word boundaries. ImGui 1.90.8 has no word wrap in its multi-line box, so the window puts a line break in place of a space (a soft break) and takes it back when the text is sent: Claude gets the text as typed. A word wider than the box is not broken. Undo is off in the box (`ImGuiInputTextFlags_NoUndoRedo`): ImGui 1.90.8 records each re-flow as an undo step, so Ctrl+Z would stick. Ctrl+Z does nothing.
 - Watching: the background drops to 50%, and the window keeps its size and layout: the box (with any draft in it) and the send button stay where they are, greyed out, there is no X, and the placeholder reads "Shift+F10 to type". The window takes no input. The game runs and has the keys, so you can play with the conversation visible.
 - Sending (Enter, the send button, an answer button, a gamepad validate or Resend) stays in typing, so the next message can follow at once. The game stays paused for as long as you are typing, waiting for a reply included.
 - Escape while typing switches to watching. It does not close the window. Escape while watching goes to the game, which opens its pause menu.
 - There are no Send and Close buttons. The title bar's X closes the window, from typing only. A draft you have typed is kept, through a close or a switch to watching, and typing picks up at its end.
-- Typing pauses the game (SKSE Menu Framework's Freeze Time, when that setting is on) but never blurs it; switching to watching (Escape or the hotkey) lets the game run again. The plugin undoes only the blur the framework puts on for its windows, and gives it back when typing ends. `kCancelPause` in `Window.cpp` (off) also undoes the pause, so the world keeps moving while you type; that passed in game on 2026-11-29 and was then turned off by preference. If the F1 menu locked first, the game stays paused and blurred while the chat types. If F1 opens while the chat types, the game is already paused, and F1's blur comes back when typing stops. If the framework's Freeze Time or Blur Background setting is off, nothing is left stuck.
+- Typing pauses the game (SKSE Menu Framework's Freeze Time, when that setting is on) but never blurs it; switching to watching (Escape or the hotkey) lets the game run again. The plugin undoes only the blur the framework puts on for its windows, and gives it back when typing ends. If the F1 menu locked first, the game stays paused and blurred while the chat types. If F1 opens while the chat types, the game is already paused, and F1's blur comes back when typing stops. If the framework's Freeze Time or Blur Background setting is off, nothing is left stuck.
 - While typing, the keyboard goes to the window and not to the game. Typed keys, mouse clicks and the mouse wheel are also kept from other mods that read the game's input directly, such as Wheeler. A Wheeler wheel that is already open stays on screen while you type, and its key does not close it until typing ends. The window does nothing if the console, or a game text box, has the keyboard.
 - Claude's replies are rendered as Markdown: headings, bold, italic, strikethrough, inline code, fenced code blocks (one colour, long lines clipped), nested bulleted and numbered lists, block quotes, rules and tables. Links show their text in link blue and are not clickable. Each reply is parsed once, when it arrives; if parsing fails the reply shows as plain text. Your own messages stay plain.
 - Answer buttons: when Claude's `reply` carries `options`, they appear as buttons under that reply while it is the last thing in the history. A click sends the option's text as your message, marks it chosen and disables the rest; that reply keeps its buttons, the chosen one marked, as a record. Sending anything else instead removes them: a reply nobody clicked shows no buttons once anything follows it, so only the latest reply's unanswered buttons show. A blank option (only spaces) is refused by the link server and, if one gets through, sends nothing. While watching they are greyed out; Shift+F10 to type, then click.
 - Fonts: the mod ships IBM Plex Sans (Regular, SemiBold, Italic) and IBM Plex Mono Regular in `SKSE/Plugins/Fonts`, with the SIL OFL 1.1 licence (`IBM-Plex-OFL.txt`) beside them, and a copy of Plex Sans SemiBold as `ClaudeChat-Heading` (40 px, set by its JSON) for headings. SKSE Menu Framework loads them at startup. A face that fails to load falls back (bold and headings to a brighter colour, italic to a dimmer one, prose to the game font). The log has a `Font <stem>: loaded` line per face when the window first opens.
 - The fonts have Latin-1 characters only, so typographic characters are mapped to plain stand-ins before parsing: em and en dashes to `-`, curly quotes to straight, `…` to `...`, arrows to `->` and `<-`, a check mark to `[x]`, bullets to `*`. Any other character outside Latin-1 shows as `?`.
-- While the status is `Claude is working`, the last line of the history shows a Claude-orange star, a verb and the seconds so far: Skyrim verbs ("Consulting the Greybeards...", "Haggling with Belethor...") and a few of Claude Code's own, shuffled each turn and changed every 6 seconds. The session sends `done: false` on a progress reply, so the status (and the line) stays until the reply that ends the turn. Other statuses show in the status banner (see above).
+- While the status is `Claude is working`, the last line of the history shows a Claude-orange star, a verb and the seconds so far: Skyrim verbs ("Consulting the Greybeards", "Stealing a sweetroll") and a few of Claude Code's own, shuffled each turn and changed every 6 seconds. The session sends `done: false` on a progress reply, so the status (and the line) stays until the reply that ends the turn. Other statuses show in the status banner (see above).
 - If a reply arrives while the window is closed, a HUD notice says "Claude replied".
 - When a session asks to connect, the Allow and Refuse banner shows above the prompt box (see "Connect and disconnect").
 - The window opens where you last left it, at the same size: its position and size are saved, once a move or resize settles, to `ClaudeChat.window.ini` in the SKSE log folder (next to `ClaudeChat.log`, outside the game's Data folder). If the screen is smaller than when it was saved, the window is fitted onto it. Delete the file to centre the window again.
@@ -224,7 +225,7 @@ What this protects against:
 - Other Windows users on the PC.
 - Anything that reaches devbench's event bus without being native code in the game: chat no longer goes through it.
 - A connection you did not see: each session must be allowed in the window, and this cannot be turned off.
-- A program that takes the pipe's name before the game starts and poses as the game: before a session sends anything, it asks Windows which program serves the pipe, and connects only if that is `SkyrimSE.exe` or `SkyrimVR.exe`. Otherwise the session reports `not-the-game` and stops. The check goes by the program's file name, so it does not stop a program that also names itself `SkyrimSE.exe`.
+- A program that takes the pipe's name before the game starts and poses as the game: before a session sends anything, it asks Windows which program serves the pipe, and connects only if that is `SkyrimSE.exe` or `SkyrimVR.exe`, run by your own Windows user. Otherwise the session reports `not-the-game` and stops. The check goes by the program's file name, so it does not stop a program run by your own user that also names itself `SkyrimSE.exe`.
 
 What it does not protect against:
 
@@ -261,3 +262,7 @@ It exits 1 if any of these fails:
 It also runs `npm audit`. `scripts/format.ps1` formats everything, with 2-space indentation. The clang tools need the "C++ Clang tools for Windows" component of Visual Studio 2022; PSScriptAnalyzer is downloaded into `.tools/` the first time.
 
 `git config blame.ignoreRevsFile .git-blame-ignore-revs` makes `git blame` skip the commit that only reformatted the code.
+
+## Licence
+
+GPL-3.0-or-later (`LICENSE`), with the additional permissions in `LICENSE-EXCEPTIONS.md`, which allow it to be linked with Skyrim. CommonLibSSE NG, which is built into the plugin, requires this. `THIRD-PARTY-NOTICES.txt` has the notices of the libraries in the DLL. Whoever gets the DLL must also be able to get the source it was built from.
