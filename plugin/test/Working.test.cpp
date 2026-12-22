@@ -5,26 +5,15 @@
 #include <set>
 #include <string>
 
-using ClaudeChat::kWorkingDotMs;
 using ClaudeChat::kWorkingVerbMs;
 using ClaudeChat::Working;
 using ClaudeChat::WorkingVerbCount;
 
-TEST_CASE("the working line is a verb, dots and the elapsed seconds")
+TEST_CASE("the working line is a verb and the elapsed seconds")
 {
   const auto parts = Working(12'345, 0);
   CHECK(!parts.verb.empty());
   CHECK(parts.seconds == "(12s)");
-}
-
-TEST_CASE("the dots cycle none, one, two, three, and the verb holds meanwhile")
-{
-  CHECK(Working(0, 3).dots.empty());
-  CHECK(Working(kWorkingDotMs, 3).dots == ".");
-  CHECK(Working(2 * kWorkingDotMs, 3).dots == "..");
-  CHECK(Working(3 * kWorkingDotMs, 3).dots == "...");
-  CHECK(Working(4 * kWorkingDotMs, 3).dots.empty());
-  CHECK(Working(0, 3).verb == Working(4 * kWorkingDotMs, 3).verb);
 }
 
 namespace
@@ -77,7 +66,7 @@ TEST_CASE("every verb is distinct, non-empty, printable ASCII")
   std::set<std::string> seen;
   for (std::size_t i = 0; i < WorkingVerbCount(); ++i) {
     const auto parts = Working(static_cast<int64_t>(i) * kWorkingVerbMs, 0);
-    const auto line = parts.verb + parts.dots + " " + parts.seconds;
+    const auto line = parts.verb + " " + parts.seconds;
     const auto& verb = parts.verb;
     CHECK(!verb.empty());
     for (const char c : line) {

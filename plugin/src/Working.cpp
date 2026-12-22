@@ -113,7 +113,6 @@ namespace ClaudeChat
     const auto verb = kVerbs[PassOrder(seed, step / kVerbs.size())[step % kVerbs.size()]];
     WorkingParts parts;
     parts.verb = verb;
-    parts.dots.assign(static_cast<std::size_t>((ms / kWorkingDotMs) % 4), '.');
     parts.seconds = "(" + std::to_string(ms / 1000) + "s)";
     return parts;
   }
