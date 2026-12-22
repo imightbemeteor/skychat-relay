@@ -159,7 +159,7 @@ This needs Visual Studio 2022, any edition (Build Tools is enough), with the "De
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1
 ```
 
-This copies the DLL, `ClaudeChat.ini` and the `Fonts` folder into `dist/Claude Chat Relay/SKSE/Plugins/` and prints each file's size and SHA256 (9 files: the DLL, the INI, five TTFs, the heading face's JSON and the OFL licence). It does not build. Build first.
+This copies the DLL, `ClaudeChat.ini` and the `Fonts` folder into `dist/Claude Chat Relay/SKSE/Plugins/` and prints each file's size and SHA256 (9 files: the DLL, the INI, five TTFs, the heading face's JSON and the OFL licence). It also copies the licence files into the mod's `Docs/Claude Chat Relay/`. It does not build. Build first.
 
 To make a zip that MO2 can install, run this from the repo after packaging (delete an older zip first):
 
@@ -261,3 +261,7 @@ It exits 1 if any of these fails:
 It also runs `npm audit`. `scripts/format.ps1` formats everything, with 2-space indentation. The clang tools need the "C++ Clang tools for Windows" component of Visual Studio 2022; PSScriptAnalyzer is downloaded into `.tools/` the first time.
 
 `git config blame.ignoreRevsFile .git-blame-ignore-revs` makes `git blame` skip the commit that only reformatted the code.
+
+## Licence
+
+GPL-3.0-or-later (`LICENSE`), with the additional permissions in `LICENSE-EXCEPTIONS.md`, which allow it to be linked with Skyrim. CommonLibSSE NG, which is built into the plugin, requires this. `THIRD-PARTY-NOTICES.txt` has the notices of the libraries in the DLL. Whoever gets the DLL must also be able to get the source it was built from.
