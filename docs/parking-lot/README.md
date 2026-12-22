@@ -14,3 +14,4 @@ This folder holds only open items. Once one is built or answered, add a `## Reso
 | Item | Type | Parked | Pick up when |
 |---|---|---|---|
 | [Make setup as easy as possible for people](2026-12-22-easiest-possible-setup.md) (fewer manual steps, a ready-made zip) | enhancement | 2026-12-22 | after the in-game test, before handing it to testers |
+| [Make the mod work with any LLM provider](2026-12-22-work-with-any-llm-provider.md) (a shared core, with LLM-specific extras on top) | idea | 2026-12-22 | 0.3.0 is merged, and before the setup is reworked |
