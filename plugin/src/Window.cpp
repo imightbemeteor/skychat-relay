@@ -371,11 +371,11 @@ namespace ClaudeChat::Window
       return changed;
     }
 
-    // Enter sends; Ctrl+Enter adds a line (in DrawWindow). Not Shift+Enter: Community Shaders
-    // (Effects 11 editor) and ENB open their menus on it, and CS then kept Enter's key-up from
-    // reaching the window, so Enter looked held. ImGui's multi-line box inserts '\n' on Enter and
-    // passes it through the char filter first, so the filter swallows it and marks the text for
-    // sending, on a fresh press only (OnNewlineChar). Later in the same InputTextMultiline call,
+    // Enter sends; Shift+Enter adds a line at the cursor, and Ctrl+Enter one at the end (Apply).
+    // Community Shaders opens its Effects 11 editor on Shift+Enter; KeyGuard keeps typed keys from
+    // it. ImGui's multi-line box inserts '\n' on Enter and passes it through the char filter first,
+    // so without Shift the filter swallows it and marks the text for sending. Both act on a fresh
+    // press only (OnNewlineChar). Later in the same InputTextMultiline call,
     // the frame's callback re-flows the text, then hands it over and empties the box's own buffer:
     // while the box is active ImGui ignores changes to ours. Called from inside the framework's
     // ImGui; must not throw.
@@ -389,7 +389,7 @@ namespace ClaudeChat::Window
         if (data->EventChar != '\n') {
           return 0;
         }
-        switch (OnNewlineChar(EnterPressed(true), EnterPressed(false))) {
+        switch (OnNewlineChar(EnterPressed(true), EnterPressed(false), im::IsKeyDown(im::ImGuiMod_Shift))) {
         case NewlineAction::Send:
           state->sendOnEnter = true;
           return 1; // discard the newline
@@ -1029,7 +1029,7 @@ namespace ClaudeChat::Window
     constexpr std::string_view kReadyStatus = "ready";
     constexpr const char* kSendIcon = "\xEF\x81\xA2"; // FontAwesome's arrow-up, U+F062, in the Icons face
     // The placeholders, naming the configured hotkey (HotkeyText); made in Install.
-    std::string g_typingHint = "Enter sends, Ctrl+Enter adds a line, Esc or Shift+F10 watches";
+    std::string g_typingHint = "Enter sends, Shift+Enter adds a line, Esc or Shift+F10 watches";
     std::string g_watchingHint = "Shift+F10 to type";
 
     // Measures in multiples of the body face's size, as for the history; "px" ones are pixels.
@@ -1200,7 +1200,7 @@ namespace ClaudeChat::Window
         im::SetKeyboardFocusHere(0); // takes effect a frame later, so it is repeated until the box is active
       }
       // EnterReturnsTrue: InputTextMultiline returns true for Ctrl+Enter, which adds a line,
-      // and a gamepad "validate", which sends. Plain Enter is handled in InputCallback.
+      // and a gamepad "validate", which sends. Enter and Shift+Enter are handled in InputCallback.
       // NoUndoRedo (spec section 6): ImGui 1.90.8 records each re-flow as an undo step and flushes
       // redo (InputTextReconcileUndoStateAfterUserCallback), so Ctrl+Z would re-wrap and stick.
       const im::ImGuiInputTextFlags flags = im::ImGuiInputTextFlags_EnterReturnsTrue |
@@ -1710,7 +1710,7 @@ namespace ClaudeChat::Window
     g_model = &model;
     g_link = &link;
     // A key that cannot switch from typing to watching (ToImGuiKey) is not offered for it.
-    g_typingHint = "Enter sends, Ctrl+Enter adds a line, " +
+    g_typingHint = "Enter sends, Shift+Enter adds a line, " +
                    (ToImGuiKey(hotkey.key) == im::ImGuiKey_None ? std::string{ "Esc" } : "Esc or " + HotkeyText(hotkey)) +
                    " watches";
     g_watchingHint = HotkeyText(hotkey) + " to type";
