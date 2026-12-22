@@ -164,7 +164,7 @@ This copies the DLL, `ClaudeChat.ini` and the `Fonts` folder into `dist/Claude C
 To make a zip that MO2 can install, run this from the repo after packaging (delete an older zip first):
 
 ```powershell
-& "$env:SystemRoot\System32\tar.exe" -a -c -f "dist\Claude Chat Relay-0.1.0.zip" -C "dist\Claude Chat Relay" SKSE
+& "$env:SystemRoot\System32\tar.exe" -a -c -f "dist\Claude Chat Relay-0.2.0.zip" -C "dist\Claude Chat Relay" SKSE
 ```
 
 ### Install
