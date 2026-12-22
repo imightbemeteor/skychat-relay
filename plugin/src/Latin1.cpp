@@ -126,7 +126,7 @@ namespace ClaudeChat
     }
   }
 
-  std::string ToLatin1(std::string_view utf8)
+  std::string ToLatin1(std::string_view utf8, bool keepGreaterEqual)
   {
     std::string out;
     out.reserve(utf8.size());
@@ -136,7 +136,8 @@ namespace ClaudeChat
         out += utf8[i++];
         continue;
       }
-      if (const char* r = Replacement(d.cp)) {
+      const bool keep = keepGreaterEqual && d.cp == 0x2265;
+      if (const char* r = keep ? nullptr : Replacement(d.cp)) {
         out += r;
       } else {
         out.append(utf8.substr(i, d.len));

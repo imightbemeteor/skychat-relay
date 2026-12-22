@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <cstdlib>
 
+#include "Latin1.h"
+
 namespace ClaudeChat::Md
 {
   namespace
@@ -99,8 +101,9 @@ namespace ClaudeChat::Md
         return &doc.blocks[cur].spans;
       }
 
-      void AddText(std::string_view t)
+      void AddText(std::string_view raw)
       {
+        const std::string t = ToLatin1(raw); // what had to wait for the parse
         if (t.empty()) return;
         if (inCode) {
           if (cur >= 0) doc.blocks[cur].code.append(t);
@@ -117,7 +120,7 @@ namespace ClaudeChat::Md
           }
         }
         Span s;
-        s.text = std::string(t);
+        s.text = t;
         s.bold = bold > 0;
         s.italic = italic > 0;
         s.strike = strike > 0;

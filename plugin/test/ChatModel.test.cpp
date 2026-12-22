@@ -403,3 +403,23 @@ TEST_CASE("Resend of a choice keeps choice")
   CHECK(again->choice);
   CHECK(again->text == "yes");
 }
+
+TEST_CASE("a greater-or-equal sign that starts a line is text, not a block quote")
+{
+  Fixture f;
+  // U+2265 in a paragraph, a list item, a code span and a code block, and in an option.
+  f.model.Post({ "assistant", "\xE2\x89\xA5 5 GB\n\n- \xE2\x89\xA5 60 fps\n\n`\xE2\x89\xA5 1`\n\n```\n\xE2\x89\xA5 2\n```\n",
+      std::nullopt, "A", { "\xE2\x89\xA5 5", "no" } });
+  const auto entry = f.model.Snapshot().entries.at(0);
+  REQUIRE(entry.doc);
+  const auto& blocks = entry.doc->blocks;
+  REQUIRE(blocks.size() == 4);
+  CHECK(blocks[0].quoteDepth == 0);
+  CHECK(blocks[0].spans.at(0).text == ">= 5 GB");
+  CHECK(blocks[1].quoteDepth == 0);
+  CHECK(blocks[1].spans.at(0).text == ">= 60 fps");
+  CHECK(blocks[2].spans.at(0).text == ">= 1");
+  CHECK(blocks[3].code.starts_with(">= 2"));
+  CHECK(entry.text.starts_with(">= 5 GB"));
+  CHECK(entry.options.at(0) == ">= 5");
+}

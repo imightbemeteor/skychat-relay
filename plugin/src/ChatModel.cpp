@@ -117,9 +117,10 @@ namespace ClaudeChat
     std::shared_ptr<const Md::Document> doc;
     std::vector<std::string> options;
     if (args.role == "assistant") {
-      assistantText = Truncate(ToLatin1(args.text));
+      const auto source = Truncate(ToLatin1(args.text, true));
+      assistantText = ToLatin1(source);
       try {
-        if (auto parsed = Md::Parse(assistantText)) {
+        if (auto parsed = Md::Parse(source)) {
           doc = std::make_shared<const Md::Document>(std::move(*parsed));
         }
       } catch (...) {
