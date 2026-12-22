@@ -1,0 +1,10 @@
+# Prose and generated files. The C++ side has clang-format.
+*.md
+docs/
+dist/
+.superpowers/
+.tools/
+package-lock.json
+plugin/build/
+plugin/vcpkg_installed/
+plugin/cmake/ports/

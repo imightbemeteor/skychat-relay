@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(ClaudeChat VERSION 0.1.0 LANGUAGES CXX)
+project(ClaudeChat VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -13,6 +13,12 @@ target_compile_options(claudechat_options INTERFACE
     /W4 /permissive- /Zc:preprocessor /Zc:__cplusplus /utf-8 /EHsc /external:W0)
 target_compile_definitions(claudechat_options INTERFACE
     WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+
+# MSVC's static analysis, for scripts/check.ps1 (the "analyze" preset). Our code only.
+option(CLAUDECHAT_ANALYZE "Build with /analyze, its warnings as errors" OFF)
+if(CLAUDECHAT_ANALYZE)
+    target_compile_options(claudechat_options INTERFACE /analyze /analyze:external- /WX)
+endif()
 
 # ---------------------------------------------------------------------------
 # claudechat_core: game-free logic (no CommonLibSSE, no ImGui), unit-tested.

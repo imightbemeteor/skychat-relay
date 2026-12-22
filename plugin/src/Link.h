@@ -8,38 +8,38 @@
 
 namespace ClaudeChat
 {
-	class PipeServer;  // Link.cpp: the pipe thread's state
+  class PipeServer; // Link.cpp: the pipe thread's state
 
-	// The plugin's side of the named pipe \\.\pipe\ClaudeChat.v1 (LinkProtocol.h). One pipe thread
-	// owns every pipe handle; the render thread reaches a connection only through Emit and
-	// ApplyDecision, which queue lines for that thread.
-	class Link
-	{
-	public:
-		// Reports whether the chat window is open right now (the framework's own flag). Must be safe
-		// to call from the pipe thread.
-		using WindowOpenFn = bool (*)();
+  // The plugin's side of the named pipe \\.\pipe\ClaudeChat.v1 (LinkProtocol.h). One pipe thread
+  // owns every pipe handle; the render thread reaches a connection only through Emit and
+  // ApplyDecision, which queue lines for that thread.
+  class Link
+  {
+  public:
+    // Reports whether the chat window is open right now (the framework's own flag). Must be safe
+    // to call from the pipe thread.
+    using WindowOpenFn = bool (*)();
 
-		// Makes the gate, creates the pipe (current user only, local clients only, failing if
-		// another process holds the name) and starts the pipe thread, which is never joined.
-		// Returns false (and logs) if the pipe could not be created; the gate is there either way.
-		// `model` must outlive the game. `hotkey` names the key in the request's HUD notice. Call
-		// once, at kPostLoad.
-		bool Install(ChatModel& model, WindowOpenFn windowOpen, const HotkeyConfig& hotkey);
+    // Makes the gate, creates the pipe (current user only, local clients only, failing if
+    // another process holds the name) and starts the pipe thread, which is never joined.
+    // Returns false (and logs) if the pipe could not be created; the gate is there either way.
+    // `model` must outlive the game. `hotkey` names the key in the request's HUD notice. Call
+    // once, at kPostLoad.
+    bool Install(ChatModel& model, WindowOpenFn windowOpen, const HotkeyConfig& hotkey);
 
-		// Sends msg to the allowed connection; does nothing when there is none. Any thread; never
-		// blocks on the pipe.
-		void Emit(const Outgoing& msg);
+    // Sends msg to the allowed connection; does nothing when there is none. Any thread; never
+    // blocks on the pipe.
+    void Emit(const Outgoing& msg);
 
-		// The window reads Pending() and decides through ApplyDecision. Valid once Install was called.
-		LinkGate& Gate();
+    // The window reads Pending() and decides through ApplyDecision. Valid once Install was called.
+    LinkGate& Gate();
 
-		// Gate().Decide(allow, expected), then queues its effects for the pipe thread. `expected` is the
-		// request the banner drew. Any thread; never blocks on the pipe.
-		void ApplyDecision(bool allow, LinkGate::Conn expected);
+    // Gate().Decide(allow, expected), then queues its effects for the pipe thread. `expected` is the
+    // request the banner drew. Any thread; never blocks on the pipe.
+    void ApplyDecision(bool allow, LinkGate::Conn expected);
 
-	private:
-		std::optional<LinkGate> _gate;
-		PipeServer* _server{ nullptr };  // null until the pipe exists; never freed
-	};
+  private:
+    std::optional<LinkGate> _gate;
+    PipeServer* _server{ nullptr }; // null until the pipe exists; never freed
+  };
 }

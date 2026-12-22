@@ -1,0 +1,19 @@
+# Used by scripts/check.ps1. Bug-finding checks only; layout and naming are not checked.
+# Left out, with the reason:
+#   easily-swappable-parameters  every (x, y, width, height) function trips it
+#   empty-catch                  catching everything is how this DLL keeps exceptions out of the game
+#   incorrect-roundings          ToU32 rounds as ImGui does, and must stay constexpr
+#   enum-size                    saves a few bytes at most
+#   unnecessary-value-param      wrong where clang cannot parse CommonLibSSE and so misses the std::move
+Checks: >
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  concurrency-*,
+  performance-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-empty-catch,
+  -bugprone-incorrect-roundings,
+  -performance-enum-size,
+  -performance-unnecessary-value-param
+HeaderFilterRegex: 'plugin[\\/]src[\\/]'

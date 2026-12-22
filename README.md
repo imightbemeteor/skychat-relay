@@ -25,15 +25,15 @@ Setting it up on another PC: see [SETUP.md](SETUP.md).
 - `plugin/` is the SKSE plugin `ClaudeChat.dll`. It draws the window and serves the named pipe `\\.\pipe\ClaudeChat.v1`. Only the current Windows user can open the pipe, and only from this PC. When a session connects, the window asks you to Allow or Refuse it. See "Game plugin" below.
 - `claude-plugin/` is a Claude Code plugin named `skyrim-chat`. It holds:
   - the link server, an MCP server named `link`. Claude Code starts one with each session that has the plugin enabled, and it lives as long as the session. It does nothing, and touches no pipe, until its `connect` tool is called. Its tools are `connect`, `reply` and `disconnect`.
-  - `server/src/watch.js`, the watcher. The session runs it with Claude Code's Monitor tool. It prints one JSON line for each thing the session must act on (waiting for Allow, allowed, refused, a game message, the game closed, the game not found, the pipe not served by Skyrim, replaced by another session, an error) and nothing else. Each line wakes Claude.
+  - `server/src/watch.ts`, the watcher. The session runs it with Claude Code's Monitor tool. It prints one JSON line for each thing the session must act on (waiting for Allow, allowed, refused, a game message, the game closed, the game not found, the pipe not served by Skyrim, replaced by another session, an error) and nothing else. Each line wakes Claude.
   - the commands `connect` and `disconnect`, which tell the session what to do.
-- `scripts/` holds the build and package scripts, and a fake game for trying the connection with Skyrim closed.
+- `scripts/` holds the build, package, format and check scripts, and a fake game for trying the connection with Skyrim closed.
 
 The game and the link server talk over the pipe in UTF-8 JSON, one object per line. The link server posts the session's status to the game every 2 seconds; that is also how the game knows a session is there.
 
 ## Prerequisites
 
-- Node 22 or newer.
+- Node 22.18 or newer (it runs the link server's TypeScript directly; there is no build step).
 - Claude Code, in the VS Code panel or a terminal. On Windows, Git Bash must be installed: Claude Code offers the Monitor tool there only when it is.
 - For the game side only: SKSE Menu Framework 3.x (Nexus mod 120352). devbench is not needed.
 
@@ -69,13 +69,13 @@ A plugin cannot give itself permission. Without allow rules, the first connect a
       "mcp__plugin_skyrim-chat_link__connect",
       "mcp__plugin_skyrim-chat_link__reply",
       "mcp__plugin_skyrim-chat_link__disconnect",
-      "Bash(node \"<path to this repo>/claude-plugin/server/src/watch.js\" *)"
+      "Bash(node \"<path to this repo>/claude-plugin/server/src/watch.ts\" *)"
     ]
   }
 }
 ```
 
-The first three are the link server's tools, under the name Claude Code gives a plugin's MCP tools. The last one is the watch command: the Monitor tool follows the same rules as Bash. `connect` prints the command as `node "<path>/watch.js" <pipe name> <token>`, with forward slashes in the path, so write the path that way. This exact rule form has not been tested against a prompt (the try-out ran without allow rules).
+The first three are the link server's tools, under the name Claude Code gives a plugin's MCP tools. The last one is the watch command: the Monitor tool follows the same rules as Bash. `connect` prints the command as `node "<path>/watch.ts" <pipe name> <token>`, with forward slashes in the path, so write the path that way. This exact rule form has not been tested against a prompt (the try-out ran without allow rules).
 
 Permission prompts for anything else Claude does stay in Claude Code. They are never answered from the game.
 
@@ -105,9 +105,9 @@ The connect command tells the session:
 
 ## Try it without the game
 
-`scripts/fake-game.mjs` stands in for Skyrim: it serves a pipe of its own, `\\.\pipe\ClaudeChat.fake`, prints what the session posts, and sends each line you type as a message from the chat window. A session uses the game's pipe only when Skyrim serves it, so the session must be pointed at the fake game: set the environment variable `CLAUDECHAT_PIPE` to `\\.\pipe\ClaudeChat.fake` where the session gets its environment (next to `CLAUDE_CODE_PLUGIN_DIRS`, see above), start a new session, and remove it again afterwards. With `CLAUDECHAT_PIPE` set, the session does not check which program serves the pipe.
+`scripts/fake-game.ts` stands in for Skyrim: it serves a pipe of its own, `\\.\pipe\ClaudeChat.fake`, prints what the session posts, and sends each line you type as a message from the chat window. A session uses the game's pipe only when Skyrim serves it, so the session must be pointed at the fake game: set the environment variable `CLAUDECHAT_PIPE` to `\\.\pipe\ClaudeChat.fake` where the session gets its environment (next to `CLAUDE_CODE_PLUGIN_DIRS`, see above), start a new session, and remove it again afterwards. With `CLAUDECHAT_PIPE` set, the session does not check which program serves the pipe.
 
-1. In a terminal, from this folder: `node scripts/fake-game.mjs`. It prints `[fake-game] pipe \\.\pipe\ClaudeChat.fake` and `[fake-game] listening`.
+1. In a terminal, from this folder: `node scripts/fake-game.ts`. It prints `[fake-game] pipe \\.\pipe\ClaudeChat.fake` and `[fake-game] listening`.
 2. In a session with the plugin loaded, run `/skyrim-chat:connect`.
 3. The fake game prints `[request] <name>` and `[fake-game] type /allow or /refuse`. Type `/allow`.
 4. Expect `[fake-game] allowed` and `[session] connected`, then `[status] ready` and `[assistant] connected`, in either order.
@@ -118,7 +118,7 @@ To see that nothing is lost while the watcher is not running, ask the session to
 
 To try the answer buttons, ask Claude to offer choices (the `reply` tool's optional `options`: 2 to 6 non-blank strings, each at most 80 characters). The fake game prints them as `[options] 1) ... | 2) ...`. Type `/choose N` to click the Nth option of the last reply: it sends that text as a message marked as a choice.
 
-Other things the fake game takes: `/refuse` refuses a waiting session, and `node scripts/fake-game.mjs --no-confirm` allows every session at once. That switch is for the fake game only; the game always waits for Allow. It prints a status only when it changes. Press Ctrl+C to stop it.
+Other things the fake game takes: `/refuse` refuses a waiting session, and `node scripts/fake-game.ts --no-confirm` allows every session at once. That switch is for the fake game only; the game always waits for Allow. It prints a status only when it changes. Press Ctrl+C to stop it.
 
 ## Status banner
 
@@ -151,7 +151,7 @@ If the framework is missing, the plugin logs one `Not active: SKSE Menu Framewor
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-plugin.ps1 -Test
 ```
 
-This needs Visual Studio 2022 Build Tools with the C++ workload. The first build is long, because it builds CommonLibSSE-NG through vcpkg. A long checkout path breaks that build. Keep the repo in a short path, or map one with `subst`. The result is `plugin/build/release/ClaudeChat.dll`.
+This needs Visual Studio 2022, any edition (Build Tools is enough), with the "Desktop development with C++" workload, including its CMake tools and vcpkg. A newer Visual Studio may be installed too; the script does not use it. The first build is long, because it builds CommonLibSSE-NG through vcpkg. A long checkout path breaks that build. Keep the repo in a short path, or map one with `subst`. The result is `plugin/build/release/ClaudeChat.dll`.
 
 ### Package
 
@@ -164,7 +164,7 @@ This copies the DLL, `ClaudeChat.ini` and the `Fonts` folder into `dist/Claude C
 To make a zip that MO2 can install, run this from the repo after packaging (delete an older zip first):
 
 ```powershell
-& "$env:SystemRoot\System32\tar.exe" -a -c -f "dist\Claude Chat Relay-0.1.0.zip" -C "dist\Claude Chat Relay" SKSE
+& "$env:SystemRoot\System32\tar.exe" -a -c -f "dist\Claude Chat Relay-0.2.0.zip" -C "dist\Claude Chat Relay" SKSE
 ```
 
 ### Install
@@ -242,3 +242,22 @@ npm test
 ```
 
 The game plugin's unit tests run with the build (`-Test`, above).
+
+Before a release, run every check at once (about a minute once the plugin has been built):
+
+```powershell
+npm install   # once, in the repo's root: TypeScript, ESLint and Prettier
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1
+```
+
+It exits 1 if any of these fails:
+
+| | C++ | TypeScript | PowerShell |
+| --- | --- | --- | --- |
+| Formatting | clang-format (`plugin/.clang-format`) | Prettier (`.prettierrc.json`) | PSScriptAnalyzer (`PSScriptAnalyzerSettings.psd1`) |
+| Linting | clang-tidy (`plugin/.clang-tidy`) and MSVC's `/analyze` | `tsc` (`tsconfig.json`) and ESLint (`eslint.config.js`) | PSScriptAnalyzer |
+| Tests | Catch2, for everything that does not need the game | `node:test`, with a lower limit on coverage | none of their own |
+
+It also runs `npm audit`. `scripts/format.ps1` formats everything, with 2-space indentation. The clang tools need the "C++ Clang tools for Windows" component of Visual Studio 2022; PSScriptAnalyzer is downloaded into `.tools/` the first time.
+
+`git config blame.ignoreRevsFile .git-blame-ignore-revs` makes `git blame` skip the commit that only reformatted the code.

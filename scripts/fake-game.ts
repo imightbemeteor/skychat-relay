@@ -6,34 +6,37 @@
 //   /choose N          picks the Nth option of the last assistant line (sent as a choice)
 // Closing stdin exits.
 import readline from 'node:readline';
-import { startFakeGame } from '../claude-plugin/server/test/fake-game-pipe.js';
+import { codeOf, messageOf } from '../claude-plugin/server/src/protocol.ts';
+import { startFakeGame, type FakeGame } from '../claude-plugin/server/test/fake-game-pipe.ts';
 
 const PIPE = process.env.CLAUDECHAT_PIPE || '\\\\.\\pipe\\ClaudeChat.fake';
 const SILENCE_MS = 10_000;
 const confirm = !process.argv.includes('--no-confirm');
 
-const out = (line) => process.stdout.write(`${line}\n`);
+const out = (line: string) => process.stdout.write(`${line}\n`);
 
-let fake;
+let fake: FakeGame;
 try {
   fake = await startFakeGame({ path: PIPE, confirm });
 } catch (e) {
-  if (e.code === 'EADDRINUSE') {
-    console.error(`The pipe ${PIPE} is already in use. Another fake game may be running; stop it, or whatever holds the pipe.`);
+  if (codeOf(e) === 'EADDRINUSE') {
+    console.error(
+      `The pipe ${PIPE} is already in use. Another fake game may be running; stop it, or whatever holds the pipe.`,
+    );
   } else {
-    console.error(`Cannot start the fake game: ${e.message}`);
+    console.error(`Cannot start the fake game: ${messageOf(e)}`);
   }
   process.exit(1);
 }
 out(`[fake-game] pipe ${PIPE}`);
 out('[fake-game] listening');
 
-let lastStatus = null;
+let lastStatus: string | null = null;
 let connected = false;
 let lastBeat = 0;
 let seen = 0;
-let announcedRequest = null;
-let options = [];
+let announcedRequest: string | null = null;
+let options: string[] = [];
 
 function poll() {
   const request = fake.pending();
@@ -46,8 +49,8 @@ function poll() {
       out('[fake-game] type /allow or /refuse');
     }
   }
-  while (seen < fake.posts.length) {
-    const post = fake.posts[seen++];
+  for (const post of fake.posts.slice(seen)) {
+    seen += 1;
     lastBeat = Date.now();
     if (!connected) {
       connected = true;
@@ -60,7 +63,7 @@ function poll() {
       }
     } else if (post.role === 'assistant') {
       out(`[assistant] ${post.text}`);
-      options = Array.isArray(post.options) ? post.options : [];
+      options = post.options ?? [];
       if (options.length) out(`[options] ${options.map((o, i) => `${i + 1}) ${o}`).join(' | ')}`);
     }
     if (post.ackId !== undefined) out(`[ack] ${post.ackId}`);
@@ -79,24 +82,26 @@ rl.on('line', (line) => {
   if (!text) return;
   if (text === '/allow' || text === '/refuse') {
     if (!fake.pending()) out('[fake-game] no request is waiting');
-    else if (text === '/allow') { fake.allow(); out('[fake-game] allowed'); }
-    else { fake.refuse(); out('[fake-game] refused'); }
+    else if (text === '/allow') {
+      fake.allow();
+      out('[fake-game] allowed');
+    } else {
+      fake.refuse();
+      out('[fake-game] refused');
+    }
     return;
   }
   const choose = /^\/choose\s+(\S+)$/.exec(text);
   if (choose) {
-    const n = Number(choose[1]);
-    if (!Number.isInteger(n) || n < 1 || n > options.length) {
-      out(`[fake-game] no option ${choose[1]}`);
-    } else {
-      fake.emit(options[n - 1], { choice: true });
-    }
+    const wanted = choose[1] ?? '';
+    const option = options[Number(wanted) - 1];
+    if (option === undefined) out(`[fake-game] no option ${wanted}`);
+    else fake.emit(option, { choice: true });
     return;
   }
   fake.emit(line);
 });
-rl.on('close', async () => {
+rl.on('close', () => {
   clearInterval(timer);
-  await fake.close();
-  process.exit(0);
+  void fake.close().then(() => process.exit(0));
 });

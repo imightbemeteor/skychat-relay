@@ -22,7 +22,7 @@ Claude: don't assume any path in this file or in the README; `<path to this repo
 
 Check each of these, and report what's missing before going on:
 
-- **Node 22 or newer:** `node -v`.
+- **Node 22.18 or newer:** `node -v`. An older one cannot run the link server, which is TypeScript that Node runs directly.
 - **Claude Code:** `claude --version` in a terminal, or the Claude Code extension's version in VS Code's Extensions view. Loading the plugin by path in the VS Code panel needs v2.1.280 or later.
 - **Git Bash** (part of Git for Windows): `git --version`. On Windows, Claude Code offers the Monitor tool, which the chat's watcher runs in, only when Git Bash is installed.
 - **Skyrim SE 1.6.1170 with SKSE.**
@@ -91,7 +91,7 @@ Use this only if the plugin cannot be loaded by its path in a VS Code panel sess
      "mcpServers": {
        "link": {
          "command": "node",
-         "args": ["<path to this repo>/claude-plugin/server/src/index.js"]
+         "args": ["<path to this repo>/claude-plugin/server/src/index.ts"]
        }
      }
    }
@@ -116,14 +116,14 @@ Add the rules to the `permissions` block of `~/.claude/settings.json` (every pro
       "mcp__plugin_skyrim-chat_link__connect",
       "mcp__plugin_skyrim-chat_link__reply",
       "mcp__plugin_skyrim-chat_link__disconnect",
-      "Bash(node \"<path to this repo>/claude-plugin/server/src/watch.js\" *)"
+      "Bash(node \"<path to this repo>/claude-plugin/server/src/watch.ts\" *)"
     ]
   }
 }
 ```
 
 - The first three are the link server's tools. Claude Code names a plugin's MCP tools `mcp__plugin_<plugin>_<server>__<tool>`. With the fallback above, use `mcp__link__connect`, `mcp__link__reply` and `mcp__link__disconnect` instead (the plugin names were confirmed in the try-out; the fallback names were not tried).
-- The last one is the watch command that `connect` hands the session. The Monitor tool follows the same permission rules as Bash, so a Bash rule covers it. `connect` prints the command as `node "<path>/watch.js" <pipe name> <token>`, with forward slashes in the path, so write the path that way. This exact rule form has not been tested against a prompt (the try-out ran without allow rules).
+- The last one is the watch command that `connect` hands the session. The Monitor tool follows the same permission rules as Bash, so a Bash rule covers it. `connect` prints the command as `node "<path>/watch.ts" <pipe name> <token>`, with forward slashes in the path, so write the path that way. This exact rule form has not been tested against a prompt (the try-out ran without allow rules).
 
 Permission prompts for anything else Claude does stay in Claude Code. They are never answered from the game.
 
@@ -140,7 +140,7 @@ Build output isn't committed (`dist/` is ignored), so get `Claude Chat Relay` on
    - Folder: copy `Claude Chat Relay` into `mods\`.
 3. **Last resort: build it.**
    - Run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-plugin.ps1 -Test`, then `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1`, then copy `dist\Claude Chat Relay` into `mods\`.
-   - This needs Visual Studio 2022 Build Tools with the C++ workload.
+   - This needs Visual Studio 2022, any edition (Build Tools is enough), with the "Desktop development with C++" workload, including its CMake tools and vcpkg. A newer Visual Studio may be installed too; the script does not use it.
    - The first build compiles CommonLibSSE-NG through vcpkg and takes a long time.
    - Keep the repo in a short path; a long one breaks that build.
 
@@ -159,7 +159,7 @@ It's a personal dev tool, so disable `Claude Chat Relay` before any Wabbajack co
 
 The fake game serves a pipe of its own, `\\.\pipe\ClaudeChat.fake`. A session uses the game's pipe only when Skyrim serves it, so point the session at the fake game first: add `CLAUDECHAT_PIPE` with the value `\\.\pipe\ClaudeChat.fake` where you set `CLAUDE_CODE_PLUGIN_DIRS` (step 3; in JSON each backslash is doubled), and start a new session. Remove it again before connecting to the real game.
 
-1. **A terminal**, in the repo: `node scripts/fake-game.mjs`. It prints `[fake-game] pipe \\.\pipe\ClaudeChat.fake` and `[fake-game] listening`.
+1. **A terminal**, in the repo: `node scripts/fake-game.ts`. It prints `[fake-game] pipe \\.\pipe\ClaudeChat.fake` and `[fake-game] listening`.
 2. **The session** (with the plugin loaded, step 3): run `/skyrim-chat:connect`, or with the fallback, ask it to follow `connect.md`.
 3. **The fake game** prints `[request] <name>` and `[fake-game] type /allow or /refuse`. Type `/allow`.
    - Right: `[fake-game] allowed` and `[session] connected`, then `[status] ready` and `[assistant] connected`, in either order.

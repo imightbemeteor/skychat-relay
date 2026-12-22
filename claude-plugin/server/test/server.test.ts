@@ -1,35 +1,36 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import net from 'node:net';
-import { startFakeGame } from './fake-game-pipe.js';
+import type { JsonObject } from '../src/protocol.ts';
+import { startFakeGame, type FakeGame } from './fake-game-pipe.ts';
+import { sleep, until } from './helpers.ts';
 
 function bashOnPath() {
   return spawnSync('bash', ['-c', 'true'], { stdio: 'ignore' }).status === 0;
 }
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function until(fn, ms = 8000) {
-  const end = Date.now() + ms;
-  for (;;) {
-    const v = fn();
-    if (v) return v;
-    if (Date.now() > end) throw new Error('timed out waiting');
-    await sleep(25);
-  }
+interface Watch {
+  child: ChildProcess;
+}
+interface Context {
+  client: Client;
+  game: FakeGame;
+  watchers: Watch[];
 }
 
-async function withServer(fn, { confirm = true, start = true } = {}) {
+async function withServer(fn: (context: Context) => Promise<void>, { confirm = true } = {}) {
   const game = await startFakeGame({ confirm });
   const client = new Client({ name: 'test', version: '0' }, { capabilities: {} });
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: ['src/index.js'],
-    env: { ...process.env, CLAUDECHAT_PIPE: game.path },
+    args: ['src/index.ts'],
+    env: { ...(process.env as Record<string, string>), CLAUDECHAT_PIPE: game.path },
     stderr: 'ignore',
   });
-  const watchers = [];
+  const watchers: Watch[] = [];
   try {
     await client.connect(transport);
     await fn({ client, game, watchers });
@@ -40,26 +41,32 @@ async function withServer(fn, { confirm = true, start = true } = {}) {
   }
 }
 
-const call = async (client, name, args = {}) => {
-  const r = await client.callTool({ name, arguments: args });
-  return { isError: r.isError === true, text: r.content.map((c) => c.text).join('\n') };
+const call = async (client: Client, name: string, args: JsonObject = {}) => {
+  const r = CallToolResultSchema.parse(await client.callTool({ name, arguments: args }));
+  return { isError: r.isError === true, text: r.content.map((c) => (c.type === 'text' ? c.text : '')).join('\n') };
 };
-const commandOf = (text) => {
+const commandOf = (text: string) => {
   const m = text.match(/^node "([^"\\]+)" (ClaudeChat\.watch\.[0-9a-f]{12}) ([0-9a-f]{32})$/m);
   assert.ok(m, `command in: ${text}`);
   assert.ok(!m[0].includes('\\'), `no backslash in: ${m[0]}`);
-  return { file: m[1], pipe: m[2], path: '\\\\.\\pipe\\' + m[2], token: m[3], line: m[0] };
+  const [line, file = '', pipe = '', token = ''] = m;
+  return { file, pipe, path: '\\\\.\\pipe\\' + pipe, token, line };
 };
-function startWatch(cmd, watchers, extra = []) {
-  const child = spawn(process.execPath, [cmd.file, ...extra, cmd.pipe, cmd.token], { stdio: ['ignore', 'pipe', 'ignore'] });
-  const events = [];
-  let buf = '';
-  child.stdout.on('data', (d) => {
-    buf += d;
-    let i;
-    while ((i = buf.indexOf('\n')) >= 0) { events.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); }
+function startWatch(cmd: ReturnType<typeof commandOf>, watchers: Watch[], extra: string[] = []) {
+  const child = spawn(process.execPath, [cmd.file, ...extra, cmd.pipe, cmd.token], {
+    stdio: ['ignore', 'pipe', 'ignore'],
   });
-  const exited = new Promise((r) => child.on('close', (code) => r(code)));
+  const events: JsonObject[] = [];
+  let buf = '';
+  child.stdout.on('data', (d: Buffer) => {
+    buf += String(d);
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      events.push(JSON.parse(buf.slice(0, i)) as JsonObject);
+      buf = buf.slice(i + 1);
+    }
+  });
+  const exited = new Promise<number | null>((r) => child.on('close', (code) => r(code)));
   const w = { child, events, exited };
   watchers.push(w);
   return w;
@@ -70,8 +77,8 @@ test('with no tool call the server opens no pipe and lists exactly connect, repl
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map((t) => t.name).sort(), ['connect', 'disconnect', 'reply']);
     const caps = client.getServerCapabilities();
-    assert.equal(caps.experimental, undefined);
-    assert.equal(client.getServerVersion().name, 'link');
+    assert.equal(caps?.experimental, undefined);
+    assert.equal(client.getServerVersion()?.name, 'link');
     await sleep(300);
     assert.equal(game.connections(), 0);
   }));
@@ -82,9 +89,9 @@ test('connect returns the state and the exact watch command', () =>
     assert.equal(r.isError, false);
     assert.match(r.text, /waiting/i);
     const cmd = commandOf(r.text);
-    assert.ok(cmd.file.endsWith('watch.js'));
-    assert.match(cmd.file, /^([A-Za-z]:)?\/.*\/watch\.js$/);
-    assert.equal(game.pending().name.endsWith('(Claude Code)'), true);
+    assert.ok(cmd.file.endsWith('watch.ts'));
+    assert.match(cmd.file, /^([A-Za-z]:)?\/.*\/watch\.ts$/);
+    assert.equal(game.pending()?.name.endsWith('(Claude Code)'), true);
     // again while connected: same command, still one game connection
     const again = commandOf((await call(client, 'connect')).text);
     assert.equal(again.line, cmd.line);
@@ -94,14 +101,19 @@ test('connect returns the state and the exact watch command', () =>
 test('the returned command line, run through Git Bash, attaches and receives an event', { skip: !bashOnPath() }, () =>
   withServer(async ({ client, watchers }) => {
     const cmd = commandOf((await call(client, 'connect')).text);
-    const child = spawn('bash', ['-c', cmd.line.replace('watch.js" ', 'watch.js" --once ')], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const child = spawn('bash', ['-c', cmd.line.replace('watch.ts" ', 'watch.ts" --once ')], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
     watchers.push({ child });
     let out = '';
-    child.stdout.on('data', (d) => { out += d; });
-    const code = await new Promise((r) => child.on('close', r));
+    child.stdout.on('data', (d: Buffer) => {
+      out += String(d);
+    });
+    const code = await new Promise<unknown>((r) => child.on('close', r));
     assert.equal(code, 0);
-    assert.deepEqual(JSON.parse(out.trim().split('\n')[0]), { event: 'waiting' });
-  }));
+    assert.deepEqual(JSON.parse(out.trim().split('\n')[0] ?? ''), { event: 'waiting' });
+  }),
+);
 
 test('watch prints one JSON line per event and exits after game-closed; --once exits after one event', () =>
   withServer(async ({ client, game, watchers }) => {
@@ -127,12 +139,12 @@ test('watch --once run again and again hands over every held event, one per run,
     game.emit('one');
     game.emit('two');
     await until(() => game.posts.filter((p) => p.ackId !== undefined).length === 2);
-    const got = [];
+    const got: JsonObject[] = [];
     for (let i = 0; i < 3; i++) {
       const w = startWatch(cmd, watchers, ['--once']);
       assert.equal(await w.exited, 0);
       assert.equal(w.events.length, 1);
-      got.push(w.events[0]);
+      got.push(...w.events);
     }
     assert.deepEqual(got, [
       { event: 'allowed' },
@@ -153,12 +165,12 @@ test('a name given to a later connect is shown in the game', () =>
   withServer(async ({ client, game }) => {
     await call(client, 'connect', { name: 'alpha' });
     await until(() => game.pending());
-    assert.equal(game.pending().name, 'alpha');
+    assert.equal(game.pending()?.name, 'alpha');
     await call(client, 'disconnect');
     await until(() => game.pending() === null);
     await call(client, 'connect', { name: 'beta' });
     await until(() => game.pending());
-    assert.equal(game.pending().name, 'beta');
+    assert.equal(game.pending()?.name, 'beta');
   }));
 
 test('a watcher without the right token receives nothing and is closed', () =>
@@ -166,11 +178,13 @@ test('a watcher without the right token receives nothing and is closed', () =>
     const cmd = commandOf((await call(client, 'connect')).text);
     const s = net.connect(cmd.path);
     let got = '';
-    s.on('data', (d) => { got += d; });
+    s.on('data', (d: Buffer) => {
+      got += String(d);
+    });
     s.on('error', () => {});
-    await new Promise((r) => s.once('connect', r));
+    await new Promise<unknown>((r) => s.once('connect', r));
     s.write('{"token":"wrong"}\n');
-    await new Promise((r) => s.once('close', r));
+    await new Promise<unknown>((r) => s.once('close', r));
     assert.equal(got, '');
   }));
 
@@ -188,7 +202,7 @@ test('end to end: message, reply, watcher restart loses and repeats nothing', ()
     const r = await call(client, 'reply', { text: 'hi there', options: ['a', 'b'] });
     assert.equal(r.isError, false);
     await until(() => game.posts.some((p) => p.role === 'assistant' && p.text === 'hi there'));
-    assert.deepEqual(game.posts.find((p) => p.text === 'hi there').options, ['a', 'b']);
+    assert.deepEqual(game.posts.find((p) => p.text === 'hi there')?.options, ['a', 'b']);
 
     w.child.kill();
     await w.exited;
@@ -198,10 +212,13 @@ test('end to end: message, reply, watcher restart loses and repeats nothing', ()
     const w2 = startWatch(cmd, watchers);
     await until(() => w2.events.filter((e) => e.event === 'message').length >= 2);
     await sleep(200);
-    assert.deepEqual(w2.events.filter((e) => e.event === 'message'), [
-      { event: 'message', id: 2, text: 'two' },
-      { event: 'message', id: 3, text: 'three' },
-    ]);
+    assert.deepEqual(
+      w2.events.filter((e) => e.event === 'message'),
+      [
+        { event: 'message', id: 2, text: 'two' },
+        { event: 'message', id: 3, text: 'three' },
+      ],
+    );
   }));
 
 test('a crash of the game reaches watch as game-closed lost, and reply then fails', () =>
@@ -242,22 +259,39 @@ test('disconnect sends bye and ends the watcher', () =>
 
 test('the server exits and leaves the game when its stdin closes after connect', async () => {
   const game = await startFakeGame({});
-  const child = spawn(process.execPath, ['src/index.js'], { env: { ...process.env, CLAUDECHAT_PIPE: game.path }, stdio: ['pipe', 'pipe', 'ignore'] });
-  const exited = new Promise((r) => child.on('exit', r));
-  const seen = [];
-  child.stdout.on('data', (d) => seen.push(String(d)));
-  const rpc = (o) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n');
+  const child = spawn(process.execPath, ['src/index.ts'], {
+    env: { ...process.env, CLAUDECHAT_PIPE: game.path },
+    stdio: ['pipe', 'pipe', 'ignore'],
+  });
+  const exited = new Promise<number | null>((r) => child.on('exit', r));
+  let seen = '';
+  child.stdout.on('data', (d: Buffer) => {
+    seen += String(d);
+  });
+  const rpc = (o: object) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n');
   try {
-    rpc({ id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 't', version: '0' } } });
-    await until(() => seen.join('').includes('"id":1'));
+    rpc({
+      id: 1,
+      method: 'initialize',
+      params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 't', version: '0' } },
+    });
+    await until(() => seen.includes('"id":1'));
     rpc({ method: 'notifications/initialized' });
     rpc({ id: 2, method: 'tools/call', params: { name: 'connect', arguments: {} } });
-    await until(() => seen.join('').includes('"id":2'));
+    await until(() => seen.includes('"id":2'));
     assert.equal(game.connections(), 1);
     child.stdin.end();
-    await Promise.race([exited, sleep(3000).then(() => { throw new Error('server still running'); })]);
+    await Promise.race([
+      exited,
+      sleep(3000).then(() => {
+        throw new Error('server still running');
+      }),
+    ]);
     await until(() => game.connections() === 0);
-  } finally { child.kill(); await game.close().catch(() => {}); }
+  } finally {
+    child.kill();
+    await game.close().catch(() => {});
+  }
 });
 
 test('reply rejects blank options', () =>
@@ -266,3 +300,40 @@ test('reply rejects blank options', () =>
     assert.equal(r.isError, true);
     assert.match(r.text, /options/);
   }));
+
+test('bad arguments and an unknown tool are errors, and the server keeps working', () =>
+  withServer(async ({ client, game }) => {
+    assert.deepEqual(await call(client, 'connect', { name: 5 }), { isError: true, text: 'name must be a string' });
+    assert.deepEqual(await call(client, 'reply', { text: 5 }), { isError: true, text: 'reply needs a text string' });
+    await assert.rejects(call(client, 'nope'), /unknown tool: nope/);
+    assert.equal(game.connections(), 0);
+    assert.match((await call(client, 'connect')).text, /State: waiting/);
+  }));
+
+test('a game started after connect is found by the retry, and its status keeps coming', async () => {
+  const game = await startFakeGame({});
+  const { path } = game;
+  await game.close();
+  const client = new Client({ name: 'test', version: '0' }, { capabilities: {} });
+  await client.connect(
+    new StdioClientTransport({
+      command: process.execPath,
+      args: ['src/index.ts'],
+      env: { ...(process.env as Record<string, string>), CLAUDECHAT_PIPE: path },
+      stderr: 'ignore',
+    }),
+  );
+  let later: FakeGame | undefined;
+  try {
+    assert.match((await call(client, 'connect')).text, /State: searching/);
+    later = await startFakeGame({ path });
+    const found = later;
+    await until(() => found.pending());
+    found.allow();
+    // The first status is sent on Allow; the next ones come from the timer.
+    await until(() => found.posts.filter((p) => p.role === 'status').length >= 2);
+  } finally {
+    await client.close().catch(() => {});
+    await later?.close().catch(() => {});
+  }
+});

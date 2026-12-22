@@ -5,47 +5,46 @@ import net from 'node:net';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { attachLines, sendLine } from '../src/lines.js';
+import type { JsonObject } from '../src/protocol.ts';
+import { attachLines, sendLine } from '../src/lines.ts';
+import { until } from './helpers.ts';
 
-const script = fileURLToPath(new URL('../../../scripts/fake-game.mjs', import.meta.url));
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const script = fileURLToPath(new URL('../../../scripts/fake-game.ts', import.meta.url));
 const newPipe = () => `\\\\.\\pipe\\ClaudeChat.test.${randomBytes(6).toString('hex')}`;
 
-async function until(fn, ms = 8000) {
-  const end = Date.now() + ms;
-  for (;;) {
-    const v = fn();
-    if (v) return v;
-    if (Date.now() > end) throw new Error('timed out waiting');
-    await sleep(25);
-  }
-}
-
-function startScript(pipe, args = []) {
+function startScript(pipe: string, args: string[] = []) {
   const game = spawn(process.execPath, [script, ...args], {
     env: { ...process.env, CLAUDECHAT_PIPE: pipe },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
-  const state = { stdout: '', stderr: '' };
-  game.stdout.on('data', (c) => (state.stdout += c));
-  game.stderr.on('data', (c) => (state.stderr += c));
-  state.exited = new Promise((resolve) => game.on('exit', resolve));
-  state.printed = (line) => state.stdout.split(/\r?\n/).includes(line);
-  state.game = game;
-  return state;
+  const output = { stdout: '', stderr: '' };
+  game.stdout.on('data', (c: Buffer) => (output.stdout += String(c)));
+  game.stderr.on('data', (c: Buffer) => (output.stderr += String(c)));
+  return {
+    game,
+    output,
+    exited: new Promise<number | null>((resolve) => game.on('exit', resolve)),
+    printed: (line: string) => output.stdout.split(/\r?\n/).includes(line),
+  };
 }
 
-async function connectClient(pipe, name) {
-  const socket = await new Promise((resolve, reject) => {
+async function connectClient(pipe: string, name: string) {
+  const socket = await new Promise<net.Socket>((resolve, reject) => {
     const s = net.connect(pipe);
     s.once('connect', () => resolve(s));
     s.once('error', reject);
   });
-  const got = [];
+  const got: JsonObject[] = [];
   let closed = false;
-  socket.on('close', () => { closed = true; });
+  socket.on('close', () => {
+    closed = true;
+  });
   socket.on('error', () => {});
-  attachLines(socket, (o) => got.push(o), () => {});
+  attachLines(
+    socket,
+    (o) => got.push(o),
+    () => {},
+  );
   sendLine(socket, { type: 'hello', protocol: 1, name });
   return { socket, got, isClosed: () => closed };
 }
@@ -53,7 +52,7 @@ async function connectClient(pipe, name) {
 async function gameWithSession(name = 'tester') {
   const pipe = newPipe();
   const s = startScript(pipe);
-  await until(() => s.printed('[fake-game] listening') || s.stderr);
+  await until(() => s.printed('[fake-game] listening') || s.output.stderr);
   const client = await connectClient(pipe, name);
   return { pipe, s, client };
 }
@@ -80,7 +79,7 @@ test('typed line reaches a connected client after /allow', async () => {
     await until(() => s.printed('[ack] 1'));
 
     s.game.stdin.end();
-    assert.equal(await s.exited, 0, s.stderr);
+    assert.equal(await s.exited, 0, s.output.stderr);
   } finally {
     client.socket.destroy();
     if (s.game.exitCode === null) s.game.kill();
@@ -91,7 +90,7 @@ test('--no-confirm allows at once', async () => {
   const pipe = newPipe();
   const s = startScript(pipe, ['--no-confirm']);
   try {
-    await until(() => s.printed('[fake-game] listening') || s.stderr);
+    await until(() => s.printed('[fake-game] listening') || s.output.stderr);
     const client = await connectClient(pipe, 'quick');
     await until(() => client.got.some((m) => m.type === 'hello' && m.state === 'allowed'));
     client.socket.destroy();
@@ -138,12 +137,12 @@ test('refuses to start when the pipe name is taken', async () => {
   const pipe = newPipe();
   const first = startScript(pipe);
   try {
-    await until(() => first.printed('[fake-game] listening') || first.stderr);
+    await until(() => first.printed('[fake-game] listening') || first.output.stderr);
     const second = startScript(pipe);
     const code = await second.exited;
     assert.notEqual(code, 0);
-    assert.equal(second.stderr.trim().split(/\r?\n/).length, 1, second.stderr);
-    assert.match(second.stderr, /already/i);
+    assert.equal(second.output.stderr.trim().split(/\r?\n/).length, 1, second.output.stderr);
+    assert.match(second.output.stderr, /already/i);
   } finally {
     first.game.kill();
   }
