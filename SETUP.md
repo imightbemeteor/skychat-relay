@@ -151,6 +151,7 @@ Then ask the user to refresh MO2 (F5) and enable `Claude Chat Relay`.
 **The hotkey is Shift+F10.**
 
 - To change it, edit `ClaudeChat.ini` (`Key` is a DirectInput scan code, plus a `Modifier`).
+- `OpenOnConnect = false` in the same file keeps the window from opening when a session asks to connect.
 - In this list, F8 (PGLite) and Shift+Enter (Community Shaders' Effects 11 editor) are taken. Plain F10 is Community Shaders' performance overlay; the chat is built to stay clear of it.
 
 **Each connecting session must be allowed in the window.** No setting turns that off.
@@ -176,7 +177,7 @@ When you're done, stop the fake game (Ctrl+C), remove `CLAUDECHAT_PIPE`, and sta
 
 1. Launch the game from MO2, then load a save.
 2. In the session, run `/skyrim-chat:connect`. This can also come first: `connect` keeps looking for the game every 2 seconds for 60 seconds.
-3. A HUD notice says "A Claude session wants to connect (Shift+F10 opens the chat window)". Press **Shift+F10**: the window opens ready to type, with the request above the prompt box. Click **Allow**.
+3. The chat window opens ready to type, with the request above the prompt box. Click **Allow**. If a HUD notice says "A Claude session wants to connect (Shift+F10 opens the chat window)" instead, press **Shift+F10** first: the window does not open by itself on the main menu or a loading screen.
 4. The session replies "Connected to <name>" in the window, and the status is `ready`.
 5. Type `hello` and press **Enter**. The window stays ready for the next message, and Claude's reply appears in it.
 6. **Escape** (while typing) goes to watching (see-through, and the game has the keys), and **Shift+F10** switches between watching and typing. The **X** in the title bar closes the window.
@@ -195,7 +196,7 @@ The plugin's log is `ClaudeChat.log` in the SKSE log folder (step 2), next to `s
 | `/skyrim-chat:connect` is missing, or `/mcp` has no `plugin:skyrim-chat:link` | The plugin is not loaded in this session. Go through step 3 again, and start a new conversation. |
 | The session says the game is not running, then that it was not found | Neither the game nor the fake game was serving the pipe within 60 seconds. Start the game and connect again. If the game is running, check that `CLAUDECHAT_PIPE` is not still set from step 5; remove it and start a new session. |
 | The session says `not-the-game` | The session could not confirm that Skyrim serves the pipe, so it sent nothing and stopped. The message names the program that holds the pipe, or says why the check failed. If another program holds it, close that program, restart the game and connect again. |
-| No request banner and no HUD notice | Check that the session's connect call succeeded. |
+| The window does not open, and there is no HUD notice | Check that the session's connect call succeeded. |
 | Status `no session connected` | No session is allowed, or it has posted nothing for 10 seconds. Connect from the session, and Allow it in the window. |
 | Status `session is not listening` | The session is connected, but its watcher stopped. Ask it to start watching again. Messages you sent meanwhile are kept and answered then. |
 | Status `no reply yet; check Claude Code` | Claude has worked for 5 minutes with no reply. It is often waiting for a permission answer in Claude Code. Answer it there. |

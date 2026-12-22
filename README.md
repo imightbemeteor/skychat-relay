@@ -83,7 +83,7 @@ Permission prompts for anything else Claude does stay in Claude Code. They are n
 
 1. Start the game, or the fake game (below). The order does not matter: if the game is not running yet, `connect` says so and keeps looking for it every 2 seconds for 60 seconds.
 2. In the session, run `/skyrim-chat:connect`, or say "connect to Skyrim". The session calls `connect`, starts the watcher with Monitor at the longest timeout, and starts it again each time the monitor expires.
-3. The chat window shows `A Claude session wants to connect: <name>` with Allow and Refuse. The name is the session's folder and the title of its Claude Code tab, such as `my-mod "Fix the quest marker"`, unless you ask for another name when you connect. A session without a title yet shows as `my-mod (Claude Code)`, and a renamed tab shows its new title the next time it connects. If the window is closed, a HUD notice says "A Claude session wants to connect (Shift+F10 opens the chat window)". The buttons work while typing; while watching they are greyed out.
+3. The chat window shows `A Claude session wants to connect: <name>` with Allow and Refuse. The name is the session's folder and the title of its Claude Code tab, such as `my-mod "Fix the quest marker"`, unless you ask for another name when you connect. A session without a title yet shows as `my-mod (Claude Code)`, and a renamed tab shows its new title the next time it connects. The window opens by itself, ready to type, which pauses the game; if it was open for watching, it switches to typing. It does not do so on the main menu or a loading screen, or while the console or another text box is in use. A HUD notice then says "A Claude session wants to connect (Shift+F10 opens the chat window)" if the window is closed. The buttons work while typing; while watching they are greyed out.
 4. Click **Allow**. The session sends one short reply, "Connected to <name>", at once, with the same name as the banner. This is deliberate: any permission prompt for the plugin's tools or the watcher shows up now, while you are at Claude Code, and not later while you are in the game.
 
 The Allow belongs to that connection. A session keeps one connection open for as long as it is connected, so you see the banner once per connect. **Refuse** closes the connection, and the session tells you so and stops watching.
@@ -92,7 +92,7 @@ Only one session is connected at a time. If another session connects while one i
 
 To disconnect, run `/skyrim-chat:disconnect`. The session stops the watcher and closes the connection, and the window shows `no session connected` at once. Closing the session does the same. When the game closes, or crashes, the watcher reports it and the session stops watching.
 
-Every session must be allowed in the window; no setting turns that off. A `ConfirmConnection` line left in an older `ClaudeChat.ini` is ignored.
+Every session must be allowed in the window; no setting turns that off. The window opening by itself allows nothing. A `ConfirmConnection` line left in an older `ClaudeChat.ini` is ignored.
 
 ### What the session does with a game message
 
@@ -202,6 +202,8 @@ The window looks like the Claude Code panel in VS Code (dark theme): your messag
 - Connect a Claude Code session to chat (see "Connect and disconnect"). Without one the status reads `no session connected`.
 
 To change the hotkey, edit `SKSE/Plugins/ClaudeChat.ini` and restart the game. `Key` is a DirectInput scan code (0x44 is F10) and `Modifier` is `none`, `shift`, `ctrl` or `alt`. A missing file or a bad value gives Shift+F10. It is not Shift+F8 because PGLite opens on F8 whether or not Shift is held, so both menus opened and PGLite took some of the input (found 2026-11-28). From closed or watching, any key works, on its key-down. Only the switch from typing to watching needs an F-key, Pause or Scroll Lock, and it happens on the key-up. With any other key, Escape goes back to watching, and the title bar's X closes from typing.
+
+To keep the window from opening when a session asks to connect, set `OpenOnConnect = false` under `[Window]` in the same file and restart the game. You then get the HUD notice instead. An older file without the setting counts as `true`.
 
 ### Tested
 

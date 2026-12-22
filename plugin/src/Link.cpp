@@ -121,8 +121,9 @@ namespace ClaudeChat
   class PipeServer
   {
   public:
-    PipeServer(LinkGate& gate, ChatModel& model, Link::WindowOpenFn windowOpen, std::string requestNotice) :
-      _gate(gate), _model(model), _windowOpen(windowOpen), _requestNotice(std::move(requestNotice))
+    PipeServer(LinkGate& gate, ChatModel& model, Link::WindowOpenFn windowOpen, Link::ShowWindowFn showWindow,
+        std::string requestNotice) :
+      _gate(gate), _model(model), _windowOpen(windowOpen), _showWindow(showWindow), _requestNotice(std::move(requestNotice))
     {}
 
     // Only for a server whose thread never started (Create failed).
@@ -421,10 +422,32 @@ namespace ClaudeChat
         request = request || (effect.conn == conn && effect.state == State::Waiting);
         Deliver(ToSend(effect));
       }
-      // Once per new request, and only if the window is closed now; an open window shows the banner.
-      if (request && !(_windowOpen && _windowOpen())) {
-        QueueNotice(_requestNotice);
+      if (request) { // once per new request
+        QueueRequest(conn);
       }
+    }
+
+    // Shows the window for the request, on the main thread, or else a notice if the window is closed;
+    // an open one shows the banner. The task may outlive this call: a server whose thread runs is never freed.
+    void QueueRequest(Conn conn)
+    {
+      const auto tasks = SKSE::GetTaskInterface();
+      if (!tasks) {
+        return;
+      }
+      tasks->AddTask([this, conn] {
+        const auto pending = _gate.Pending();
+        if (!pending || pending->conn != conn) {
+          return; // gone, or decided, before the main thread got here
+        }
+        if (_showWindow && _showWindow()) {
+          spdlog::info("Pipe connection {}: window shown for the request", conn);
+          return;
+        }
+        if (!(_windowOpen && _windowOpen())) {
+          RE::SendHUDMessage::ShowHUDMessage(_requestNotice.c_str(), nullptr, false);
+        }
+      });
     }
 
     void OnPost(const Slot& slot, const PostArgs& args)
@@ -688,6 +711,7 @@ namespace ClaudeChat
     LinkGate& _gate;
     ChatModel& _model;
     Link::WindowOpenFn _windowOpen;
+    Link::ShowWindowFn _showWindow;
     std::string _requestNotice;
     SECURITY_ATTRIBUTES _security{}; // its descriptor is never freed once the thread runs: every new instance uses it
     HANDLE _wake = nullptr;
@@ -698,13 +722,13 @@ namespace ClaudeChat
     std::vector<LinkSend> _outbox; // under _outboxMutex
   };
 
-  bool Link::Install(ChatModel& model, WindowOpenFn windowOpen, const HotkeyConfig& hotkey)
+  bool Link::Install(ChatModel& model, WindowOpenFn windowOpen, ShowWindowFn showWindow, const HotkeyConfig& hotkey)
   {
     if (_gate) {
       return _server != nullptr; // once
     }
     _gate.emplace();
-    auto server = std::make_unique<PipeServer>(*_gate, model, windowOpen,
+    auto server = std::make_unique<PipeServer>(*_gate, model, windowOpen, showWindow,
         std::format("A Claude session wants to connect ({} opens the chat window)", HotkeyText(hotkey)));
     if (!server->Create()) {
       return false;
