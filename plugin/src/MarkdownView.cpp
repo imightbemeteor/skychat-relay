@@ -730,6 +730,7 @@ namespace ClaudeChat
 		}
 		if (!layout || layout->failed) {
 			const auto length = static_cast<int>(std::min<std::size_t>(fallback.size(), 0x7fffffff));
+			// NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): the precision bounds it
 			im::TextWrapped("%.*s", length, fallback.data());
 			return;
 		}

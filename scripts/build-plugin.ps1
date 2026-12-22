@@ -13,12 +13,16 @@
     e.g. `subst X: C:\long\path\ingame-claude-chat`, and build from X:.
 .PARAMETER Test
     Also builds the Catch2 test executable and runs ctest.
+.PARAMETER Analyze
+    Instead builds the plugin with MSVC's static analysis (/analyze), in
+    plugin/build/analyze; any warning fails the build. scripts/check.ps1 uses it.
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-plugin.ps1 -Test
 #>
 [CmdletBinding()]
 param(
-    [switch]$Test
+    [switch]$Test,
+    [switch]$Analyze
 )
 
 $ErrorActionPreference = 'Stop'
@@ -87,6 +91,12 @@ $env:VCPKG_ROOT = $vcpkgRoot
 
 Push-Location $pluginDir
 try {
+    if ($Analyze) {
+        Invoke-Checked $cmake @('--preset', 'analyze', "-DCMAKE_MAKE_PROGRAM=$ninja")
+        Invoke-Checked $cmake @('--build', '--preset', 'analyze')
+        return
+    }
+
     Invoke-Checked $cmake @('--preset', 'release', "-DCMAKE_MAKE_PROGRAM=$ninja")
 
     if ($Test) {

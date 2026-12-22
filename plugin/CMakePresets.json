@@ -15,10 +15,18 @@
         "VCPKG_INSTALLED_DIR": "${sourceDir}/vcpkg_installed",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
       }
+    },
+    {
+      "name": "analyze",
+      "displayName": "Release with MSVC /analyze (scripts/check.ps1)",
+      "inherits": "release",
+      "binaryDir": "${sourceDir}/build/analyze",
+      "cacheVariables": { "CLAUDECHAT_ANALYZE": "ON" }
     }
   ],
   "buildPresets": [
-    { "name": "release", "configurePreset": "release" }
+    { "name": "release", "configurePreset": "release" },
+    { "name": "analyze", "configurePreset": "analyze", "targets": ["ClaudeChat"] }
   ],
   "testPresets": [
     {

@@ -14,6 +14,12 @@ target_compile_options(claudechat_options INTERFACE
 target_compile_definitions(claudechat_options INTERFACE
     WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
 
+# MSVC's static analysis, for scripts/check.ps1 (the "analyze" preset). Our code only.
+option(CLAUDECHAT_ANALYZE "Build with /analyze, its warnings as errors" OFF)
+if(CLAUDECHAT_ANALYZE)
+    target_compile_options(claudechat_options INTERFACE /analyze /analyze:external- /WX)
+endif()
+
 # ---------------------------------------------------------------------------
 # claudechat_core: game-free logic (no CommonLibSSE, no ImGui), unit-tested.
 # ---------------------------------------------------------------------------

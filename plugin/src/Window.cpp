@@ -44,7 +44,7 @@ namespace ClaudeChat::Window
 		using Clock = std::chrono::steady_clock;
 
 		constexpr auto kTitle = "Claude Chat Relay##ClaudeChat";
-		constexpr std::size_t kInputBytes = 16 * 1024;
+		constexpr std::size_t kInputBytes = std::size_t{ 16 } * 1024;
 		constexpr int64_t kToggleDebounceMs = 300;
 		constexpr auto kSnapshotInterval = std::chrono::milliseconds{ 100 };
 

@@ -33,7 +33,7 @@ namespace ClaudeChat
 		constexpr DWORD kPipeBufferBytes = 65536;
 		constexpr DWORD kReadBytes = 4096;
 		// Output a client leaves unread past this closes it: it is not reading.
-		constexpr std::size_t kMaxQueuedBytes = 1024 * 1024;
+		constexpr std::size_t kMaxQueuedBytes = std::size_t{ 1024 } * 1024;
 		// A connection that says no hello in this time is closed, so a program that connects and sends
 		// nothing, or half a line, does not hold an instance for good.
 		constexpr ULONGLONG kHelloTimeoutMs = 10000;
@@ -388,11 +388,11 @@ namespace ClaudeChat
 		void OnBytes(Slot& slot, std::string_view bytes)
 		{
 			const Conn conn = slot.conn;
-			for (auto& line : slot.lines.Feed(bytes)) {
+			for (const auto& line : slot.lines.Feed(bytes)) {
 				if (slot.phase != Slot::Phase::Connected || slot.conn != conn || slot.closing) {
 					return;  // closed by an earlier line, or closing: the rest is dropped
 				}
-				Dispatch(slot, std::move(line));
+				Dispatch(slot, line);
 			}
 			if (slot.phase == Slot::Phase::Connected && slot.conn == conn && slot.lines.Overflowed()) {
 				spdlog::warn("Pipe connection {}: bad line (longer than {} bytes)", conn, LinkProtocol::kMaxLine);
@@ -400,7 +400,7 @@ namespace ClaudeChat
 			}
 		}
 
-		void Dispatch(Slot& slot, std::string line)
+		void Dispatch(Slot& slot, std::string_view line)
 		{
 			auto parsed = LinkProtocol::ParseClientLine(line);
 			if (!parsed) {
