@@ -17,9 +17,9 @@ const thrown = (result: JsonObject | null): (Error & { code?: unknown }) | null 
 };
 
 test('a pipe served by Skyrim passes, whatever the folder or the case of the name', () => {
-  assert.equal(thrown({ pid: 4, exe: 'D:\\Games\\Skyrim\\SkyrimSE.exe' }), null);
-  assert.equal(thrown({ pid: 4, exe: 'D:/Games/Skyrim/skyrimse.EXE' }), null);
-  assert.equal(thrown({ pid: 4, exe: 'C:\\VR\\SkyrimVR.exe' }), null);
+  assert.equal(thrown({ pid: 4, exe: 'D:\\Games\\Skyrim\\SkyrimSE.exe', sameUser: true }), null);
+  assert.equal(thrown({ pid: 4, exe: 'D:/Games/Skyrim/skyrimse.EXE', sameUser: true }), null);
+  assert.equal(thrown({ pid: 4, exe: 'C:\\VR\\SkyrimVR.exe', sameUser: true }), null);
 });
 
 test('a pipe served by another program is refused, and the message names it', () => {
@@ -28,6 +28,13 @@ test('a pipe served by another program is refused, and the message names it', ()
   assert.match(e?.message ?? '', /served by node\.exe \(process 812\), not by Skyrim/);
   assert.equal(thrown({ pid: 9, exe: 'C:\\SkyrimSE.exe\\other.exe' })?.code, 'NOT_THE_GAME');
   assert.equal(thrown({ pid: 9, exe: 'C:\\x\\NotSkyrimSE.exe' })?.code, 'NOT_THE_GAME');
+});
+
+test('a SkyrimSE.exe of another Windows user is refused, also when its user is not known', () => {
+  const e = thrown({ pid: 812, exe: 'C:\\g\\SkyrimSE.exe', sameUser: false });
+  assert.equal(e?.code, 'NOT_THE_GAME');
+  assert.match(e?.message ?? '', /SkyrimSE\.exe \(process 812\) of another Windows user/);
+  assert.equal(thrown({ pid: 812, exe: 'C:\\g\\SkyrimSE.exe' })?.code, 'NOT_THE_GAME');
 });
 
 test('no pipe is game-not-found, a busy pipe is a plain error, and anything unknown is refused', () => {
@@ -49,7 +56,8 @@ test('checkedOpen opens the pipe only after the owner passes', async () => {
     asked = o;
     return Promise.resolve(connection);
   };
-  const good = checkedOpen({ path: PIPE, probe: () => Promise.resolve({ pid: 1, exe: 'C:\\g\\SkyrimSE.exe' }), open });
+  const game = { pid: 1, exe: 'C:\\g\\SkyrimSE.exe', sameUser: true };
+  const good = checkedOpen({ path: PIPE, probe: () => Promise.resolve(game), open });
   const onLine = () => {};
   assert.equal(await good({ onLine }), connection);
   assert.deepEqual(asked, { onLine, path: PIPE });
@@ -63,6 +71,7 @@ test('the real check names the program serving a pipe, and reports a missing pip
   try {
     const owner = await probeOwner(game.path);
     assert.equal(owner.pid, process.pid);
+    assert.equal(owner.sameUser, true);
     assert.equal(path.basename(String(owner.exe)).toLowerCase(), path.basename(process.execPath).toLowerCase());
     assert.equal(thrown(owner)?.code, 'NOT_THE_GAME');
   } finally {
