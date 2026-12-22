@@ -30,7 +30,10 @@ namespace ClaudeChat::KeyGuardHook
 				ImGuiMCP::ImGuiIOManager::AddMouseWheelEvent(io, 0.0F, -button.Value());
 				break;
 			default:
-				ImGuiMCP::ImGuiIOManager::AddMouseButtonEvent(io, static_cast<int>(button.GetIDCode()), button.IsPressed());
+				// The game reports up to eight buttons, but ImGui has room for five.
+				if (button.GetIDCode() < static_cast<std::uint32_t>(ImGuiMCP::ImGuiMouseButton_COUNT)) {
+					ImGuiMCP::ImGuiIOManager::AddMouseButtonEvent(io, static_cast<int>(button.GetIDCode()), button.IsPressed());
+				}
 				break;
 			}
 		}
@@ -80,12 +83,19 @@ namespace ClaudeChat::KeyGuardHook
 		if (!typing) {
 			return false;
 		}
-		g_typing = typing;
 		// The call that hands the frame's input events to the game's sinks: the same call SKSE
 		// Menu Framework and Wheeler hook.
 		const REL::Relocation<std::uintptr_t> caller{ REL::RelocationID(67315, 68617) };
+		const auto site = caller.address() + 0x7B;
+		// The offset is right for the runtimes this was checked on. Where it is not (VR, or a later
+		// update), patching would write over unrelated code, so only a call instruction is replaced.
+		constexpr std::uint8_t kCallOpcode = 0xE8;
+		if (*reinterpret_cast<const std::uint8_t*>(site) != kCallOpcode) {
+			return false;
+		}
+		g_typing = typing;
 		SKSE::AllocTrampoline(14);
-		g_original = SKSE::GetTrampoline().write_call<5>(caller.address() + 0x7B, Thunk);
+		g_original = SKSE::GetTrampoline().write_call<5>(site, Thunk);
 		return true;
 	}
 }

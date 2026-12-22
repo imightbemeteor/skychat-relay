@@ -83,6 +83,8 @@ namespace
 		// After every hook made at plugin load, so this one reads the input first.
 		if (KeyGuardHook::Install(&Window::IsTyping)) {
 			spdlog::info("Keys typed in the window are kept from other mods' hotkeys");
+		} else {
+			spdlog::warn("Unknown game version: keys typed in the window may also trigger other mods' hotkeys");
 		}
 		if (!HotkeyInput::Install(g_hotkey, &Window::Toggle)) {
 			spdlog::error("No input device manager; the hotkey is not available");
