@@ -12,7 +12,7 @@ Setting it up on another PC: see [SETUP.md](SETUP.md).
  Skyrim (SkyrimSE.exe)                      Claude Code session (VS Code panel or terminal)
  ┌──────────────────────────┐               ┌───────────────────────────────────────────────┐
  │ ClaudeChat.dll           │               │ "connect to Skyrim"                           │
- │  window (unchanged)      │               │                                               │
+ │  chat window             │               │                                               │
  │  Link: named pipe server │◀─ named pipe ─┼─▶ link server (one per session, MCP tools:    │
  │   Allow / Refuse         │  (this user)  │    connect, reply, disconnect)                │
  └──────────────────────────┘               │        │ hands messages to                    │
@@ -25,7 +25,7 @@ Setting it up on another PC: see [SETUP.md](SETUP.md).
 - `plugin/` is the SKSE plugin `ClaudeChat.dll`. It draws the window and serves the named pipe `\\.\pipe\ClaudeChat.v1`. Only the current Windows user can open the pipe, and only from this PC. When a session connects, the window asks you to Allow or Refuse it. See "Game plugin" below.
 - `claude-plugin/` is a Claude Code plugin named `skyrim-chat`. It holds:
   - the link server, an MCP server named `link`. Claude Code starts one with each session that has the plugin enabled, and it lives as long as the session. It does nothing, and touches no pipe, until its `connect` tool is called. Its tools are `connect`, `reply` and `disconnect`.
-  - `server/src/watch.js`, the watcher. The session runs it with Claude Code's Monitor tool. It prints one JSON line for each thing the session must act on (waiting for Allow, allowed, refused, a game message, the game closed, replaced by another session, an error) and nothing else. Each line wakes Claude.
+  - `server/src/watch.js`, the watcher. The session runs it with Claude Code's Monitor tool. It prints one JSON line for each thing the session must act on (waiting for Allow, allowed, refused, a game message, the game closed, the game not found, the pipe not served by Skyrim, replaced by another session, an error) and nothing else. Each line wakes Claude.
   - the commands `connect` and `disconnect`, which tell the session what to do.
 - `scripts/` holds the build and package scripts, and a fake game for trying the connection with Skyrim closed.
 
@@ -136,14 +136,14 @@ Each message you send also shows its own state: "sending", then "sent to session
 
 ## Game plugin
 
-`plugin/` is the SKSE plugin `ClaudeChat.dll`. It draws the chat window and serves the named pipe the session connects to. The panel look (below) has not been tested in the game yet. The checks to do are listed in the modlist workspace's `docs/in-game-checks.md`.
+`plugin/` is the SKSE plugin `ClaudeChat.dll`. It draws the chat window and serves the named pipe the session connects to. The window has been used in the game, but its panel look (below) has had no check of its own there. "Tested" below lists what passed and what has not been checked.
 
 ### What it needs
 
 - Skyrim SE 1.6.1170 with SKSE and Address Library.
 - SKSE Menu Framework 3.x (Nexus mod 120352).
 
-If the framework is missing, the plugin logs one `Not active: SKSE Menu Framework not found` line and does nothing. If the pipe cannot be made, for example because the fake game is running and holds the name, the window still opens and shows `no session connected`, and `ClaudeChat.log` has a `Not active: ...` line saying why.
+If the framework is missing, the plugin logs one `Not active: SKSE Menu Framework not found` line and does nothing. If the pipe cannot be made, for example because another program holds the name, the window still opens and shows `no session connected`, and `ClaudeChat.log` has a `Not active: ...` line saying why.
 
 ### Build
 
@@ -161,10 +161,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1
 
 This copies the DLL, `ClaudeChat.ini` and the `Fonts` folder into `dist/Claude Chat Relay/SKSE/Plugins/` and prints each file's size and SHA256 (9 files: the DLL, the INI, five TTFs, the heading face's JSON and the OFL licence). It does not build. Build first.
 
+To make a zip that MO2 can install, run this from the repo after packaging (delete an older zip first):
+
+```powershell
+& "$env:SystemRoot\System32\tar.exe" -a -c -f "dist\Claude Chat Relay-0.1.0.zip" -C "dist\Claude Chat Relay" SKSE
+```
+
 ### Install
 
 1. Close Skyrim.
-2. Copy `dist/Claude Chat Relay` into the MO2 instance's `mods` folder.
+2. Copy `dist/Claude Chat Relay` into the MO2 instance's `mods` folder, or install the zip through MO2 and name the mod `Claude Chat Relay`. Replacing an installed copy resets `ClaudeChat.ini`, so note a changed hotkey first.
 3. Refresh MO2 and enable the mod.
 
 It is a personal dev tool. Disable it before a Wabbajack compile. The plugin writes `ClaudeChat.log` to the SKSE log folder. It logs the pipe it serves, each connection (`Pipe connection N connected`, the `hello` with the session's name, Allow or Refuse, and why it closed), a `Mode: <from> -> <to> (<reason>)` line for each switch of the window, a `Pause and blur cancelled (...)` or `Pause and blur not cancelled: ...` line when typing starts, and a `Typing ended; gave back blur: yes/no, pause: yes/no` line when it ends. A `HUD callback skipped` warning (logged once) means the framework rendered the window on a frame without the HUD callback, so the pause and blur may drift out of balance.
@@ -182,7 +188,7 @@ The window looks like the Claude Code panel in VS Code (dark theme): your messag
 - Escape while typing switches to watching. It does not close the window. Escape while watching goes to the game, which opens its pause menu.
 - There are no Send and Close buttons. The title bar's X closes the window, from typing only. A draft you have typed is kept, through a close or a switch to watching, and typing picks up at its end.
 - Typing pauses the game (SKSE Menu Framework's Freeze Time, when that setting is on) but never blurs it; switching to watching (Escape or the hotkey) lets the game run again. The plugin undoes only the blur the framework puts on for its windows, and gives it back when typing ends. `kCancelPause` in `Window.cpp` (off) also undoes the pause, so the world keeps moving while you type; that passed in game on 2026-11-29 and was then turned off by preference. If the F1 menu locked first, the game stays paused and blurred while the chat types. If F1 opens while the chat types, the game is already paused, and F1's blur comes back when typing stops. If the framework's Freeze Time or Blur Background setting is off, nothing is left stuck.
-- While typing, the keyboard goes to the window and not to the game. The window does nothing if the console, or a game text box, has the keyboard.
+- While typing, the keyboard goes to the window and not to the game. Typed keys, mouse clicks and the mouse wheel are also kept from other mods that read the game's input directly, such as Wheeler. A Wheeler wheel that is already open stays on screen while you type, and its key does not close it until typing ends. The window does nothing if the console, or a game text box, has the keyboard.
 - Claude's replies are rendered as Markdown: headings, bold, italic, strikethrough, inline code, fenced code blocks (one colour, long lines clipped), nested bulleted and numbered lists, block quotes, rules and tables. Links show their text in link blue and are not clickable. Each reply is parsed once, when it arrives; if parsing fails the reply shows as plain text. Your own messages stay plain.
 - Answer buttons: when Claude's `reply` carries `options`, they appear as buttons under that reply while it is the last thing in the history. A click sends the option's text as your message, marks it chosen and disables the rest; that reply keeps its buttons, the chosen one marked, as a record. Sending anything else instead removes them: a reply nobody clicked shows no buttons once anything follows it, so only the latest reply's unanswered buttons show. A blank option (only spaces) is refused by the link server and, if one gets through, sends nothing. While watching they are greyed out; Shift+F10 to type, then click.
 - Fonts: the mod ships IBM Plex Sans (Regular, SemiBold, Italic) and IBM Plex Mono Regular in `SKSE/Plugins/Fonts`, with the SIL OFL 1.1 licence (`IBM-Plex-OFL.txt`) beside them, and a copy of Plex Sans SemiBold as `ClaudeChat-Heading` (40 px, set by its JSON) for headings. SKSE Menu Framework loads them at startup. A face that fails to load falls back (bold and headings to a brighter colour, italic to a dimmer one, prose to the game font). The log has a `Font <stem>: loaded` line per face when the window first opens.

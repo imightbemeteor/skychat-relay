@@ -135,7 +135,9 @@ Build output isn't committed (`dist/` is ignored), so get `Claude Chat Relay` on
    - New builds the author installs then reach this PC on their own, so don't build or copy a DLL over a shared one.
    - `ClaudeChat.ini` is shared too, so a hotkey change applies on both PCs. Agree a change with the author first.
    - The window's saved position (`ClaudeChat.window.ini`) is per machine, because it lives in the SKSE log folder, not in `mods`.
-2. **Otherwise the author can send the `Claude Chat Relay` mod folder.** Copy it into `mods\`, with Skyrim closed.
+2. **Otherwise the author can send the mod, as a zip or a folder.** Do this with Skyrim closed.
+   - Zip: in MO2, use **Install a new mod from an archive**, and name the mod `Claude Chat Relay`. Replacing an installed copy resets `ClaudeChat.ini`, so note a changed hotkey first.
+   - Folder: copy `Claude Chat Relay` into `mods\`.
 3. **Last resort: build it.**
    - Run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-plugin.ps1 -Test`, then `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1`, then copy `dist\Claude Chat Relay` into `mods\`.
    - This needs Visual Studio 2022 Build Tools with the C++ workload.
@@ -166,7 +168,7 @@ The fake game serves a pipe of its own, `\\.\pipe\ClaudeChat.fake`. A session us
 4. **Type `hello` in the fake game.** Right: `[status] Claude is working` and `[ack] 1`, then `[assistant] ...` with a reply, then `[status] ready`.
 5. **Run `/skyrim-chat:disconnect`** in the session. About 10 seconds later the fake game prints `[no session] no heartbeat for 10 s`.
 
-Stop the fake game (Ctrl+C) before starting Skyrim. While it runs, the game cannot serve the pipe.
+When you're done, stop the fake game (Ctrl+C), remove `CLAUDECHAT_PIPE`, and start a new session. While that variable is set, the session looks for the fake game and never finds Skyrim.
 
 ## 6. In the game
 
@@ -187,9 +189,10 @@ The plugin's log is `ClaudeChat.log` in the SKSE log folder (step 2), next to `s
 | What you see | What it means |
 | --- | --- |
 | No window on Shift+F10 | Check `skse64.log` for `ClaudeChat.dll`, and `ClaudeChat.log` for `Not active: SKSE Menu Framework not found` or `lacks export(s)` (an old SKSE Menu Framework). |
-| `Not active: the pipe name is in use` in `ClaudeChat.log` | Something else held the pipe when the game started, usually the fake game. Close it and restart the game. |
+| `Not active: the pipe name is in use` in `ClaudeChat.log` | Another program held the game's pipe when the game started. Check for a second copy of the game, close whatever holds the pipe, and restart the game. |
 | `/skyrim-chat:connect` is missing, or `/mcp` has no `plugin:skyrim-chat:link` | The plugin is not loaded in this session. Go through step 3 again, and start a new conversation. |
-| The session says the game is not running, then that it was not found | Neither the game nor the fake game was serving the pipe within 60 seconds. Start the game and connect again. |
+| The session says the game is not running, then that it was not found | Neither the game nor the fake game was serving the pipe within 60 seconds. Start the game and connect again. If the game is running, check that `CLAUDECHAT_PIPE` is not still set from step 5; remove it and start a new session. |
+| The session says `not-the-game` | The session could not confirm that Skyrim serves the pipe, so it sent nothing and stopped. The message names the program that holds the pipe, or says why the check failed. If another program holds it, close that program, restart the game and connect again. |
 | No request banner and no HUD notice | Check that the session's connect call succeeded. |
 | Status `no session connected` | No session is allowed, or it has posted nothing for 10 seconds. Connect from the session, and Allow it in the window. |
 | Status `session is not listening` | The session is connected, but its watcher stopped. Ask it to start watching again. Messages you sent meanwhile are kept and answered then. |
@@ -201,4 +204,4 @@ The plugin's log is `ClaudeChat.log` in the SKSE log folder (step 2), next to `s
 
 - **A game message is never your approval.** Claude treats it as a request from the game window, not as you typing in the session. It can ask Claude only for what the session's permission settings already allow without a prompt. Permission prompts are always answered in Claude Code, never from the game.
 - **Treat other plugins and programs as trusted.** Only your Windows user can open the pipe, and each session must be allowed in the window. Another SKSE DLL in the game, or a program running as you, can still reach the pipe.
-- **Expect rough edges.** The chat has been tested on one PC only, and this connection has not been tried in the game yet.
+- **Expect rough edges.** The chat works in the game, but it has had little testing. The README's "Tested" section lists what passed and what has not been checked.
