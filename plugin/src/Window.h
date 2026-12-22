@@ -31,4 +31,8 @@ namespace ClaudeChat::Window
   // typing: the input sink sees no keys then, and the window reads the hotkey itself. Called by
   // the hotkey's input sink (main thread); a second toggle within 300 ms of the last one is ignored.
   void Toggle();
+
+  // Opens the window for typing, or switches a watching one to typing; does nothing while typing.
+  // Main thread.
+  void Show();
 }

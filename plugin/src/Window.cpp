@@ -1748,21 +1748,21 @@ namespace ClaudeChat::Window
 
   void Toggle()
   {
-    if (!g_window || !g_model) {
-      return;
-    }
     // The framework's own flags, not g_mode (render thread): open and not blocking input is
     // watching. While typing the framework keeps the keyboard from this sink, and the window reads
     // the hotkey's key-up itself (LeaveKeyPressed); a call here then is ignored and does not take
     // the toggle slot that key-up needs.
-    const bool open = g_window->IsOpen.load();
-    if (open && g_window->BlockUserInput.load()) {
+    if (!IsTyping() && TakeToggleSlot()) {
+      Show();
+    }
+  }
+
+  void Show()
+  {
+    if (!g_window || !g_model || IsTyping()) {
       return;
     }
-    if (!TakeToggleSlot()) {
-      return;
-    }
-    if (open) {
+    if (IsOpen()) {
       g_focusRequested.store(true);
       return;
     }

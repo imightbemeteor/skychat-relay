@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(ClaudeChat VERSION 0.3.1 LANGUAGES CXX)
+project(ClaudeChat VERSION 0.3.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -31,6 +31,7 @@ add_library(claudechat_core STATIC
     src/Clock.cpp
     src/EnterKey.cpp
     src/Hotkey.cpp
+    src/Ini.cpp
     src/Json.cpp
     src/KeyGuard.cpp
     src/Layout.cpp
@@ -86,6 +87,7 @@ add_executable(claudechat_tests
     test/Clock.test.cpp
     test/EnterKey.test.cpp
     test/Hotkey.test.cpp
+    test/Ini.test.cpp
     test/KeyGuard.test.cpp
     test/Layout.test.cpp
     test/Latin1.test.cpp

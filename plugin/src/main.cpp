@@ -1,6 +1,7 @@
 #include "ChatModel.h"
 #include "Hotkey.h"
 #include "HotkeyInput.h"
+#include "Ini.h"
 #include "KeyGuardHook.h"
 #include "Link.h"
 #include "Version.h"
@@ -19,6 +20,7 @@ namespace
   constexpr auto kIniPath = "Data/SKSE/Plugins/ClaudeChat.ini"; // beside the DLL
 
   HotkeyConfig g_hotkey;
+  bool g_openOnConnect = true;
   bool g_active = false;    // the framework was found and the window registered
   bool g_setupDone = false; // Setup ran: it never runs again
 
@@ -47,6 +49,22 @@ namespace
     } catch (...) {}
   }
 
+  // A session asks to connect: its user is waiting to click Allow. Not over the main menu, a loading
+  // screen or another text entry. Main thread.
+  bool ShowForRequest()
+  {
+    if (Window::IsTyping()) {
+      return true; // before KeyboardFree, which our own text entry makes false
+    }
+    const auto ui = RE::UI::GetSingleton();
+    if (!ui || ui->IsMenuOpen(RE::MainMenu::MENU_NAME) || ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME) ||
+        !HotkeyInput::KeyboardFree()) {
+      return false;
+    }
+    Window::Show();
+    return true;
+  }
+
   // Runs at kPostLoad: the framework header must not be called earlier (Window.h). Installs at most once.
   void Setup()
   {
@@ -71,7 +89,7 @@ namespace
       return;
     }
     g_active = true;
-    link->Install(*model, &Window::IsOpen, g_hotkey); // logs why if it cannot
+    link->Install(*model, &Window::IsOpen, g_openOnConnect ? &ShowForRequest : nullptr, g_hotkey); // logs why if it cannot
   }
 
   void OnInputLoaded()
@@ -131,6 +149,8 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
     spdlog::info("ClaudeChat {} loaded", ClaudeChat::VersionString());
 
     g_hotkey = LoadHotkey(kIniPath);
+    g_openOnConnect = LoadOpenOnConnect(kIniPath);
+    spdlog::info("A connecting session {}", g_openOnConnect ? "opens the window" : "only gives a notice");
 
     const auto messaging = SKSE::GetMessagingInterface();
     if (!messaging || !messaging->RegisterListener(OnMessage)) {

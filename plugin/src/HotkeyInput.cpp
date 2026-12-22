@@ -52,7 +52,7 @@ namespace ClaudeChat::HotkeyInput
           if (a_event && g_ready.load()) {
             for (auto event = *a_event; event; event = event->next) {
               if (IsHotkeyDown(event)) {
-                if (!TextEntryActive()) {
+                if (KeyboardFree()) {
                   _onToggle();
                 }
                 break;
@@ -79,6 +79,11 @@ namespace ClaudeChat::HotkeyInput
       HotkeyConfig _config;
       ToggleFn _onToggle;
     };
+  }
+
+  bool KeyboardFree()
+  {
+    return g_ready.load() && !TextEntryActive();
   }
 
   bool Install(const HotkeyConfig& config, ToggleFn onToggle)
