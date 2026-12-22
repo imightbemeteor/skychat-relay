@@ -92,7 +92,7 @@ namespace ClaudeChat
       if (const auto tasks = SKSE::GetTaskInterface()) {
         tasks->AddTask([text = std::move(text)] {
           // false: show every notice, even when one with the same text is still queued.
-          RE::DebugNotification(text.c_str(), nullptr, false);
+          RE::SendHUDMessage::ShowHUDMessage(text.c_str(), nullptr, false);
         });
       }
     }
