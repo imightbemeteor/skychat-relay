@@ -1,13 +1,33 @@
 // Relay decisions for the game pipe: connection state, statuses shown in the game, the held-message
 // queue and the delivery rules. No I/O of its own: the pipe is opened through the injected openGame,
 // and time comes from now() and tick().
-import { MAX_LINE } from './lines.js';
+import type { GameConnection } from './gamepipe.ts';
+import { MAX_LINE } from './lines.ts';
+import type { OpenGame } from './owner.ts';
+import {
+  codeOf,
+  isGameState,
+  messageOf,
+  type AssistantPost,
+  type GameState,
+  type JsonObject,
+  type MessageEvent,
+  type ToGame,
+  type WatchEvent,
+  type WriteEvent,
+} from './protocol.ts';
+
+// 'opening' is before the game's hello.
+export type RelayState = 'none' | 'searching' | 'opening' | GameState | 'closed';
+export type ConnectState = RelayState | 'not-the-game';
+export type ReplyResult = { ok: true } | { ok: false; error: string };
+export type Relay = ReturnType<typeof createRelay>;
 
 const NO_REPLY_MS = 5 * 60_000;
 const NOT_LISTENING_MS = 10_000;
 const SEARCH_MS = 60_000;
 const HELLO_MS = 10_000;
-const STATE_EVENTS = new Set([
+const STATE_EVENTS = new Set<WatchEvent['event']>([
   'waiting',
   'allowed',
   'refused',
@@ -16,9 +36,8 @@ const STATE_EVENTS = new Set([
   'game-not-found',
   'not-the-game',
 ]);
-const HELLO_STATES = new Set(['waiting', 'allowed', 'refused', 'replaced']);
 
-const REPLY_ERRORS = {
+const REPLY_ERRORS: Record<Exclude<RelayState, 'allowed'>, string> = {
   none: 'not connected',
   opening: 'not connected',
   searching: 'not connected',
@@ -28,23 +47,26 @@ const REPLY_ERRORS = {
   closed: 'the game is not running',
 };
 
-export function createRelay({ now, openGame, name }) {
-  let state = 'none'; // none | searching | opening (before the game's hello) | waiting | allowed | refused | replaced | closed
-  let conn = null; // { send, close } of the current pipe
+export function createRelay({ now, openGame, name }: { now: () => number; openGame: OpenGame; name: string }) {
+  let state: RelayState = 'none';
+  let conn: GameConnection | null = null; // the current pipe
   let token = 0; // identifies the current pipe, so a late line or close from an old one is ignored
-  let connecting = null; // the promise connect() returned, until it settles or disconnect() abandons it
-  let opening = null; // the attempt behind it
-  let firstHello = null; // resolves connect() with the state of the game's first hello
-  let searchSince = null;
-  let openedAt = null; // when the pipe opened, until the game's first hello
+  let connecting: Promise<{ state: ConnectState }> | null = null; // the promise connect() returned, until it settles or disconnect() abandons it
+  let opening: ReturnType<typeof attempt> | null = null; // the attempt behind it
+  let firstHello: ((state: RelayState) => void) | null = null; // resolves connect() with the state of the game's first hello
+  let searchSince: number | null = null;
+  let openedAt: number | null = null; // when the pipe opened, until the game's first hello
   let highestId = 0;
-  let workingSince = null;
-  let watcher = null;
+  let workingSince: number | null = null;
+  let watcher: WriteEvent | null = null;
   let watcherOnce = false; // the watcher takes one event, then is detached
-  let noWatcherSince = null;
-  const queue = [];
+  let noWatcherSince: number | null = null;
+  let queue: WatchEvent[] = [];
 
-  function status() {
+  // For after an await that may have changed it, which the compiler does not see.
+  const currentState = (): RelayState => state;
+
+  function status(): string {
     if (state !== 'allowed') return 'ready';
     if (watcher === null && noWatcherSince !== null && now() - noWatcherSince >= NOT_LISTENING_MS) {
       return 'session is not listening';
@@ -56,7 +78,7 @@ export function createRelay({ now, openGame, name }) {
   }
 
   // True only if the line was handed to the pipe.
-  function post(object) {
+  function post(object: ToGame): boolean {
     try {
       return conn?.send(object) === true;
     } catch {
@@ -64,25 +86,25 @@ export function createRelay({ now, openGame, name }) {
     }
   }
 
-  function startWork(event) {
+  function startWork(event: WatchEvent): void {
     if (event.event === 'message') workingSince = now();
   }
 
   // A watcher whose write throws is gone: forget it, so the event stays queued for the next one.
-  function watcherFailed(write) {
+  function watcherFailed(write: WriteEvent): void {
     if (watcher !== write) return;
     watcher = null;
     if (state === 'allowed') noWatcherSince = now();
   }
 
-  function detachWatcher(write) {
+  function detachWatcher(write: WriteEvent): void {
     if (watcher !== write) return;
     watcher = null;
     if (state === 'allowed') noWatcherSince = now();
   }
 
   // Hands one event to the watcher. False if its write threw: the caller keeps the event.
-  function deliver(write, event) {
+  function deliver(write: WriteEvent, event: WatchEvent): boolean {
     startWork(event);
     try {
       write(event);
@@ -94,15 +116,13 @@ export function createRelay({ now, openGame, name }) {
     return true;
   }
 
-  function emit(event) {
+  function emit(event: WatchEvent): void {
     if (watcher && deliver(watcher, event)) return;
-    if (STATE_EVENTS.has(event.event)) {
-      for (let i = queue.length - 1; i >= 0; i--) if (STATE_EVENTS.has(queue[i].event)) queue.splice(i, 1);
-    }
+    if (STATE_EVENTS.has(event.event)) queue = queue.filter((held) => !STATE_EVENTS.has(held.event));
     queue.push(event);
   }
 
-  function drop() {
+  function drop(): void {
     token += 1; // late lines and the close of this pipe are ignored from here on
     const old = conn;
     conn = null;
@@ -113,11 +133,11 @@ export function createRelay({ now, openGame, name }) {
     }
   }
 
-  function setState(next) {
+  function setState(next: GameState): void {
     if (next === state) return;
     state = next;
     if (next === 'allowed') noWatcherSince = watcher ? null : now();
-    if (HELLO_STATES.has(next)) emit({ event: next });
+    emit({ event: next });
     if (next === 'allowed') post({ type: 'post', role: 'status', text: status() }); // the window shows it at once
     if (next === 'refused' || next === 'replaced') {
       workingSince = null;
@@ -125,10 +145,10 @@ export function createRelay({ now, openGame, name }) {
     }
   }
 
-  function onLine(mine, line) {
-    if (mine !== token || line === null || typeof line !== 'object') return;
+  function onLine(mine: number, line: JsonObject): void {
+    if (mine !== token) return;
     if (line.type === 'hello') {
-      if (!HELLO_STATES.has(line.state)) return;
+      if (!isGameState(line.state)) return;
       openedAt = null;
       setState(line.state);
       if (firstHello) {
@@ -136,18 +156,19 @@ export function createRelay({ now, openGame, name }) {
         firstHello = null;
       }
     } else if (line.type === 'message') {
-      if (!Number.isInteger(line.id) || typeof line.text !== 'string' || line.id <= highestId) return;
-      highestId = line.id;
-      const event = { event: 'message', id: line.id, text: line.text };
+      const { id, text } = line;
+      if (typeof id !== 'number' || !Number.isInteger(id) || typeof text !== 'string' || id <= highestId) return;
+      highestId = id;
+      const event: MessageEvent = { event: 'message', id, text };
       if (line.choice === true) event.choice = true;
       emit(event); // handed over now if a watcher is attached, which starts "Claude is working"
-      if (state === 'allowed') post({ type: 'post', role: 'status', text: status(), ackId: line.id });
+      if (state === 'allowed') post({ type: 'post', role: 'status', text: status(), ackId: id });
     } else if (line.type === 'closing') {
       end(mine, 'closing');
     }
   }
 
-  function end(mine, how) {
+  function end(mine: number, how: 'closing' | 'lost'): void {
     if (mine !== token) return;
     drop();
     openedAt = null;
@@ -162,9 +183,9 @@ export function createRelay({ now, openGame, name }) {
 
   // Settles once the pipe is open and our hello is sent, or could not be. Its `hello` is the state, or a
   // promise of it while the game has not answered; wrapped, so awaiting the attempt does not await that.
-  async function attempt() {
+  async function attempt(): Promise<{ hello: ConnectState | Promise<ConnectState> }> {
     const mine = ++token;
-    let opened;
+    let opened: GameConnection;
     try {
       opened = await openGame({
         onLine: (line) => {
@@ -184,14 +205,14 @@ export function createRelay({ now, openGame, name }) {
       });
     } catch (e) {
       if (mine !== token) return { hello: state };
-      if (e?.code === 'NOT_THE_GAME') {
+      if (codeOf(e) === 'NOT_THE_GAME') {
         // the pipe is not Skyrim's: say so once and do not try again
         state = 'none';
         searchSince = null;
-        emit({ event: 'not-the-game', text: String(e.message) });
+        emit({ event: 'not-the-game', text: messageOf(e) });
         return { hello: 'not-the-game' };
       }
-      if (e?.code !== 'GAME_NOT_FOUND') emit({ event: 'error', text: String(e?.message ?? e) });
+      if (codeOf(e) !== 'GAME_NOT_FOUND') emit({ event: 'error', text: messageOf(e) });
       state = 'searching';
       return { hello: state };
     }
@@ -209,7 +230,7 @@ export function createRelay({ now, openGame, name }) {
     highestId = 0;
     workingSince = null;
     state = 'opening'; // the game's hello sets the state, and emits its event
-    const hello = new Promise((resolve) => {
+    const hello = new Promise<ConnectState>((resolve) => {
       firstHello = resolve;
     });
     if (!post({ type: 'hello', protocol: 1, name })) {
@@ -222,8 +243,8 @@ export function createRelay({ now, openGame, name }) {
   // Resolves { state }: 'waiting' | 'allowed' | 'searching' (game not found, retrying), 'not-the-game', or 'refused' |
   // 'replaced' | 'closed' when the game's first answer says so, the pipe breaks first, or disconnect() intervenes.
   // A non-empty `nextName` is the name for this and later hellos.
-  function connect(nextName) {
-    if (typeof nextName === 'string' && nextName !== '') name = nextName;
+  function connect(nextName?: string): Promise<{ state: ConnectState }> {
+    if (nextName) name = nextName;
     if (connecting) return connecting;
     if (conn) return Promise.resolve({ state });
     if (state !== 'searching') searchSince = now();
@@ -237,7 +258,7 @@ export function createRelay({ now, openGame, name }) {
     return mine;
   }
 
-  function disconnect() {
+  function disconnect(): void {
     if (conn) post({ type: 'bye' });
     drop();
     connecting = null; // a connect from here on starts its own attempt
@@ -245,16 +266,16 @@ export function createRelay({ now, openGame, name }) {
     state = 'none';
     searchSince = null;
     workingSince = null;
-    for (let i = queue.length - 1; i >= 0; i--) if (queue[i].event === 'message') queue.splice(i, 1);
+    queue = queue.filter((held) => held.event !== 'message');
     if (firstHello) {
       firstHello('closed');
       firstHello = null;
     }
   }
 
-  async function reply(text, { done = true, options } = {}) {
-    if (state !== 'allowed' || !conn) return { ok: false, error: REPLY_ERRORS[state] };
-    const object = { type: 'post', role: 'assistant', text };
+  function reply(text: string, { done = true, options }: { done?: boolean; options?: string[] } = {}): ReplyResult {
+    if (state !== 'allowed') return { ok: false, error: REPLY_ERRORS[state] };
+    const object: AssistantPost = { type: 'post', role: 'assistant', text };
     if (options !== undefined) object.options = options;
     const bytes = Buffer.byteLength(JSON.stringify(object));
     if (bytes > MAX_LINE) {
@@ -268,7 +289,7 @@ export function createRelay({ now, openGame, name }) {
     return { ok: true };
   }
 
-  async function tick() {
+  async function tick(): Promise<void> {
     if (state === 'opening' && openedAt !== null && now() - openedAt >= HELLO_MS) end(token, 'lost'); // no hello: treat as a lost pipe
     if (state === 'allowed') post({ type: 'post', role: 'status', text: status() });
     if (state === 'searching' && searchSince !== null && !connecting) {
@@ -279,19 +300,20 @@ export function createRelay({ now, openGame, name }) {
       } else {
         const connected = connect();
         await opening;
-        if (state !== 'opening') await connected; // not for the hello: the next ticks time that out
+        if (currentState() !== 'opening') await connected; // not for the hello: the next ticks time that out
       }
     }
   }
 
   // A once watcher gets exactly one event, the first held one or the next new one, and is then
   // detached here, so everything else stays held for the next watcher.
-  function attachWatcher(write, { once = false } = {}) {
+  function attachWatcher(write: WriteEvent, { once = false }: { once?: boolean } = {}): () => void {
     watcher = write;
     watcherOnce = once;
     noWatcherSince = null;
-    while (queue.length > 0 && watcher === write) {
+    while (watcher === write) {
       const event = queue.shift();
+      if (!event) break;
       if (!deliver(write, event)) {
         queue.unshift(event);
         break;

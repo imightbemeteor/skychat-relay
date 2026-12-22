@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Formats all our code: C++ with clang-format, JavaScript and JSON with Prettier, PowerShell with PSScriptAnalyzer.
+  Formats all our code: C++ with clang-format, TypeScript and JSON with Prettier, PowerShell with PSScriptAnalyzer.
 .DESCRIPTION
   Everything is indented with 2 spaces. The settings are in plugin/.clang-format, .prettierrc.json and
   PSScriptAnalyzerSettings.psd1. Needs `npm install` to have been run in the repo's root.

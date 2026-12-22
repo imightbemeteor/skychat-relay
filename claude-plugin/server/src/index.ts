@@ -5,15 +5,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { createRelay } from './relay.js';
-import { connectGame, PIPE } from './gamepipe.js';
-import { checkedOpen } from './owner.js';
-import { startAttach } from './attach.js';
-import { checkOptions } from './options.js';
+import { ListToolsRequestSchema, CallToolRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { createRelay, type ConnectState, type Relay } from './relay.ts';
+import { connectGame, PIPE } from './gamepipe.ts';
+import { checkedOpen } from './owner.ts';
+import { startAttach, type Attach } from './attach.ts';
+import { checkOptions } from './options.ts';
 
 const TICK_MS = 2000;
-const WATCH_JS = fileURLToPath(new URL('./watch.js', import.meta.url));
+const WATCH_JS = fileURLToPath(new URL('./watch.ts', import.meta.url));
 
 const TOOLS = [
   {
@@ -56,7 +56,7 @@ const TOOLS = [
   },
 ];
 
-const STATE_TEXT = {
+const STATE_TEXT: Partial<Record<ConnectState, string>> = {
   waiting: 'Waiting for the player to click Allow in the game.',
   allowed: 'Connected and allowed.',
   searching:
@@ -71,47 +71,51 @@ const STATE_TEXT = {
 // A pipe named by CLAUDECHAT_PIPE is a test or the fake game, which no Skyrim serves: only the real pipe is checked.
 const openGame = process.env.CLAUDECHAT_PIPE ? connectGame : checkedOpen({ path: PIPE, open: connectGame });
 
-const log = (line) => process.stderr.write(`link: ${line}\n`);
-const text = (t, isError = false) => ({ ...(isError ? { isError: true } : {}), content: [{ type: 'text', text: t }] });
+const describe = (e: unknown) => (e instanceof Error ? (e.stack ?? e.message) : String(e));
+const log = (line: string) => process.stderr.write(`link: ${line}\n`);
+const text = (t: string, isError = false): CallToolResult => ({
+  ...(isError ? { isError: true } : {}),
+  content: [{ type: 'text', text: t }],
+});
 
 const mcp = new Server({ name: 'link', version: '0.1.0' }, { capabilities: { tools: {} } });
 
-let relay = null;
-let attach = null;
-let attaching = null;
+let relay: Relay | null = null;
+let attach: Attach | null = null;
+let attaching: Promise<Attach> | null = null;
 
-function ensureRelay(given) {
+function ensureRelay(given?: string): Relay {
   if (relay) return relay;
   const name = given || `${path.basename(process.cwd())} (Claude Code)`;
-  relay = createRelay({ now: Date.now, openGame, name });
+  const made = createRelay({ now: Date.now, openGame, name });
+  relay = made;
   let ticking = false;
-  setInterval(async () => {
+  setInterval(() => {
     if (ticking) return;
     ticking = true;
-    try {
-      await relay.tick();
-    } catch (e) {
-      log(e?.stack ?? String(e));
-    } finally {
-      ticking = false;
-    }
+    made
+      .tick()
+      .catch((e: unknown) => log(describe(e)))
+      .finally(() => {
+        ticking = false;
+      });
   }, TICK_MS).unref();
-  return relay;
+  return made;
 }
 
-function ensureAttach() {
-  attaching ??= startAttach({ onAttach: (write, opts) => relay.attachWatcher(write, opts) }).then((a) => (attach = a));
+function ensureAttach(owner: Relay): Promise<Attach> {
+  attaching ??= startAttach({ onAttach: (write, opts) => owner.attachWatcher(write, opts) }).then((a) => (attach = a));
   return attaching;
 }
 
-mcp.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
+mcp.setRequestHandler(ListToolsRequestSchema, () => ({ tools: TOOLS }));
 
 mcp.setRequestHandler(CallToolRequestSchema, async (req) => {
   const { name, arguments: args } = req.params;
   if (name === 'connect') {
     if (args?.name !== undefined && typeof args.name !== 'string') return text('name must be a string', true);
     const r = ensureRelay(args?.name);
-    const a = await ensureAttach();
+    const a = await ensureAttach(r);
     const { state } = await r.connect(args?.name);
     // No backslash anywhere: Git Bash (which runs Monitor commands) eats them inside double quotes.
     const cmd = `node "${WATCH_JS.replaceAll('\\', '/')}" ${a.name} ${a.token}`;
@@ -124,7 +128,7 @@ mcp.setRequestHandler(CallToolRequestSchema, async (req) => {
     const bad = checkOptions(args.options);
     if (bad) return text(bad, true);
     if (!relay) return text('not connected', true);
-    const result = await relay.reply(args.text, { done: args?.done !== false, options: args.options });
+    const result = relay.reply(args.text, { done: args.done !== false, options: args.options as string[] | undefined });
     return result.ok ? text('sent') : text(result.error, true);
   }
   if (name === 'disconnect') {
@@ -148,5 +152,5 @@ function shutdown() {
 process.stdin.on('end', shutdown);
 process.stdin.on('close', shutdown);
 
-mcp.onerror = (e) => log(e?.stack ?? String(e));
+mcp.onerror = (e) => log(describe(e));
 await mcp.connect(new StdioServerTransport());

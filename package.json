@@ -1,12 +1,13 @@
 {
   "name": "ingame-claude-chat-dev",
   "private": true,
-  "description": "Development tools for the JavaScript in this repo. Not needed to use the mod.",
+  "description": "Development tools for the TypeScript in this repo. Not needed to use the mod.",
   "type": "module",
   "engines": {
-    "node": "^22.13.0 || >=24"
+    "node": "^22.18.0 || >=24"
   },
   "scripts": {
+    "typecheck": "tsc -p .",
     "lint": "eslint --max-warnings 0 .",
     "lint:fix": "eslint --fix .",
     "format": "prettier --write .",
@@ -14,8 +15,11 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@types/node": "22.20.8",
     "eslint": "10.17.0",
     "globals": "17.15.1",
-    "prettier": "3.10.3"
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0"
   }
 }

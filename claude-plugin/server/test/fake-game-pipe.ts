@@ -2,22 +2,46 @@
 // same hello checks: protocol 1 and a string name (else the connection is closed as a bad line), cut to 60.
 import net from 'node:net';
 import { randomBytes } from 'node:crypto';
-import { attachLines, sendLine } from '../src/lines.js';
+import { attachLines, sendLine } from '../src/lines.ts';
+import type { GameState, JsonObject } from '../src/protocol.ts';
+
+interface Session {
+  socket: net.Socket;
+  name: string;
+}
+interface Request extends Session {
+  replaces: string;
+}
+// A post line as the session sent it; the fake game does not check its fields.
+export interface ReceivedPost {
+  type: 'post';
+  role: string;
+  text: string;
+  ackId?: number;
+  options?: string[];
+}
+export interface FakeGameOptions {
+  path?: string;
+  confirm?: boolean;
+  pid?: number;
+}
+export type FakeGame = Awaited<ReturnType<typeof startFakeGame>>;
 
 const MAX_NAME = 60;
 
-export async function startFakeGame({ path, confirm = true, pid = 1000 } = {}) {
-  path ??= `\\\\.\\pipe\\ClaudeChat.test.${randomBytes(6).toString('hex')}`;
-  const sockets = new Set();
-  const posts = [];
-  let allowed = null; // { socket, name }
-  let pending = null; // { socket, name, replaces }
+export async function startFakeGame({ path: given, confirm = true, pid = 1000 }: FakeGameOptions = {}) {
+  const path = given ?? `\\\\.\\pipe\\ClaudeChat.test.${randomBytes(6).toString('hex')}`;
+  const sockets = new Set<net.Socket>();
+  const posts: ReceivedPost[] = [];
+  let allowed: Session | null = null;
+  let pending: Request | null = null;
   let nextId = 1;
 
-  const hello = (socket, state) => sendLine(socket, { type: 'hello', protocol: 1, state, gamePid: pid });
-  const end = (socket) => socket.end();
+  const hello = (socket: net.Socket, state: GameState) =>
+    sendLine(socket, { type: 'hello', protocol: 1, state, gamePid: pid });
+  const end = (socket: net.Socket) => socket.end();
 
-  function admit(entry) {
+  function admit(entry: Session): void {
     if (allowed) {
       hello(allowed.socket, 'replaced');
       end(allowed.socket);
@@ -26,8 +50,8 @@ export async function startFakeGame({ path, confirm = true, pid = 1000 } = {}) {
     hello(entry.socket, 'allowed');
   }
 
-  function onHello(socket, msg) {
-    if (msg.protocol !== 1 || typeof msg.name !== 'string') return socket.destroy(); // a bad line
+  function onHello(socket: net.Socket, msg: JsonObject): void {
+    if (msg.protocol !== 1 || typeof msg.name !== 'string') return void socket.destroy(); // a bad line
     if (allowed?.socket === socket) return; // a second hello from the allowed connection
     if (pending?.socket === socket) return;
     const name = msg.name.slice(0, MAX_NAME);
@@ -40,10 +64,10 @@ export async function startFakeGame({ path, confirm = true, pid = 1000 } = {}) {
     hello(socket, 'waiting');
   }
 
-  function onObject(socket, msg) {
+  function onObject(socket: net.Socket, msg: JsonObject): void {
     if (msg.type === 'hello') onHello(socket, msg);
     else if (msg.type === 'post') {
-      if (allowed?.socket === socket) posts.push(msg);
+      if (allowed?.socket === socket) posts.push(msg as unknown as ReceivedPost);
     } else if (msg.type === 'bye') end(socket);
   }
 
@@ -64,7 +88,7 @@ export async function startFakeGame({ path, confirm = true, pid = 1000 } = {}) {
       () => {},
     );
   });
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(path, resolve);
   });
@@ -86,7 +110,7 @@ export async function startFakeGame({ path, confirm = true, pid = 1000 } = {}) {
       hello(p.socket, 'refused');
       end(p.socket);
     },
-    emit(text, { choice } = {}) {
+    emit(text: string, { choice }: { choice?: boolean } = {}): number {
       const id = nextId++;
       if (allowed)
         sendLine(allowed.socket, {
@@ -108,7 +132,7 @@ export async function startFakeGame({ path, confirm = true, pid = 1000 } = {}) {
         sendLine(s, { type: 'closing' });
         s.end();
       }
-      await new Promise((r) => server.close(() => r()));
+      await new Promise<void>((r) => server.close(() => r()));
     },
   };
 }

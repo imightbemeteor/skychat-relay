@@ -1,23 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
-import { connectGame, openError } from '../src/gamepipe.js';
-import { startFakeGame } from './fake-game-pipe.js';
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function until(fn, ms = 3000) {
-  const end = Date.now() + ms;
-  for (;;) {
-    const v = fn();
-    if (v) return v;
-    if (Date.now() > end) throw new Error('timed out waiting');
-    await sleep(10);
-  }
-}
+import { connectGame, openError } from '../src/gamepipe.ts';
+import { codeOf, type JsonObject } from '../src/protocol.ts';
+import { startFakeGame } from './fake-game-pipe.ts';
+import { until } from './helpers.ts';
 
 test('hello reaches the game and waiting comes back', async () => {
   const game = await startFakeGame({});
-  const lines = [];
+  const lines: JsonObject[] = [];
   const client = await connectGame({ path: game.path, onLine: (o) => lines.push(o) });
   try {
     client.send({ type: 'hello', protocol: 1, name: 'claude' });
@@ -32,7 +23,7 @@ test('hello reaches the game and waiting comes back', async () => {
 
 test('allow then a post is recorded in posts', async () => {
   const game = await startFakeGame({});
-  const lines = [];
+  const lines: JsonObject[] = [];
   const client = await connectGame({ path: game.path, onLine: (o) => lines.push(o) });
   try {
     client.send({ type: 'hello', protocol: 1, name: 'claude' });
@@ -46,6 +37,7 @@ test('allow then a post is recorded in posts', async () => {
     assert.equal(id, 1);
     await until(() => lines.some((l) => l.type === 'message'));
     const m = lines.find((l) => l.type === 'message');
+    assert.ok(m);
     assert.equal(m.id, 1);
     assert.equal(m.text, 'hello back');
     assert.equal(m.choice, true);
@@ -57,16 +49,15 @@ test('allow then a post is recorded in posts', async () => {
 });
 
 test('no game gives GAME_NOT_FOUND', async () => {
-  await assert.rejects(
-    connectGame({ path: '\\\\.\\pipe\\ClaudeChat.test.nobody-home', onLine() {} }),
-    (err) => err.code === 'GAME_NOT_FOUND',
-  );
+  await assert.rejects(connectGame({ path: '\\\\.\\pipe\\ClaudeChat.test.nobody-home', onLine() {} }), {
+    code: 'GAME_NOT_FOUND',
+  });
 });
 
 test('only ENOENT means the game is not found; other errors are kept as they are', () => {
   const missing = Object.assign(new Error('connect ENOENT x'), { code: 'ENOENT' });
   const notFound = openError(missing, 'x');
-  assert.equal(notFound.code, 'GAME_NOT_FOUND');
+  assert.equal(codeOf(notFound), 'GAME_NOT_FOUND');
   assert.match(notFound.message, /ENOENT/);
   for (const code of ['EACCES', 'EPERM', 'EBUSY']) {
     const e = Object.assign(new Error(`connect ${code} x`), { code });
@@ -76,7 +67,7 @@ test('only ENOENT means the game is not found; other errors are kept as they are
 
 test('junk from a second client does not disturb the first', async () => {
   const game = await startFakeGame({});
-  const lines = [];
+  const lines: JsonObject[] = [];
   const client = await connectGame({ path: game.path, onLine: (o) => lines.push(o) });
   try {
     client.send({ type: 'hello', protocol: 1, name: 'claude' });
@@ -84,7 +75,7 @@ test('junk from a second client does not disturb the first', async () => {
     game.allow();
     await until(() => lines.some((l) => l.state === 'allowed'));
     const raw = net.connect(game.path);
-    await new Promise((r) => raw.once('connect', r));
+    await new Promise<unknown>((r) => raw.once('connect', r));
     const rawClosed = new Promise((r) => raw.once('close', r));
     raw.write('garbage\n');
     await rawClosed;
@@ -98,8 +89,8 @@ test('junk from a second client does not disturb the first', async () => {
 
 test('stand-in gate: refuse, takeover with replaced, and closing', async () => {
   const game = await startFakeGame({});
-  const a = [];
-  const b = [];
+  const a: JsonObject[] = [];
+  const b: JsonObject[] = [];
   const ca = await connectGame({ path: game.path, onLine: (o) => a.push(o) });
   const cb = await connectGame({ path: game.path, onLine: (o) => b.push(o) });
   try {
@@ -126,20 +117,21 @@ test('stand-in gate: refuse, takeover with replaced, and closing', async () => {
   }
 });
 
-async function rawClient(path) {
+async function rawClient(path: string) {
   const socket = net.connect(path);
-  await new Promise((r) => socket.once('connect', r));
+  await new Promise<unknown>((r) => socket.once('connect', r));
   socket.on('error', () => {});
   const closed = new Promise((r) => socket.once('close', r));
   return { socket, closed };
 }
 
-for (const [label, hello] of [
+const badHellos: [string, JsonObject][] = [
   ['protocol 2', { type: 'hello', protocol: 2, name: 'x' }],
   ['no protocol', { type: 'hello', name: 'x' }],
   ['a name that is not a string', { type: 'hello', protocol: 1, name: 5 }],
   ['no name', { type: 'hello', protocol: 1 }],
-]) {
+];
+for (const [label, hello] of badHellos) {
   test(`stand-in gate: a hello with ${label} closes the connection as a bad line`, async () => {
     const game = await startFakeGame({});
     try {
@@ -170,7 +162,7 @@ test('stand-in gate: a name is cut to 60 characters', async () => {
   try {
     client.send({ type: 'hello', protocol: 1, name: 'n'.repeat(200) });
     await until(() => game.pending());
-    assert.equal(game.pending().name, 'n'.repeat(60));
+    assert.equal(game.pending()?.name, 'n'.repeat(60));
   } finally {
     client.close();
     await game.close();
@@ -179,7 +171,7 @@ test('stand-in gate: a name is cut to 60 characters', async () => {
 
 test('stand-in gate: the allowed session leaving turns a pending takeover into an ordinary request', async () => {
   const game = await startFakeGame({});
-  const a = [];
+  const a: JsonObject[] = [];
   const ca = await connectGame({ path: game.path, onLine: (o) => a.push(o) });
   const cb = await connectGame({ path: game.path, onLine() {} });
   try {

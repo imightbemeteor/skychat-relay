@@ -5,7 +5,7 @@
     Run it before a release. It changes no source file, and exits 1 if any check fails.
 
     Checks that do not depend on each other run at the same time, in two rounds: formatting
-    (scripts/format.ps1 fixes it), ESLint, PSScriptAnalyzer, the C++ build with its tests,
+    (scripts/format.ps1 fixes it), TypeScript's type check, ESLint, PSScriptAnalyzer, the C++ build with its tests,
     the link server's tests with their coverage limits, and npm audit; then clang-tidy and
     /analyze, which need that build. Each check's full output goes to
     plugin/build/check/<name>.log, and a failed check's last lines are shown.
@@ -23,14 +23,14 @@
 [CmdletBinding()]
 param(
   # Internal: runs only this check, in this process.
-  [ValidateSet('', 'format', 'js-lint', 'ps-lint', 'cpp-tests', 'server-tests', 'npm-audit', 'clang-tidy', 'analyze')]
+  [ValidateSet('', 'format', 'typecheck', 'ts-lint', 'ps-lint', 'cpp-tests', 'server-tests', 'npm-audit', 'clang-tidy', 'analyze')]
   [string]$Only = ''
 )
 
 $ErrorActionPreference = 'Stop'
 
 $rounds = @(
-  @('format', 'js-lint', 'ps-lint', 'cpp-tests', 'server-tests', 'npm-audit'),
+  @('format', 'typecheck', 'ts-lint', 'ps-lint', 'cpp-tests', 'server-tests', 'npm-audit'),
   @('clang-tidy', 'analyze')
 )
 
@@ -108,7 +108,8 @@ if ($Only) {
       $found | ForEach-Object { Write-Host "$($_.ScriptPath):$($_.Line): $($_.RuleName): $($_.Message)" }
       if ($found.Count -gt 0) { throw "PSScriptAnalyzer: $($found.Count) finding(s)" }
     }
-    'js-lint' { Invoke-Npm $repo @('run', 'lint') }
+    'typecheck' { Invoke-Npm $repo @('run', 'typecheck') }
+    'ts-lint' { Invoke-Npm $repo @('run', 'lint') }
     'server-tests' { Invoke-Npm $server @('run', 'coverage') }
     'npm-audit' {
       Invoke-Npm $server @('audit')

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkOptions, OPTIONS_ERROR } from '../src/options.js';
+import { checkOptions, OPTIONS_ERROR } from '../src/options.ts';
 
 test('checkOptions accepts no options and 2 to 6 non-blank strings of 1 to 80 characters', () => {
   assert.equal(checkOptions(undefined), null);
