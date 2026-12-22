@@ -716,6 +716,18 @@ namespace ClaudeChat::Window
 
 		im::ImU32 U32(const im::ImVec4& colour) { return Look::ToU32(colour); }
 
+		// A box in the history (the user's own message, an answer button): see-through while watching,
+		// like the window behind it, so it does not stand out solid over the game. Render thread;
+		// g_watchingFrame is set at the top of each frame.
+		bool g_watchingFrame = false;
+		im::ImU32 Fill(im::ImVec4 colour)
+		{
+			if (g_watchingFrame) {
+				colour.w *= Look::kWatchingBgAlpha;
+			}
+			return Look::ToU32(colour);
+		}
+
 		bool Visible(im::ImVec2 min, float width, float height)
 		{
 			return im::IsRectVisible(min, im::ImVec2{ min.x + width, min.y + height });
@@ -790,7 +802,7 @@ namespace ClaudeChat::Window
 			}
 			const float height = textHeight + 2.0f * pad;
 			auto* const list = im::GetWindowDrawList();
-			im::ImDrawListManager::AddRectFilled(list, top, im::ImVec2{ top.x + width, top.y + height }, U32(Look::kBox),
+			im::ImDrawListManager::AddRectFilled(list, top, im::ImVec2{ top.x + width, top.y + height }, Fill(Look::kBox),
 				kRoundingPx, 0);
 			// Wrapped as CalcTextSize measured it (the same word wrap), in the body face.
 			im::ImDrawListManager::AddText(list, im::GetFont(), body, im::ImVec2{ top.x + pad, top.y + pad }, U32(Look::kText),
@@ -895,7 +907,7 @@ namespace ClaudeChat::Window
 					im::Dummy(im::ImVec2{ chipWidth, chipHeight });
 				}
 				const bool chosen = entry.chosen >= 0 && static_cast<std::size_t>(entry.chosen) == i;
-				im::ImDrawListManager::AddRectFilled(list, min, max, U32(hovered ? Look::kBoxHover : Look::kBox), kRoundingPx, 0);
+				im::ImDrawListManager::AddRectFilled(list, min, max, Fill(hovered ? Look::kBoxHover : Look::kBox), kRoundingPx, 0);
 				if (chosen) {
 					im::ImDrawListManager::AddRect(list, min, max, U32(Look::kAccent), kRoundingPx, 0, kChipBorderPx);
 				}
@@ -1392,6 +1404,7 @@ namespace ClaudeChat::Window
 			// First, while the framework's default font (the one with the icons) is still current.
 			Look::BeginFrame();
 			const bool watching = g_mode == Mode::Watching;
+			g_watchingFrame = watching;
 
 			// First use: centred, 45% x 60% of the screen (the framework's font is large by default).
 			// Later launches: where it was last left, fitted onto the screen.
