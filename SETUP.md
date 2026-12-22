@@ -26,7 +26,7 @@ Check each of these, and report what's missing before going on:
 - **Claude Code:** `claude --version` in a terminal, or the Claude Code extension's version in VS Code's Extensions view. Loading the plugin by path in the VS Code panel needs v2.1.280 or later.
 - **Git Bash** (part of Git for Windows): `git --version`. On Windows, Claude Code offers the Monitor tool, which the chat's watcher runs in, only when Git Bash is installed.
 - **Skyrim SE 1.6.1170 with SKSE.**
-  - The plugin works on any version through Address Library, but 1.6.1170 is the only one tested.
+  - 1.6.1170 is the only version tested. The CommonLibSSE-NG the plugin is built with knows game versions up to 1.6.1170, so it does not support 1.7 or newer.
   - If the game has been run before, `skse64.log` in the SKSE log folder names the runtime. That folder is `Documents\My Games\Skyrim Special Edition\SKSE`; OneDrive may move `Documents`.
 - **In the MO2 instance's `mods` folder**, each enabled in the profile:
   - `Address Library for SKSE Plugins`
