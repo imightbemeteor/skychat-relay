@@ -25,7 +25,7 @@ namespace ClaudeChat::LinkProtocol
   using ClientLine = std::variant<Hello, PostArgs, Bye>;
 
   // Never throws. nullopt for malformed JSON, a non-object, an unknown type, a hello whose protocol is not
-  // kProtocol or that has no string name, or a post without a string role. A parsed post has an empty server.
+  // kProtocol or that has no string name, or a post without a string role.
   std::optional<ClientLine> ParseClientLine(std::string_view line);
 
   enum class State
@@ -39,7 +39,6 @@ namespace ClaudeChat::LinkProtocol
   // Each returns one complete line ending in '\n'; valid JSON for any byte string (bad UTF-8 is replaced).
   std::string HelloLine(State state, uint32_t gamePid);
   std::string MessageLine(const Outgoing& msg);
-  std::string ClosingLine();
 
   // Splits a byte stream into lines.
   class LineBuffer

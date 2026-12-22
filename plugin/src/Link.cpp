@@ -41,8 +41,6 @@ namespace ClaudeChat
     constexpr ULONGLONG kCloseGraceMs = 2000;
     // An instance that could not be made is tried again after this.
     constexpr ULONGLONG kRetryMs = 1000;
-    // PostArgs::server for every post: the gate has already chosen the one session that may post.
-    constexpr auto kServer = "link";
     constexpr std::size_t kMaxLoggedName = 60;
 
     using Conn = LinkGate::Conn;
@@ -429,12 +427,11 @@ namespace ClaudeChat
       }
     }
 
-    void OnPost(const Slot& slot, PostArgs args)
+    void OnPost(const Slot& slot, const PostArgs& args)
     {
       if (_gate.Allowed() != slot.conn) {
         return; // not allowed (yet): dropped
       }
-      args.server = kServer;
       // The framework's flag is the truth: a close we did not make must still give a notice.
       if (_windowOpen) {
         _model.SetWindowOpen(_windowOpen());

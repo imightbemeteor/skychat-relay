@@ -163,12 +163,10 @@ export function createRelay({ now, openGame, name }: { now: () => number; openGa
       if (line.choice === true) event.choice = true;
       emit(event); // handed over now if a watcher is attached, which starts "Claude is working"
       if (state === 'allowed') post({ type: 'post', role: 'status', text: status(), ackId: id });
-    } else if (line.type === 'closing') {
-      end(mine, 'closing');
     }
   }
 
-  function end(mine: number, how: 'closing' | 'lost'): void {
+  function end(mine: number): void {
     if (mine !== token) return;
     drop();
     openedAt = null;
@@ -178,7 +176,7 @@ export function createRelay({ now, openGame, name }: { now: () => number; openGa
       firstHello(state);
       firstHello = null;
     }
-    emit({ event: 'game-closed', how });
+    emit({ event: 'game-closed' });
   }
 
   // Settles once the pipe is open and our hello is sent, or could not be. Its `hello` is the state, or a
@@ -197,7 +195,7 @@ export function createRelay({ now, openGame, name }: { now: () => number; openGa
         },
         onClose: () => {
           try {
-            end(mine, 'lost');
+            end(mine);
           } catch {
             /* never throw into the socket */
           }
@@ -234,7 +232,7 @@ export function createRelay({ now, openGame, name }: { now: () => number; openGa
       firstHello = resolve;
     });
     if (!post({ type: 'hello', protocol: 1, name })) {
-      end(mine, 'lost');
+      end(mine);
       return { hello: state };
     }
     return { hello };
@@ -294,7 +292,7 @@ export function createRelay({ now, openGame, name }: { now: () => number; openGa
   }
 
   async function tick(): Promise<void> {
-    if (state === 'opening' && openedAt !== null && now() - openedAt >= HELLO_MS) end(token, 'lost'); // no hello: treat as a lost pipe
+    if (state === 'opening' && openedAt !== null && now() - openedAt >= HELLO_MS) end(token); // no hello: treat as a lost pipe
     if (state === 'allowed') post({ type: 'post', role: 'status', text: status() });
     if (state === 'searching' && searchSince !== null && !connecting) {
       if (now() - searchSince >= SEARCH_MS) {

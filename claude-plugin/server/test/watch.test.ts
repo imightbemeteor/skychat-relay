@@ -100,7 +100,7 @@ test('without --once the server is told it is not a once watcher', async () => {
 
 test('exits 0 after a terminal event', async () => {
   const terminal: WatchEvent[] = [
-    { event: 'game-closed', how: 'lost' },
+    { event: 'game-closed' },
     { event: 'refused' },
     { event: 'replaced' },
     { event: 'game-not-found' },

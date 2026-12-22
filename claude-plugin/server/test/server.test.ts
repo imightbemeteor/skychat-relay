@@ -127,7 +127,7 @@ test('watch prints one JSON line per event and exits after game-closed; --once e
     await until(() => w2.events.some((e) => e.event === 'allowed'));
     await game.close();
     assert.equal(await w2.exited, 0);
-    assert.deepEqual(w2.events.at(-1), { event: 'game-closed', how: 'closing' });
+    assert.deepEqual(w2.events.at(-1), { event: 'game-closed' });
   }));
 
 test('watch --once run again and again hands over every held event, one per run, none lost', () =>
@@ -221,7 +221,7 @@ test('end to end: message, reply, watcher restart loses and repeats nothing', ()
     );
   }));
 
-test('a crash of the game reaches watch as game-closed lost, and reply then fails', () =>
+test('a crash of the game reaches watch as game-closed, and reply then fails', () =>
   withServer(async ({ client, game, watchers }) => {
     const cmd = commandOf((await call(client, 'connect')).text);
     const w = startWatch(cmd, watchers);
@@ -230,7 +230,7 @@ test('a crash of the game reaches watch as game-closed lost, and reply then fail
     await until(() => w.events.some((e) => e.event === 'allowed'));
     game.crash();
     assert.equal(await w.exited, 0);
-    assert.deepEqual(w.events.at(-1), { event: 'game-closed', how: 'lost' });
+    assert.deepEqual(w.events.at(-1), { event: 'game-closed' });
     const r = await call(client, 'reply', { text: 'x' });
     assert.equal(r.isError, true);
     assert.match(r.text, /the game is not running/);

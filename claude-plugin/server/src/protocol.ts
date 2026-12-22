@@ -35,7 +35,7 @@ export interface MessageEvent {
 export type WatchEvent =
   | { event: GameState }
   | MessageEvent
-  | { event: 'game-closed'; how: 'closing' | 'lost' }
+  | { event: 'game-closed' }
   | { event: 'game-not-found' }
   | { event: 'not-the-game'; text: string }
   | { event: 'error'; text: string };

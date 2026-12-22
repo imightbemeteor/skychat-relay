@@ -51,7 +51,6 @@ namespace ClaudeChat
     std::string role;
     std::string text;
     std::optional<int> ackId;
-    std::string server;
     std::vector<std::string> options;
   };
 
@@ -71,9 +70,9 @@ namespace ClaudeChat
     // Succeeds only if reply replyId is the last entry, nothing is chosen yet and option is valid
     // and not blank (as Send judges it).
     std::optional<Outgoing> Choose(int replyId, std::size_t option);
-    std::string Post(const PostArgs& args); // returns the accepted server id
-    void SetWindowOpen(bool open);          // opening clears unread
-    bool TakeUnreadNotice();                // true once per reply that arrived while closed (counted)
+    void Post(const PostArgs& args);
+    void SetWindowOpen(bool open); // opening clears unread
+    bool TakeUnreadNotice();       // true once per reply that arrived while closed (counted)
     // The allowed connection is gone: 'no session connected' at once, and typed messages are
     // treated as when the session is silent, until the next post.
     void Disconnected();
@@ -104,9 +103,8 @@ namespace ClaudeChat
     int _nextId{ 1 };
     int _nextReplyId{ 1 };
     bool _windowOpen{ false };
-    int _unread{ 0 }; // replies that arrived while the window was closed and have not been noticed
-    bool _hasServer{ false };
-    std::string _server;
+    int _unread{ 0 };       // replies that arrived while the window was closed and have not been noticed
+    bool _hasPost{ false }; // a session has posted at least once
     int64_t _lastPostAt{ 0 };
     bool _disconnected{ false }; // Disconnected() was called and nothing has posted since
     std::string _status{ "ready" };

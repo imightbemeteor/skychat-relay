@@ -80,13 +80,6 @@ namespace ClaudeChat::LinkProtocol
     return detail::Dump(j) + '\n';
   }
 
-  std::string ClosingLine()
-  {
-    Json j = Json::object();
-    j["type"] = "closing";
-    return detail::Dump(j) + '\n';
-  }
-
   std::vector<std::string> LineBuffer::Feed(std::string_view bytes)
   {
     std::vector<std::string> lines;

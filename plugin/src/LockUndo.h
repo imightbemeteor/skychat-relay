@@ -2,7 +2,7 @@
 
 namespace ClaudeChat
 {
-  // Decides when the plugin cancels SKSE Menu Framework's freeze and blur, and when it puts
+  // Decides when the plugin cancels SKSE Menu Framework's blur, and when it puts
   // back what it took, so the framework's blur count stays balanced.
   //
   // The framework, whenever a window that takes the keyboard is open, freezes the game if its
@@ -15,8 +15,8 @@ namespace ClaudeChat
   //   1. FrameStart(typing) in the HUD-element callback, before SetState.
   //   2. InWindow() from our window's render, after SetState.
   // This class says only WHEN to take and give back; the caller decides what. Since the
-  // blur and the freeze may not have been put on at all (the option off, or another framework
-  // window locked first), the caller takes only what rose this frame and gives back only that.
+  // blur may not have been put on at all (the option off, or another framework window locked
+  // first), the caller takes it only if the count rose this frame and gives back only that.
   class LockUndo
   {
   public:
@@ -30,8 +30,7 @@ namespace ClaudeChat
     bool FrameStart(bool typing) noexcept;
 
     // Call from our window's render, after SetState. Returns true when the caller may take the
-    // freeze and blur away: clear Main::freezeTime if the framework just set it, and call
-    // DecrementBlurCount once if the blur count just rose. It is true only on the first render
+    // blur away: call DecrementBlurCount once if the blur count just rose. It is true only on the first render
     // of a stretch of typing, and only when the framework had already locked, i.e. FrameStart
     // saw typing this frame. A window that is closed doesn't render, so it never calls this.
     bool InWindow() noexcept;
