@@ -7,7 +7,7 @@ const NO_REPLY_MS = 5 * 60_000;
 const NOT_LISTENING_MS = 10_000;
 const SEARCH_MS = 60_000;
 const HELLO_MS = 10_000;
-const STATE_EVENTS = new Set(['waiting', 'allowed', 'refused', 'replaced', 'game-closed', 'game-not-found']);
+const STATE_EVENTS = new Set(['waiting', 'allowed', 'refused', 'replaced', 'game-closed', 'game-not-found', 'not-the-game']);
 const HELLO_STATES = new Set(['waiting', 'allowed', 'refused', 'replaced']);
 
 const REPLY_ERRORS = {
@@ -148,6 +148,12 @@ export function createRelay({ now, openGame, name }) {
       opened = await openGame({ onLine: (line) => { try { onLine(mine, line); } catch { /* never throw into the socket */ } }, onClose: () => { try { end(mine, 'lost'); } catch { /* never throw into the socket */ } } });
     } catch (e) {
       if (mine !== token) return state;
+      if (e?.code === 'NOT_THE_GAME') { // the pipe is not Skyrim's: say so once and do not try again
+        state = 'none';
+        searchSince = null;
+        emit({ event: 'not-the-game', text: String(e.message) });
+        return 'not-the-game';
+      }
       if (e?.code !== 'GAME_NOT_FOUND') emit({ event: 'error', text: String(e?.message ?? e) });
       state = 'searching';
       return state;
@@ -167,7 +173,7 @@ export function createRelay({ now, openGame, name }) {
     return hello;
   }
 
-  // Resolves { state }: 'waiting' | 'allowed' | 'searching' (game not found, retrying), or 'refused' |
+  // Resolves { state }: 'waiting' | 'allowed' | 'searching' (game not found, retrying), 'not-the-game', or 'refused' |
   // 'replaced' | 'closed' when the game's first answer says so, the pipe breaks first, or disconnect() intervenes.
   // A non-empty `nextName` is the name for this and later hellos.
   function connect(nextName) {

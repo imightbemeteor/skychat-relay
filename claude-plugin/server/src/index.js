@@ -7,7 +7,8 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { createRelay } from './relay.js';
-import { connectGame } from './gamepipe.js';
+import { connectGame, PIPE } from './gamepipe.js';
+import { checkedOpen } from './owner.js';
 import { startAttach } from './attach.js';
 import { checkOptions } from './options.js';
 
@@ -59,7 +60,11 @@ const STATE_TEXT = {
   refused: 'The player refused the connection in the game.',
   replaced: 'Another session has replaced this one in the game.',
   closed: 'The game closed the connection.',
+  'not-the-game': 'The game\'s pipe is not served by Skyrim, so this session did not connect. Tell the user; the watch command reports the details.',
 };
+
+// A pipe named by CLAUDECHAT_PIPE is a test or the fake game, which no Skyrim serves: only the real pipe is checked.
+const openGame = process.env.CLAUDECHAT_PIPE ? connectGame : checkedOpen({ path: PIPE, open: connectGame });
 
 const log = (line) => process.stderr.write(`link: ${line}\n`);
 const text = (t, isError = false) => ({ ...(isError ? { isError: true } : {}), content: [{ type: 'text', text: t }] });
@@ -73,7 +78,7 @@ let attaching = null;
 function ensureRelay(given) {
   if (relay) return relay;
   const name = given || `${path.basename(process.cwd())} (Claude Code)`;
-  relay = createRelay({ now: Date.now, openGame: connectGame, name });
+  relay = createRelay({ now: Date.now, openGame, name });
   let ticking = false;
   setInterval(async () => {
     if (ticking) return;

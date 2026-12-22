@@ -155,9 +155,9 @@ It's a personal dev tool, so disable `Claude Chat Relay` before any Wabbajack co
 
 ## 5. Test without the game
 
-Skyrim must be closed: the fake game serves the game's pipe.
+The fake game serves a pipe of its own, `\\.\pipe\ClaudeChat.fake`. A session uses the game's pipe only when Skyrim serves it, so point the session at the fake game first: add `CLAUDECHAT_PIPE` with the value `\\.\pipe\ClaudeChat.fake` where you set `CLAUDE_CODE_PLUGIN_DIRS` (step 3; in JSON each backslash is doubled), and start a new session. Remove it again before connecting to the real game.
 
-1. **A terminal**, in the repo: `node scripts/fake-game.mjs`. It prints `[fake-game] pipe \\.\pipe\ClaudeChat.v1` and `[fake-game] listening`.
+1. **A terminal**, in the repo: `node scripts/fake-game.mjs`. It prints `[fake-game] pipe \\.\pipe\ClaudeChat.fake` and `[fake-game] listening`.
 2. **The session** (with the plugin loaded, step 3): run `/skyrim-chat:connect`, or with the fallback, ask it to follow `connect.md`.
 3. **The fake game** prints `[request] <name>` and `[fake-game] type /allow or /refuse`. Type `/allow`.
    - Right: `[fake-game] allowed` and `[session] connected`, then `[status] ready` and `[assistant] connected`, in either order.

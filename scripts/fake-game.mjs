@@ -1,5 +1,6 @@
 // Stands in for Skyrim so the chat connection can be tried with the game closed.
-// Serves the game's pipe (\\.\pipe\ClaudeChat.v1; CLAUDECHAT_PIPE overrides it for tests), prints what the
+// Serves a pipe of its own (\\.\pipe\ClaudeChat.fake; CLAUDECHAT_PIPE overrides it), not the game's: a session
+// checks that the game's pipe is served by Skyrim. Set CLAUDECHAT_PIPE to this pipe in the session. Prints what the
 // session posts, and sends each line typed on stdin as a message.
 //   [request] <name>   a session wants to connect; type /allow or /refuse (--no-confirm allows at once)
 //   /choose N          picks the Nth option of the last assistant line (sent as a choice)
@@ -7,7 +8,7 @@
 import readline from 'node:readline';
 import { startFakeGame } from '../claude-plugin/server/test/fake-game-pipe.js';
 
-const PIPE = process.env.CLAUDECHAT_PIPE || '\\\\.\\pipe\\ClaudeChat.v1';
+const PIPE = process.env.CLAUDECHAT_PIPE || '\\\\.\\pipe\\ClaudeChat.fake';
 const SILENCE_MS = 10_000;
 const confirm = !process.argv.includes('--no-confirm');
 
@@ -18,7 +19,7 @@ try {
   fake = await startFakeGame({ path: PIPE, confirm });
 } catch (e) {
   if (e.code === 'EADDRINUSE') {
-    console.error(`The pipe ${PIPE} is already in use. The real game may be running; close it, or stop whatever holds the pipe.`);
+    console.error(`The pipe ${PIPE} is already in use. Another fake game may be running; stop it, or whatever holds the pipe.`);
   } else {
     console.error(`Cannot start the fake game: ${e.message}`);
   }

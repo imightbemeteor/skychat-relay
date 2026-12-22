@@ -6,7 +6,7 @@
 import net from 'node:net';
 import { attachLines, sendLine } from './lines.js';
 
-const TERMINAL = new Set(['game-closed', 'refused', 'replaced', 'game-not-found']);
+const TERMINAL = new Set(['game-closed', 'refused', 'replaced', 'game-not-found', 'not-the-game']);
 const args = process.argv.slice(2);
 const once = args[0] === '--once' ? (args.shift(), true) : false;
 const [pipe, token] = args;

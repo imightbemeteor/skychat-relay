@@ -105,9 +105,9 @@ The connect command tells the session:
 
 ## Try it without the game
 
-`scripts/fake-game.mjs` stands in for Skyrim: it serves the same pipe, prints what the session posts, and sends each line you type as a message from the chat window. Close Skyrim first; the fake game uses the same pipe name and stops with a message if the pipe is taken.
+`scripts/fake-game.mjs` stands in for Skyrim: it serves a pipe of its own, `\\.\pipe\ClaudeChat.fake`, prints what the session posts, and sends each line you type as a message from the chat window. A session uses the game's pipe only when Skyrim serves it, so the session must be pointed at the fake game: set the environment variable `CLAUDECHAT_PIPE` to `\\.\pipe\ClaudeChat.fake` where the session gets its environment (next to `CLAUDE_CODE_PLUGIN_DIRS`, see above), start a new session, and remove it again afterwards. With `CLAUDECHAT_PIPE` set, the session does not check which program serves the pipe.
 
-1. In a terminal, from this folder: `node scripts/fake-game.mjs`. It prints `[fake-game] pipe \\.\pipe\ClaudeChat.v1` and `[fake-game] listening`.
+1. In a terminal, from this folder: `node scripts/fake-game.mjs`. It prints `[fake-game] pipe \\.\pipe\ClaudeChat.fake` and `[fake-game] listening`.
 2. In a session with the plugin loaded, run `/skyrim-chat:connect`.
 3. The fake game prints `[request] <name>` and `[fake-game] type /allow or /refuse`. Type `/allow`.
 4. Expect `[fake-game] allowed` and `[session] connected`, then `[status] ready` and `[assistant] connected`, in either order.
@@ -216,7 +216,8 @@ What this protects against:
 - Web pages and other local HTTP clients: a browser cannot reach a named pipe.
 - Other Windows users on the PC.
 - Anything that reaches devbench's event bus without being native code in the game: chat no longer goes through it.
-- A connection you did not see: each session must be allowed in the window.
+- A connection you did not see: each session must be allowed in the window, and this cannot be turned off.
+- A program that takes the pipe's name before the game starts and poses as the game: before a session sends anything, it asks Windows which program serves the pipe, and connects only if that is `SkyrimSE.exe` or `SkyrimVR.exe`. Otherwise the session reports `not-the-game` and stops. The check goes by the program's file name, so it does not stop a program that also names itself `SkyrimSE.exe`.
 
 What it does not protect against:
 

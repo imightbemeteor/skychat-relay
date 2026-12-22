@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { createRelay } from '../src/relay.js';
 
 // A fake game: openGame records what the relay sends; the test plays the game's side with say() and drop().
-function setup({ found = true, autoHello = 'allowed' } = {}) {
-  const t = { now: 1_000_000, found, opens: 0, sent: [], closed: 0, onLine: null, onClose: null, autoHello, writable: true };
+function setup({ found = true, autoHello = 'allowed', notTheGame = false } = {}) {
+  const t = { now: 1_000_000, found, notTheGame, opens: 0, sent: [], closed: 0, onLine: null, onClose: null, autoHello, writable: true };
   const openGame = async ({ onLine, onClose }) => {
     t.opens += 1;
+    if (t.notTheGame) throw Object.assign(new Error('served by other.exe'), { code: 'NOT_THE_GAME' });
     if (!t.found) throw Object.assign(new Error('no game'), { code: 'GAME_NOT_FOUND' });
     t.onLine = onLine;
     t.onClose = onClose;
@@ -280,6 +281,19 @@ test('game not found retries once per tick for 60 s then emits game-not-found', 
   t.now += 2_000;
   await relay.tick();
   assert.equal(t.opens, opens);
+});
+
+test('a pipe that is not the game\'s ends the connect at once: one event, no retry, and a later connect tries again', async () => {
+  const { t, relay, events, watch } = setup({ notTheGame: true });
+  assert.deepEqual(await relay.connect(), { state: 'not-the-game' });
+  watch();
+  assert.deepEqual(events, [{ event: 'not-the-game', text: 'served by other.exe' }]);
+  assert.deepEqual(await relay.reply('x'), { ok: false, error: 'not connected' });
+  for (let i = 0; i < 5; i++) { t.now += 2_000; await relay.tick(); }
+  assert.equal(t.opens, 1);
+  assert.equal(events.length, 1);
+  t.notTheGame = false;
+  assert.deepEqual(await relay.connect(), { state: 'allowed' });
 });
 
 test('the retry ends silently when the game is found', async () => {
