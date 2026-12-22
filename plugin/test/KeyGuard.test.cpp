@@ -62,3 +62,11 @@ TEST_CASE("keys are guarded one by one, and a code out of range is left alone")
   CHECK(IsUp(0.0F, guard.Adjust(true, 0x1E, 0.0F, 0.3F)));
   CHECK(guard.Adjust(true, 4096, 1.0F, 0.0F) == 0.0F);
 }
+
+TEST_CASE("a release lost while typing (alt-tab) does not alter the next press and release")
+{
+  KeyGuard guard;
+  guard.Adjust(true, kG, 1.0F, 0.0F); // its key-up never arrives
+  CHECK(IsDown(1.0F, guard.Adjust(false, kG, 1.0F, 0.0F)));
+  CHECK(IsUp(0.0F, guard.Adjust(false, kG, 0.0F, 0.4F)));
+}
