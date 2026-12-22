@@ -20,10 +20,6 @@ namespace ClaudeChat
 		}
 	}
 
-	LinkGate::LinkGate(bool confirm) :
-		_confirm(confirm)
-	{}
-
 	std::vector<LinkGate::Effect> LinkGate::Hello(Conn conn, std::string name)
 	{
 		const std::lock_guard lock{ _mutex };
@@ -33,14 +29,6 @@ namespace ClaudeChat
 		}
 		name = CleanName(std::move(name));
 		std::vector<Effect> effects;
-		if (!_confirm) {
-			if (_allowed) {
-				effects.push_back({ _allowed->conn, State::Replaced, true });
-			}
-			_allowed = Session{ conn, std::move(name) };
-			effects.push_back({ conn, State::Allowed, false });
-			return effects;
-		}
 		if (_pending) {
 			effects.push_back({ _pending->conn, State::Refused, true });
 		}
@@ -89,15 +77,6 @@ namespace ClaudeChat
 		const std::lock_guard lock{ _mutex };
 		if (_allowed) {
 			return _allowed->conn;
-		}
-		return std::nullopt;
-	}
-
-	std::optional<std::string> LinkGate::AllowedName() const
-	{
-		const std::lock_guard lock{ _mutex };
-		if (_allowed) {
-			return _allowed->name;
 		}
 		return std::nullopt;
 	}

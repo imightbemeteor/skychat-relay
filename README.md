@@ -92,7 +92,7 @@ Only one session is connected at a time. If another session connects while one i
 
 To disconnect, run `/skyrim-chat:disconnect`. The session stops the watcher and closes the connection, and the window shows `no session connected` at once. Closing the session does the same. When the game closes, or crashes, the watcher reports it and the session stops watching.
 
-To connect without the banner, set `ConfirmConnection = false` in `SKSE/Plugins/ClaudeChat.ini` and restart the game. Any session started by the same Windows user is then allowed at once (a second one still replaces the first).
+Every session must be allowed in the window; no setting turns that off. A `ConfirmConnection` line left in an older `ClaudeChat.ini` is ignored.
 
 ### What the session does with a game message
 
@@ -118,7 +118,7 @@ To see that nothing is lost while the watcher is not running, ask the session to
 
 To try the answer buttons, ask Claude to offer choices (the `reply` tool's optional `options`: 2 to 6 non-blank strings, each at most 80 characters). The fake game prints them as `[options] 1) ... | 2) ...`. Type `/choose N` to click the Nth option of the last reply: it sends that text as a message marked as a choice.
 
-Other things the fake game takes: `/refuse` refuses a waiting session, and `node scripts/fake-game.mjs --no-confirm` allows every session at once, like `ConfirmConnection = false`. It prints a status only when it changes. Press Ctrl+C to stop it.
+Other things the fake game takes: `/refuse` refuses a waiting session, and `node scripts/fake-game.mjs --no-confirm` allows every session at once. That switch is for the fake game only; the game always waits for Allow. It prints a status only when it changes. Press Ctrl+C to stop it.
 
 ## Status banner
 
@@ -194,7 +194,7 @@ The window looks like the Claude Code panel in VS Code (dark theme): your messag
 - A message with no acknowledgement after 15 seconds shows "not delivered", with a Resend button.
 - Connect a Claude Code session to chat (see "Connect and disconnect"). Without one the status reads `no session connected`.
 
-To change the hotkey, edit `SKSE/Plugins/ClaudeChat.ini` and restart the game. `Key` is a DirectInput scan code (0x44 is F10) and `Modifier` is `none`, `shift`, `ctrl` or `alt`. A missing file or a bad value gives Shift+F10. It is not Shift+F8 because PGLite opens on F8 whether or not Shift is held, so both menus opened and PGLite took some of the input (found 2026-11-28). From closed or watching, any key works, on its key-down. Only the switch from typing to watching needs an F-key, Pause or Scroll Lock, and it happens on the key-up. With any other key, Escape goes back to watching, and the title bar's X closes from typing. The same file's `[Connection]` section holds `ConfirmConnection` (see "Connect and disconnect").
+To change the hotkey, edit `SKSE/Plugins/ClaudeChat.ini` and restart the game. `Key` is a DirectInput scan code (0x44 is F10) and `Modifier` is `none`, `shift`, `ctrl` or `alt`. A missing file or a bad value gives Shift+F10. It is not Shift+F8 because PGLite opens on F8 whether or not Shift is held, so both menus opened and PGLite took some of the input (found 2026-11-28). From closed or watching, any key works, on its key-down. Only the switch from typing to watching needs an F-key, Pause or Scroll Lock, and it happens on the key-up. With any other key, Escape goes back to watching, and the title bar's X closes from typing.
 
 ### Tested
 

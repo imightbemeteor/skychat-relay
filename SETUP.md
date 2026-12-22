@@ -133,7 +133,7 @@ Build output isn't committed (`dist/` is ignored), so get `Claude Chat Relay` on
 
 1. **On a PC that shares the instance's `mods` folder with the author's, it's already there.** Nordic Souls PBR development shares it this way. Check that `mods\Claude Chat Relay\SKSE\Plugins\ClaudeChat.dll` exists, with `ClaudeChat.ini` beside it, and that `SKSE Menu Framework` arrived the same way.
    - New builds the author installs then reach this PC on their own, so don't build or copy a DLL over a shared one.
-   - `ClaudeChat.ini` is shared too, so a hotkey or `ConfirmConnection` change applies on both PCs. Agree a change with the author first.
+   - `ClaudeChat.ini` is shared too, so a hotkey change applies on both PCs. Agree a change with the author first.
    - The window's saved position (`ClaudeChat.window.ini`) is per machine, because it lives in the SKSE log folder, not in `mods`.
 2. **Otherwise the author can send the `Claude Chat Relay` mod folder.** Copy it into `mods\`, with Skyrim closed.
 3. **Last resort: build it.**
@@ -149,7 +149,7 @@ Then ask the user to refresh MO2 (F5) and enable `Claude Chat Relay`.
 - To change it, edit `ClaudeChat.ini` (`Key` is a DirectInput scan code, plus a `Modifier`).
 - In this list, F8 (PGLite) and Shift+Enter (Community Shaders' Effects 11 editor) are taken. Plain F10 is Community Shaders' performance overlay; the chat is built to stay clear of it.
 
-**Each connecting session must be allowed in the window.** To turn that off, set `ConfirmConnection = false` in the `[Connection]` section of `ClaudeChat.ini`. Any session started by the same Windows user then connects at once.
+**Each connecting session must be allowed in the window.** No setting turns that off.
 
 It's a personal dev tool, so disable `Claude Chat Relay` before any Wabbajack compile.
 
@@ -190,7 +190,7 @@ The plugin's log is `ClaudeChat.log` in the SKSE log folder (step 2), next to `s
 | `Not active: the pipe name is in use` in `ClaudeChat.log` | Something else held the pipe when the game started, usually the fake game. Close it and restart the game. |
 | `/skyrim-chat:connect` is missing, or `/mcp` has no `plugin:skyrim-chat:link` | The plugin is not loaded in this session. Go through step 3 again, and start a new conversation. |
 | The session says the game is not running, then that it was not found | Neither the game nor the fake game was serving the pipe within 60 seconds. Start the game and connect again. |
-| No request banner and no HUD notice | Check that the session's connect call succeeded. (With `ConfirmConnection = false` in `ClaudeChat.ini` there is no banner: sessions are allowed at once, and the HUD shows `A Claude session connected: <name>` instead.) |
+| No request banner and no HUD notice | Check that the session's connect call succeeded. |
 | Status `no session connected` | No session is allowed, or it has posted nothing for 10 seconds. Connect from the session, and Allow it in the window. |
 | Status `session is not listening` | The session is connected, but its watcher stopped. Ask it to start watching again. Messages you sent meanwhile are kept and answered then. |
 | Status `no reply yet; check Claude Code` | Claude has worked for 5 minutes with no reply. It is often waiting for a permission answer in Claude Code. Answer it there. |

@@ -29,8 +29,6 @@ namespace ClaudeChat
 			std::string replaces;  // the allowed session's name; empty for a first connection
 		};
 
-		explicit LinkGate(bool confirm);
-
 		// A hello from `conn`. Ignored (no effects) when `conn` is already allowed or pending.
 		std::vector<Effect> Hello(Conn conn, std::string name);
 		// The banner's buttons, for the request the banner drew (`expected`). No pending request, or a
@@ -40,8 +38,6 @@ namespace ClaudeChat
 		std::vector<Effect> Closed(Conn conn);
 
 		std::optional<Conn> Allowed() const;
-		// The allowed session's name, as Hello cleaned it.
-		std::optional<std::string> AllowedName() const;
 		std::optional<Request> Pending() const;
 
 	private:
@@ -52,7 +48,6 @@ namespace ClaudeChat
 		};
 
 		mutable std::mutex _mutex;
-		bool _confirm;
 		std::optional<Session> _allowed;
 		std::optional<Request> _pending;
 	};

@@ -16,9 +16,9 @@ namespace
 	}
 }
 
-TEST_CASE("confirm on: hello is pending, Decide(true) allows it")
+TEST_CASE("hello is pending, Decide(true) allows it")
 {
-	LinkGate gate{ true };
+	LinkGate gate;
 	const auto hello = gate.Hello(1, "session one");
 	REQUIRE(hello.size() == 1);
 	CHECK(Is(hello[0], 1, State::Waiting, false));
@@ -35,9 +35,9 @@ TEST_CASE("confirm on: hello is pending, Decide(true) allows it")
 	CHECK_FALSE(gate.Pending());
 }
 
-TEST_CASE("confirm on: Decide(false) refuses and closes")
+TEST_CASE("Decide(false) refuses and closes")
 {
-	LinkGate gate{ true };
+	LinkGate gate;
 	gate.Hello(1, "a");
 	const auto decided = gate.Decide(false, 1);
 	REQUIRE(decided.size() == 1);
@@ -48,7 +48,7 @@ TEST_CASE("confirm on: Decide(false) refuses and closes")
 
 TEST_CASE("Decide with no pending request does nothing")
 {
-	LinkGate gate{ true };
+	LinkGate gate;
 	CHECK(gate.Decide(true, 1).empty());
 	CHECK(gate.Decide(false, 1).empty());
 	CHECK_FALSE(gate.Allowed());
@@ -56,7 +56,7 @@ TEST_CASE("Decide with no pending request does nothing")
 
 TEST_CASE("a hello while another is allowed is a takeover naming it; Allow replaces the old one")
 {
-	LinkGate gate{ true };
+	LinkGate gate;
 	gate.Hello(1, "old");
 	gate.Decide(true, 1);
 
@@ -77,7 +77,7 @@ TEST_CASE("a hello while another is allowed is a takeover naming it; Allow repla
 
 TEST_CASE("refusing a takeover leaves the old connection allowed")
 {
-	LinkGate gate{ true };
+	LinkGate gate;
 	gate.Hello(1, "old");
 	gate.Decide(true, 1);
 	gate.Hello(2, "new");
@@ -91,7 +91,7 @@ TEST_CASE("refusing a takeover leaves the old connection allowed")
 
 TEST_CASE("second hello while pending refuses the first")
 {
-	LinkGate gate{ true };
+	LinkGate gate;
 	gate.Hello(1, "first");
 	const auto hello = gate.Hello(2, "second");
 	REQUIRE(hello.size() == 2);
@@ -104,7 +104,7 @@ TEST_CASE("second hello while pending refuses the first")
 
 TEST_CASE("a second hello while a takeover is pending keeps naming the allowed session")
 {
-	LinkGate gate{ true };
+	LinkGate gate;
 	gate.Hello(1, "old");
 	gate.Decide(true, 1);
 	gate.Hello(2, "b");
@@ -119,7 +119,7 @@ TEST_CASE("a second hello while a takeover is pending keeps naming the allowed s
 
 TEST_CASE("a second hello from the allowed or the pending connection is ignored")
 {
-	LinkGate gate{ true };
+	LinkGate gate;
 	gate.Hello(1, "a");
 	CHECK(gate.Hello(1, "again").empty());
 	CHECK(gate.Pending()->name == "a");
@@ -131,7 +131,7 @@ TEST_CASE("a second hello from the allowed or the pending connection is ignored"
 
 TEST_CASE("closing the pending connection clears the request")
 {
-	LinkGate gate{ true };
+	LinkGate gate;
 	gate.Hello(1, "a");
 	CHECK(gate.Closed(1).empty());
 	CHECK_FALSE(gate.Pending());
@@ -141,7 +141,7 @@ TEST_CASE("closing the pending connection clears the request")
 
 TEST_CASE("session closed while connected frees the gate")
 {
-	LinkGate gate{ true };
+	LinkGate gate;
 	gate.Hello(1, "old");
 	gate.Decide(true, 1);
 	CHECK(gate.Closed(1).empty());
@@ -157,7 +157,7 @@ TEST_CASE("session closed while connected frees the gate")
 
 TEST_CASE("the allowed session closing turns a pending takeover into an ordinary request")
 {
-	LinkGate gate{ true };
+	LinkGate gate;
 	gate.Hello(1, "old");
 	gate.Decide(true, 1);
 	gate.Hello(2, "new");
@@ -171,7 +171,7 @@ TEST_CASE("the allowed session closing turns a pending takeover into an ordinary
 
 TEST_CASE("closing an unknown connection changes nothing")
 {
-	LinkGate gate{ true };
+	LinkGate gate;
 	gate.Hello(1, "a");
 	gate.Decide(true, 1);
 	gate.Hello(2, "b");
@@ -180,42 +180,23 @@ TEST_CASE("closing an unknown connection changes nothing")
 	CHECK(gate.Pending()->conn == 2);
 }
 
-TEST_CASE("confirm off: hello is allowed at once and replaces any allowed connection")
-{
-	LinkGate gate{ false };
-	const auto first = gate.Hello(1, "a");
-	REQUIRE(first.size() == 1);
-	CHECK(Is(first[0], 1, State::Allowed, false));
-	CHECK(gate.Allowed() == 1);
-	CHECK_FALSE(gate.Pending());
-
-	const auto second = gate.Hello(2, "b");
-	REQUIRE(second.size() == 2);
-	CHECK(Is(second[0], 1, State::Replaced, true));
-	CHECK(Is(second[1], 2, State::Allowed, false));
-	CHECK(gate.Allowed() == 2);
-	CHECK_FALSE(gate.Pending());
-
-	CHECK(gate.Hello(2, "again").empty());
-}
-
 TEST_CASE("names go through ToLatin1")
 {
-	LinkGate gate{ true };
+	LinkGate gate;
 	gate.Hello(1, "a \xE2\x80\x94 b");  // em dash
 	CHECK(gate.Pending()->name == "a - b");
 }
 
 TEST_CASE("a 200-character name is cut to 60")
 {
-	LinkGate gate{ true };
+	LinkGate gate;
 	gate.Hello(1, std::string(200, 'x'));
 	CHECK(gate.Pending()->name == std::string(60, 'x'));
 }
 
 TEST_CASE("Decide for a request other than the one drawn does nothing")
 {
-	LinkGate gate{ true };
+	LinkGate gate;
 	gate.Hello(1, "first");
 	gate.Hello(2, "second");  // took the place of the request the banner drew
 	CHECK(gate.Decide(true, 1).empty());
@@ -227,16 +208,4 @@ TEST_CASE("Decide for a request other than the one drawn does nothing")
 	const auto decided = gate.Decide(true, 2);
 	REQUIRE(decided.size() == 1);
 	CHECK(Is(decided[0], 2, State::Allowed, false));
-}
-
-TEST_CASE("AllowedName is the allowed session's cleaned name")
-{
-	LinkGate gate{ false };
-	CHECK_FALSE(gate.AllowedName());
-	gate.Hello(1, "a \xE2\x80\x94 b");
-	CHECK(gate.AllowedName() == "a - b");
-	gate.Hello(2, std::string(200, 'y'));
-	CHECK(gate.AllowedName() == std::string(60, 'y'));
-	gate.Closed(2);
-	CHECK_FALSE(gate.AllowedName());
 }

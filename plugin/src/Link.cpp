@@ -422,29 +422,14 @@ namespace ClaudeChat
 			const Conn conn = slot.conn;
 			spdlog::info("Pipe connection {}: hello from \"{}\"", conn, LogSafe(name));
 			slot.hello = true;
-			// With ConfirmConnection off only this thread changes the allowed session, so the name read
-			// here is still the one Hello replaces.
-			const auto before = _gate.AllowedName();
 			bool request = false;
-			bool allowed = false;
-			bool replaced = false;
 			for (const auto& effect : _gate.Hello(conn, std::move(name))) {
 				request = request || (effect.conn == conn && effect.state == State::Waiting);
-				allowed = allowed || (effect.conn == conn && effect.state == State::Allowed);
-				replaced = replaced || effect.state == State::Replaced;
 				Deliver(ToSend(effect));
 			}
 			// Once per new request, and only if the window is closed now; an open window shows the banner.
 			if (request && !(_windowOpen && _windowOpen())) {
 				QueueNotice(_requestNotice);
-			}
-			// Allowed with no banner (ConfirmConnection off): always say so, open window or not.
-			if (allowed) {
-				std::string notice = "A Claude session connected: " + _gate.AllowedName().value_or("");
-				if (replaced && before) {
-					notice += " (replaced " + *before + ")";
-				}
-				QueueNotice(std::move(notice));
 			}
 		}
 
@@ -719,12 +704,12 @@ namespace ClaudeChat
 		std::vector<LinkSend> _outbox;  // under _outboxMutex
 	};
 
-	bool Link::Install(ChatModel& model, WindowOpenFn windowOpen, bool confirmConnection, const HotkeyConfig& hotkey)
+	bool Link::Install(ChatModel& model, WindowOpenFn windowOpen, const HotkeyConfig& hotkey)
 	{
 		if (_gate) {
 			return _server != nullptr;  // once
 		}
-		_gate.emplace(confirmConnection);
+		_gate.emplace();
 		auto server = std::make_unique<PipeServer>(*_gate, model, windowOpen,
 			std::format("A Claude session wants to connect ({} opens the chat window)", HotkeyText(hotkey)));
 		if (!server->Create()) {
@@ -732,7 +717,6 @@ namespace ClaudeChat
 		}
 		server->Start();
 		_server = server.release();  // never freed: the pipe thread uses it until the process exits
-		spdlog::info("ConfirmConnection: {}", confirmConnection ? "on (a session waits for Allow)" : "off");
 		return true;
 	}
 

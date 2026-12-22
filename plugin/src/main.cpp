@@ -3,7 +3,6 @@
 #include "HotkeyInput.h"
 #include "KeyGuardHook.h"
 #include "Link.h"
-#include "LinkSettings.h"
 #include "Version.h"
 #include "Window.h"
 
@@ -20,7 +19,6 @@ namespace
 	constexpr auto kIniPath = "Data/SKSE/Plugins/ClaudeChat.ini";  // beside the DLL
 
 	HotkeyConfig g_hotkey;
-	bool g_confirmConnection = true;
 	bool g_active = false;     // the framework was found and the window registered
 	bool g_setupDone = false;  // Setup ran: it never runs again
 
@@ -74,7 +72,7 @@ namespace
 			return;
 		}
 		g_active = true;
-		link->Install(*model, &Window::IsOpen, g_confirmConnection, g_hotkey);  // logs why if it cannot
+		link->Install(*model, &Window::IsOpen, g_hotkey);  // logs why if it cannot
 	}
 
 	void OnInputLoaded()
@@ -131,7 +129,6 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 		spdlog::info("ClaudeChat {} loaded", ClaudeChat::VersionString());
 
 		g_hotkey = LoadHotkey(kIniPath);
-		g_confirmConnection = LoadConfirmConnection(kIniPath);
 
 		const auto messaging = SKSE::GetMessagingInterface();
 		if (!messaging || !messaging->RegisterListener(OnMessage)) {

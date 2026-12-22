@@ -25,7 +25,7 @@ namespace ClaudeChat
 		// Returns false (and logs) if the pipe could not be created; the gate is there either way.
 		// `model` must outlive the game. `hotkey` names the key in the request's HUD notice. Call
 		// once, at kPostLoad.
-		bool Install(ChatModel& model, WindowOpenFn windowOpen, bool confirmConnection, const HotkeyConfig& hotkey);
+		bool Install(ChatModel& model, WindowOpenFn windowOpen, const HotkeyConfig& hotkey);
 
 		// Sends msg to the allowed connection; does nothing when there is none. Any thread; never
 		// blocks on the pipe.
