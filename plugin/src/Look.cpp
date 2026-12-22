@@ -274,6 +274,28 @@ namespace ClaudeChat::Look
     }
   }
 
+  // ImGui works out the font size from FontGlobalScale when a font is pushed or popped, so the
+  // current font is pushed again to take the new scale, and popped once the old one is back.
+  SizeScope::SizeScope(int percent) noexcept
+  {
+    auto* const io = im::GetIO();
+    if (!io || percent == 100) {
+      return;
+    }
+    before_ = io->FontGlobalScale;
+    io->FontGlobalScale = before_ * static_cast<float>(percent) / 100.0f;
+    im::PushFont(im::GetFont());
+    pushed_ = true;
+  }
+
+  SizeScope::~SizeScope()
+  {
+    if (pushed_) {
+      im::GetIO()->FontGlobalScale = before_;
+      im::PopFont();
+    }
+  }
+
   ThemeScope::ThemeScope(bool watching) noexcept
   {
     for (const auto& colour : kColours) {

@@ -2,11 +2,14 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <string>
+
 using ClaudeChat::FitPlacement;
 using ClaudeChat::FormatPlacement;
 using ClaudeChat::ParsePlacement;
 using ClaudeChat::Placement;
 using ClaudeChat::PlacementSaver;
+using ClaudeChat::StepFontPercent;
 
 TEST_CASE("a written placement reads back")
 {
@@ -84,4 +87,50 @@ TEST_CASE("a file with a key this build does not know still gives its placement"
   CHECK(p->y == 80.0f);
   CHECK(p->width == 900.0f);
   CHECK(p->height == 650.0f);
+}
+
+TEST_CASE("the font size is written and reads back")
+{
+  const auto back = ParsePlacement(FormatPlacement(Placement{ 1, 2, 3, 4, 135 }));
+  REQUIRE(back);
+  CHECK(back->fontPercent == 135);
+}
+
+TEST_CASE("a file without a usable font size gives the default and keeps the placement")
+{
+  const std::string placement = "[Window]\nX = 1\nY = 2\nWidth = 3\nHeight = 4\n";
+  for (const auto* line : { "", "FontPercent =\n", "FontPercent = big\n" }) {
+    CAPTURE(line);
+    const auto p = ParsePlacement(placement + line);
+    REQUIRE(p);
+    CHECK(p->width == 3.0f);
+    CHECK(p->fontPercent == 100);
+  }
+}
+
+TEST_CASE("a font size typed into the file is rounded and kept within the limits")
+{
+  const std::string placement = "[Window]\nX = 1\nY = 2\nWidth = 3\nHeight = 4\nFontPercent = ";
+  CHECK(ParsePlacement(placement + "117")->fontPercent == 117);
+  CHECK(ParsePlacement(placement + "117.6")->fontPercent == 118);
+  CHECK(ParsePlacement(placement + "1")->fontPercent == 50);
+  CHECK(ParsePlacement(placement + "1e30")->fontPercent == 200);
+}
+
+TEST_CASE("the font size steps by 5 and stops at its limits")
+{
+  CHECK(StepFontPercent(100, true) == 105);
+  CHECK(StepFontPercent(100, false) == 95);
+  CHECK(StepFontPercent(198, true) == 200);
+  CHECK(StepFontPercent(200, true) == 200);
+  CHECK(StepFontPercent(50, false) == 50);
+}
+
+TEST_CASE("a new font size is saved once it settles, with the window where it was")
+{
+  PlacementSaver saver{ Placement{ 0, 0, 100, 100, 100 } };
+  CHECK_FALSE(saver.Observe(Placement{ 0, 0, 100, 100, 105 }, 0));
+  CHECK_FALSE(saver.Observe(Placement{ 0, 0, 100, 100, 110 }, 300));
+  CHECK_FALSE(saver.Observe(Placement{ 0, 0, 100, 100, 110 }, 700));
+  CHECK(saver.Observe(Placement{ 0, 0, 100, 100, 110 }, 800));
 }

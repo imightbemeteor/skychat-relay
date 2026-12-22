@@ -198,6 +198,7 @@ The window looks like the Claude Code panel in VS Code (dark theme): your messag
 - If a reply arrives while the window is closed, a HUD notice says "Claude replied".
 - When a session asks to connect, the Allow and Refuse banner shows above the prompt box (see "Connect and disconnect").
 - The window opens where you last left it, at the same size: its position and size are saved, once a move or resize settles, to `ClaudeChat.window.ini` in the SKSE log folder (next to `ClaudeChat.log`, outside the game's Data folder). If the screen is smaller than when it was saved, the window is fitted onto it. Delete the file to centre the window again.
+- **Ctrl+Up** and **Ctrl+Down** make the text larger or smaller while typing, in steps of 5%, from 50% to 200% of SKSE Menu Framework's font size. A faint hint in the prompt box's toolbar says so. Only the chat window changes. The size is saved with the window's position, as `FontPercent` in `ClaudeChat.window.ini`, where you can also type an exact value with the game closed. Well above 100% the letters get softer, because they are scaled up and not drawn again.
 - A message with no acknowledgement after 15 seconds shows "not delivered", with a Resend button.
 - Connect a Claude Code session to chat (see "Connect and disconnect"). Without one the status reads `no session connected`.
 
