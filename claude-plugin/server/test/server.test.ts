@@ -4,7 +4,10 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 import type { JsonObject } from '../src/protocol.ts';
 import { startFakeGame, type FakeGame } from './fake-game-pipe.ts';
 import { sleep, until } from './helpers.ts';
@@ -17,27 +20,35 @@ interface Watch {
 }
 interface Context {
   client: Client;
+  setTitle: (title: string) => void;
   game: FakeGame;
   watchers: Watch[];
 }
 
 async function withServer(fn: (context: Context) => Promise<void>, { confirm = true } = {}) {
   const game = await startFakeGame({ confirm });
+  // Claude Code's settings folder. This process starts the server, so it stands in for Claude Code.
+  const config = mkdtempSync(join(tmpdir(), 'claude-config-'));
+  const setTitle = (title: string) => {
+    mkdirSync(join(config, 'sessions'), { recursive: true });
+    writeFileSync(join(config, 'sessions', `${process.pid}.json`), JSON.stringify({ name: title }));
+  };
   const client = new Client({ name: 'test', version: '0' }, { capabilities: {} });
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: ['src/index.ts'],
-    env: { ...(process.env as Record<string, string>), CLAUDECHAT_PIPE: game.path },
+    env: { ...(process.env as Record<string, string>), CLAUDECHAT_PIPE: game.path, CLAUDE_CONFIG_DIR: config },
     stderr: 'ignore',
   });
   const watchers: Watch[] = [];
   try {
     await client.connect(transport);
-    await fn({ client, game, watchers });
+    await fn({ client, game, watchers, setTitle });
   } finally {
     for (const w of watchers) w.child.kill();
     await client.close().catch(() => {});
     await game.close().catch(() => {});
+    rmSync(config, { recursive: true, force: true });
   }
 }
 
@@ -171,6 +182,30 @@ test('connect says the name the game shows, also when a later connect asks for a
     await until(() => game.pending() === null);
     assert.match((await call(client, 'connect')).text, /^Name in the game: beta$/m);
     assert.equal(game.pending()?.name, 'beta');
+  }));
+
+test('the game shows the tab title, and a new title at the next connection', () =>
+  withServer(async ({ client, game, setTitle }) => {
+    const folder = basename(process.cwd());
+    setTitle('First title');
+    assert.ok((await call(client, 'connect')).text.includes(`\nName in the game: ${folder} "First title"\n`));
+    assert.equal(game.pending()?.name, `${folder} "First title"`);
+    await call(client, 'disconnect');
+    await until(() => !game.pending());
+    setTitle('Second title');
+    await call(client, 'connect');
+    assert.equal(game.pending()?.name, `${folder} "Second title"`);
+  }));
+
+test('a name given to connect wins over the tab title, also at a later connect without a name', () =>
+  withServer(async ({ client, game, setTitle }) => {
+    setTitle('Tab title');
+    await call(client, 'connect', { name: 'alpha' });
+    assert.equal(game.pending()?.name, 'alpha');
+    await call(client, 'disconnect');
+    await until(() => !game.pending());
+    await call(client, 'connect');
+    assert.equal(game.pending()?.name, 'alpha');
   }));
 
 test('a name given to a later connect is shown in the game', () =>
