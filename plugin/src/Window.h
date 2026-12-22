@@ -23,6 +23,10 @@ namespace ClaudeChat::Window
 	// The framework window's own IsOpen flag (false before Install). Any thread; never throws.
 	bool IsOpen();
 
+	// The window is open and has the keyboard (the framework's own flags). False before Install.
+	// Any thread; never throws.
+	bool IsTyping();
+
 	// Opens the window for typing, or asks a watching window to switch to typing. Ignored while
 	// typing: the input sink sees no keys then, and the window reads the hotkey itself. Called by
 	// the hotkey's input sink (main thread); a second toggle within 300 ms of the last one is ignored.

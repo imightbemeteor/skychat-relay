@@ -26,6 +26,7 @@ add_library(claudechat_core STATIC
     src/EnterKey.cpp
     src/Hotkey.cpp
     src/Json.cpp
+    src/KeyGuard.cpp
     src/Layout.cpp
     src/Latin1.cpp
     src/LinkGate.cpp
@@ -58,6 +59,7 @@ add_commonlibsse_plugin(ClaudeChat
     SOURCES
         src/main.cpp
         src/HotkeyInput.cpp
+        src/KeyGuardHook.cpp
         src/Link.cpp
         src/Look.cpp
         src/MarkdownView.cpp
@@ -79,6 +81,7 @@ add_executable(claudechat_tests
     test/Clock.test.cpp
     test/EnterKey.test.cpp
     test/Hotkey.test.cpp
+    test/KeyGuard.test.cpp
     test/Layout.test.cpp
     test/Latin1.test.cpp
     test/LinkGate.test.cpp

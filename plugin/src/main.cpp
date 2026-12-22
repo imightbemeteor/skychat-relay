@@ -1,6 +1,7 @@
 #include "ChatModel.h"
 #include "Hotkey.h"
 #include "HotkeyInput.h"
+#include "KeyGuardHook.h"
 #include "Link.h"
 #include "LinkSettings.h"
 #include "Version.h"
@@ -80,6 +81,10 @@ namespace
 	{
 		if (!g_active) {
 			return;
+		}
+		// After every hook made at plugin load, so this one reads the input first.
+		if (KeyGuardHook::Install(&Window::IsTyping)) {
+			spdlog::info("Keys typed in the window are kept from other mods' hotkeys");
 		}
 		if (!HotkeyInput::Install(g_hotkey, &Window::Toggle)) {
 			spdlog::error("No input device manager; the hotkey is not available");

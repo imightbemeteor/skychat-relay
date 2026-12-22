@@ -1,0 +1,12 @@
+#pragma once
+
+namespace ClaudeChat::KeyGuardHook
+{
+	using TypingFn = bool (*)();
+
+	// Hooks the game's input dispatch and runs KeyGuard over each keyboard event while `typing`
+	// returns true. Call at kInputLoaded: hooks made at plugin load by other mods are then behind
+	// this one, so they read the events after it. `typing` is called on the main thread and must
+	// not throw. Returns false, and hooks nothing, if `typing` is null.
+	bool Install(TypingFn typing);
+}

@@ -1798,6 +1798,11 @@ namespace ClaudeChat::Window
 		return g_window && g_window->IsOpen.load();
 	}
 
+	bool IsTyping()
+	{
+		return g_window && g_window->IsOpen.load() && g_window->BlockUserInput.load();
+	}
+
 	void Toggle()
 	{
 		if (!g_window || !g_model) {
