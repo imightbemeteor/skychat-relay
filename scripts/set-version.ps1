@@ -26,10 +26,13 @@ param(
   [Parameter(Mandatory, ParameterSetName = 'Check')]
   [switch]$Check,
 
-  [string]$Root = (Split-Path -Parent $PSScriptRoot)
+  [string]$Root = ''
 )
 
 $ErrorActionPreference = 'Stop'
+
+# Not the parameter's default: Windows PowerShell 5.1 has no $PSScriptRoot yet there when run with -File.
+if (-not $Root) { $Root = Split-Path -Parent $PSScriptRoot }
 
 # Each pattern must match exactly once in its file. <v> is the version.
 $number = '(?<v>\d+\.\d+\.\d+)'

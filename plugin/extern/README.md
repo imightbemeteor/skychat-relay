@@ -153,4 +153,6 @@ box); the header's `ImGuiStyle` matches Dear ImGui v1.90.8's `imgui.h` field for
 through `ScrollbarSize`, on both the `v1.90.8` and `v1.90.8-docking` tags (checked 2026-12-01). `MarkdownView.cpp` also
 reads `ImFont`'s `FontSize` and `Ascent` (through `GetFont()`, to put runs of different faces on one
 baseline); the header's `ImFont` matches Dear ImGui v1.90.8's `imgui.h` field for field (checked
-2026-12-01 against the `v1.90.8` tag).
+2026-12-01 against the `v1.90.8` tag). `Look.cpp` reads and writes `ImGuiIO`'s `FontGlobalScale` (through
+`GetIO()`, for the text size); the header's `ImGuiIO` matches v1.90.8's `imgui.h` from `ConfigFlags`
+through `FontGlobalScale` (checked 2026-12-22 against the `v1.90.8` tag).

@@ -109,6 +109,7 @@ namespace ClaudeChat::Window
     std::filesystem::path g_placementPath;
     std::optional<Placement> g_savedPlacement;
     PlacementSaver g_placementSaver{ std::nullopt };
+    int g_fontPercent = kDefaultFontPercent; // saved with the placement
     bool g_placementErrorLogged = false;
     // The working line (Working.h): when this window first saw "Claude is working", the verb
     // seed, and this frame's parts (made in UpdateWorking, before Begin, since they allocate).
@@ -339,6 +340,20 @@ namespace ClaudeChat::Window
         }
       }
       return std::nullopt;
+    }
+
+    // Ctrl+Up and Ctrl+Down, repeating while held. In the box ImGui only scrolls a long draft on them.
+    void StepFontSize()
+    {
+      if (!im::IsKeyDown(im::ImGuiMod_Ctrl)) {
+        return;
+      }
+      const bool up = im::IsKeyPressed(im::ImGuiKey_UpArrow, true);
+      if (!up && !im::IsKeyPressed(im::ImGuiKey_DownArrow, true)) {
+        return;
+      }
+      g_fontPercent = StepFontPercent(g_fontPercent, up);
+      g_scrollToBottom = g_scrollToBottom || g_historyAtBottom; // the history changes height
     }
 
     bool EnterPressed(bool repeat)
@@ -626,8 +641,9 @@ namespace ClaudeChat::Window
       }
       g_placementSaver = PlacementSaver{ g_savedPlacement };
       if (g_savedPlacement) {
-        spdlog::info("Window placement loaded: {:.0f},{:.0f} {:.0f}x{:.0f}", g_savedPlacement->x, g_savedPlacement->y,
-            g_savedPlacement->width, g_savedPlacement->height);
+        g_fontPercent = g_savedPlacement->fontPercent;
+        spdlog::info("Window placement loaded: {:.0f},{:.0f} {:.0f}x{:.0f}, text at {}%", g_savedPlacement->x,
+            g_savedPlacement->y, g_savedPlacement->width, g_savedPlacement->height, g_fontPercent);
       }
     }
 
@@ -1027,7 +1043,9 @@ namespace ClaudeChat::Window
 
     // The relay's status when nothing needs attention; the working line shows kWorkingStatus.
     constexpr std::string_view kReadyStatus = "ready";
-    constexpr const char* kSendIcon = "\xEF\x81\xA2"; // FontAwesome's arrow-up, U+F062, in the Icons face
+    constexpr const char* kArrowUpIcon = "\xEF\x81\xA2";   // FontAwesome's arrow-up, U+F062, in the Icons face
+    constexpr const char* kArrowDownIcon = "\xEF\x81\xA3"; // and arrow-down, U+F063
+    constexpr const char* kSendIcon = kArrowUpIcon;
     // The placeholders, naming the configured hotkey (HotkeyText); made in Install.
     std::string g_typingHint = "Enter sends, Shift+Enter adds a line, Esc or Shift+F10 watches";
     std::string g_watchingHint = "Shift+F10 to type";
@@ -1040,6 +1058,9 @@ namespace ClaudeChat::Window
     constexpr float kSendSide = 1.25f;   // the send button, square; the toolbar's height
     constexpr float kModeChipPadX = 0.35f;
     constexpr float kModeChipPadY = 0.1f;
+    constexpr float kHintScale = 0.7f;      // the font size hint, against the body
+    constexpr float kHintGap = 0.6f;        // on both sides of it
+    constexpr float kHintMinPx = 10.0f;     // smaller than this it is left out
     constexpr float kPromptBorderPx = 1.5f; // the accent border while typing
     constexpr float kInputLines = 3.0f;     // the input's height, in frame heights (as before)
     // Not in the palette: the send button hovered, a step lighter than the accent.
@@ -1222,8 +1243,43 @@ namespace ClaudeChat::Window
       }
     }
 
-    // The toolbar along the prompt box's bottom edge: the mode chip on the left, the send button
-    // on the right. The button is greyed out, and not a button, while watching or with a blank draft.
+    // The font size hint, faint and small, centred on `midY` and shrunk to fit between `left` and
+    // `right`; left out when that would make it unreadable. The arrows are icons: the text face has none.
+    void DrawFontHint(float left, float right, float midY) noexcept
+    {
+      struct Piece
+      {
+        const char* text;
+        bool icon;
+      };
+      constexpr Piece kPieces[] = { { "Use Ctrl + ", false }, { kArrowUpIcon, true }, { " / ", false }, { kArrowDownIcon, true },
+        { " to adjust font size", false } };
+      const float body = im::GetFontSize();
+      float widths[std::size(kPieces)]{};
+      float total = 0.0f;
+      for (std::size_t i = 0; i < std::size(kPieces); ++i) {
+        const Look::FaceScope face{ kPieces[i].icon ? Look::Face::Icons : Look::Face::Body };
+        // At the body's size, whatever size the icons' own font has.
+        widths[i] = im::CalcTextSize(kPieces[i].text, nullptr, false, -1.0f).x * body / std::max(im::GetFontSize(), 1.0f);
+        total += widths[i];
+      }
+      const float scale = std::min(kHintScale, (right - left) / std::max(total, 1.0f));
+      const float size = std::floor(body * scale);
+      if (size < kHintMinPx) {
+        return;
+      }
+      float x = left;
+      const float y = std::floor(midY - size * 0.5f);
+      for (std::size_t i = 0; i < std::size(kPieces); ++i) {
+        const Look::FaceScope face{ kPieces[i].icon ? Look::Face::Icons : Look::Face::Body };
+        im::ImDrawListManager::AddText(im::GetWindowDrawList(), im::GetFont(), size, im::ImVec2{ x, y }, U32(Look::kFaint),
+            kPieces[i].text, nullptr, 0.0f, nullptr);
+        x += widths[i] * size / body;
+      }
+    }
+
+    // The toolbar along the prompt box's bottom edge: the mode chip on the left, the font size hint
+    // while typing, the send button on the right. The button is greyed out, and not a button, while watching or with a blank draft.
     void DrawToolbar(const Footer& footer, im::ImVec2 inputTop, float inputWidth, bool watching, Actions& actions) noexcept
     {
       const auto& style = *im::GetStyle();
@@ -1247,6 +1303,10 @@ namespace ClaudeChat::Window
           list, im::GetFont(), body, im::ImVec2{ chip.x + padX, chip.y + padY }, U32(Look::kDim), label, nullptr, 0.0f, nullptr);
 
       const im::ImVec2 send{ inputTop.x + inputWidth - side, top };
+      if (!watching) { // the keys only work while typing
+        const float gap = std::floor(kHintGap * body);
+        DrawFontHint(chip.x + chipSize.x + gap, send.x - gap, top + side * 0.5f);
+      }
       const bool enabled = !watching && !IsBlankDraft(g_input);
       bool hovered = false;
       im::SetCursorScreenPos(send);
@@ -1366,13 +1426,14 @@ namespace ClaudeChat::Window
       const bool shown = im::Begin(kTitle, watching ? nullptr : &open, windowFlags);
       Look::ProbeFaces(); // the first frame only: which fonts loaded (inside the window, before any face)
       {
+        const Look::SizeScope textSize{ g_fontPercent }; // after Begin: the title bar keeps its size
         const Look::FaceScope body{ Look::Face::Body };
         // Measured in the body font and the theme's frame padding, which the footer is drawn in.
         const Footer footer = MeasureFooter();
         {
           const auto pos = im::GetWindowPos();
           const auto size = im::GetWindowSize();
-          const Placement current{ pos.x, pos.y, size.x, size.y };
+          const Placement current{ pos.x, pos.y, size.x, size.y, g_fontPercent };
           if (g_placementSaver.Observe(current, SteadyMs())) {
             SavePlacement(current);
           }
@@ -1644,6 +1705,9 @@ namespace ClaudeChat::Window
         }
       }
 
+      if (g_mode == Mode::Typing) {
+        StepFontSize();
+      }
       RefreshView();
       UpdateWorking();
       Actions actions;

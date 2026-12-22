@@ -42,13 +42,20 @@ namespace ClaudeChat
     bool Same(const Placement& a, const Placement& b) noexcept
     {
       const auto close = [](float l, float r) { return std::fabs(l - r) < 0.5f; };
-      return close(a.x, b.x) && close(a.y, b.y) && close(a.width, b.width) && close(a.height, b.height);
+      return close(a.x, b.x) && close(a.y, b.y) && close(a.width, b.width) && close(a.height, b.height) &&
+             a.fontPercent == b.fontPercent;
     }
+  }
+
+  int StepFontPercent(int percent, bool up) noexcept
+  {
+    constexpr int kStep = 5;
+    return std::clamp(percent + (up ? kStep : -kStep), kMinFontPercent, kMaxFontPercent);
   }
 
   std::optional<Placement> ParsePlacement(std::string_view text) noexcept
   {
-    std::optional<float> x, y, width, height;
+    std::optional<float> x, y, width, height, fontPercent;
     bool inWindow = false;
     while (!text.empty()) {
       const auto eol = text.find('\n');
@@ -75,21 +82,27 @@ namespace ClaudeChat
         width = value;
       } else if (EqualsIgnoreCase(key, "Height")) {
         height = value;
+      } else if (EqualsIgnoreCase(key, "FontPercent")) {
+        fontPercent = value;
       }
     }
     if (!x || !y || !width || !height || *width <= 0.0f || *height <= 0.0f) {
       return std::nullopt;
     }
-    return Placement{ *x, *y, *width, *height };
+    // Clamped before the cast, which a huge number would overflow.
+    const float percent = std::clamp(fontPercent.value_or(static_cast<float>(kDefaultFontPercent)),
+        static_cast<float>(kMinFontPercent), static_cast<float>(kMaxFontPercent));
+    return Placement{ *x, *y, *width, *height, static_cast<int>(std::lround(percent)) };
   }
 
   std::string FormatPlacement(const Placement& placement)
   {
     char buffer[256];
     std::snprintf(buffer, sizeof buffer,
-        "; Written by ClaudeChat: where the chat window was last left. Delete it to recentre the window.\n"
-        "[Window]\nX = %.0f\nY = %.0f\nWidth = %.0f\nHeight = %.0f\n",
-        placement.x, placement.y, placement.width, placement.height);
+        "; Written by ClaudeChat: where the chat window was last left, and its text size in percent (50 to 200).\n"
+        "; Delete it to recentre the window and reset the size.\n"
+        "[Window]\nX = %.0f\nY = %.0f\nWidth = %.0f\nHeight = %.0f\nFontPercent = %d\n",
+        placement.x, placement.y, placement.width, placement.height, placement.fontPercent);
     return buffer;
   }
 

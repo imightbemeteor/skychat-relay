@@ -201,6 +201,7 @@ The plugin's log is `ClaudeChat.log` in the SKSE log folder (step 2), next to `s
 | Status `session is not listening` | The session is connected, but its watcher stopped. Ask it to start watching again. Messages you sent meanwhile are kept and answered then. |
 | Status `no reply yet; check Claude Code` | Claude has worked for 5 minutes with no reply. It is often waiting for a permission answer in Claude Code. Answer it there. |
 | The window opens in an odd place or size | Its position and size are saved per machine in `ClaudeChat.window.ini`, next to `ClaudeChat.log`. Delete that file (with the game closed) to centre it again. |
+| The chat's text is too small or too large | While typing, press **Ctrl+Up** or **Ctrl+Down**. The size is saved per machine in `ClaudeChat.window.ini`. |
 | Another key does something odd with the window open | Another mod uses the same key. Change the hotkey in `ClaudeChat.ini`. |
 
 ## Know before you use it

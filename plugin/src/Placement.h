@@ -7,18 +7,28 @@
 
 namespace ClaudeChat
 {
-  // The chat window's position and size, kept between launches (SKSE Menu Framework keeps no
-  // ImGui settings file). Game-free so it can be unit-tested.
+  // The text's size, in percent of the framework's font size.
+  inline constexpr int kDefaultFontPercent = 100;
+  inline constexpr int kMinFontPercent = 50;
+  inline constexpr int kMaxFontPercent = 200;
+
+  // One step (5) up or down, within the limits.
+  int StepFontPercent(int percent, bool up) noexcept;
+
+  // The chat window's position and size, and its text's size, kept between launches (SKSE Menu
+  // Framework keeps no ImGui settings file). Game-free so it can be unit-tested.
   struct Placement
   {
     float x = 0.0f;
     float y = 0.0f;
     float width = 0.0f;
     float height = 0.0f;
+    int fontPercent = kDefaultFontPercent;
   };
 
   // Reads `[Window]` `X`, `Y`, `Width` and `Height` (numbers; any key case; `;` and `#` comments).
-  // Nothing unless all four are there and the width and height are positive. Never throws.
+  // Nothing unless all four are there and the width and height are positive. `FontPercent` may be
+  // missing or not a number (the default), and is brought within its limits. Never throws.
   std::optional<Placement> ParsePlacement(std::string_view text) noexcept;
   std::string FormatPlacement(const Placement& placement);
 

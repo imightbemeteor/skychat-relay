@@ -91,6 +91,21 @@ namespace ClaudeChat::Look
     bool pushed_ = false;
   };
 
+  // Scales every font for its lifetime, in all windows and child windows drawn meanwhile, and puts
+  // the framework's own scale back. Call inside our window, before any FaceScope. Never throws.
+  class SizeScope
+  {
+  public:
+    explicit SizeScope(int percent) noexcept;
+    ~SizeScope();
+    SizeScope(const SizeScope&) = delete;
+    SizeScope& operator=(const SizeScope&) = delete;
+
+  private:
+    float before_ = 1.0f;
+    bool pushed_ = false;
+  };
+
   // Pushes the window's colours and style variables for its lifetime and pops exactly those: the
   // same counts while typing and watching, only the alphas differ. Wrap our window's Begin and End
   // in it, so the window, its title bar and children pick it up. Never throws.
