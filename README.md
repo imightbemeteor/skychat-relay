@@ -261,7 +261,13 @@ It exits 1 if any of these fails:
 | Linting | clang-tidy (`plugin/.clang-tidy`) and MSVC's `/analyze` | `tsc` (`tsconfig.json`) and ESLint (`eslint.config.js`) | PSScriptAnalyzer |
 | Tests | Catch2, for everything that does not need the game | `node:test`, with a lower limit on coverage | none of their own |
 
-It also runs `npm audit`. `scripts/format.ps1` formats everything, with 2-space indentation. The clang tools need the "C++ Clang tools for Windows" component of Visual Studio 2022; PSScriptAnalyzer is downloaded into `.tools/` the first time.
+It also runs `npm audit`, and fails if the version is not the same everywhere it is written. `scripts/format.ps1` formats everything, with 2-space indentation. The clang tools need the "C++ Clang tools for Windows" component of Visual Studio 2022; PSScriptAnalyzer is downloaded into `.tools/` the first time.
+
+To change the version, give the new one to `scripts/set-version.ps1`. It edits all eight places, or none if they disagree, and does not build or commit:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/set-version.ps1 0.4.0
+```
 
 `git config blame.ignoreRevsFile .git-blame-ignore-revs` makes `git blame` skip the commit that only reformatted the code.
 
