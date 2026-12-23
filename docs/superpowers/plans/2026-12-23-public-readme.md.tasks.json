@@ -10,7 +10,7 @@
     {
       "id": 2,
       "subject": "Task 2: Make the repo a plugin marketplace",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         1
       ],
@@ -49,5 +49,5 @@
       "description": "**Goal:** `main` holds the finished work, a release is drafted, and the setup has been followed in the game, with the repo still private.\n\n**Files:**\n- Create: `docs/parking-lot/2026-12-23-go-public.md`\n- Modify: `docs/parking-lot/README.md`, `docs/test-log.md` (a dated entry)\n\n**Acceptance Criteria:**\n- [ ] `check.ps1` passes in full on the merged code\n- [ ] A draft release has a zip built from `main`; it is not published, and the repo is still private\n- [ ] The README's steps lead to an answered message in the game, from a terminal session and from a VS Code panel session, with the plugin installed from GitHub and not from a checkout\n- [ ] The VS Code `/plugins` steps in SETUP.md match what the panel shows\n- [ ] The go-public checklist is parked\n\n**Verify:** `GH_TOKEN=$(gh auth token --user imightbemeteor) gh repo view imightbemeteor/skychat-relay --json visibility` → `PRIVATE`\n\nSteps: docs/superpowers/plans/2026-12-23-public-readme.md, \"Task 5: Merge, draft the release and test it\".\n\n```json:metadata\n{\"files\":[\"docs/parking-lot/2026-12-23-go-public.md\",\"docs/parking-lot/README.md\",\"docs/test-log.md\"],\"verifyCommand\":\"GH_TOKEN=$(gh auth token --user imightbemeteor) gh repo view imightbemeteor/skychat-relay --json visibility\",\"acceptanceCriteria\":[\"`check.ps1` passes in full on the merged code\",\"A draft release has a zip built from `main`; it is not published, and the repo is still private\",\"The README's steps lead to an answered message in the game, from a terminal session and from a VS Code panel session, with the plugin installed from GitHub and not from a checkout\",\"The VS Code `/plugins` steps in SETUP.md match what the panel shows\",\"The go-public checklist is parked\"],\"modelTier\":\"standard\"}\n```"
     }
   ],
-  "lastUpdated": "2026-12-23T07:16:42.209Z"
+  "lastUpdated": "2026-12-23T07:18:16.836Z"
 }
