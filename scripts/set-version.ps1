@@ -2,7 +2,7 @@
 .SYNOPSIS
     Changes the project's version everywhere it is written.
 .DESCRIPTION
-    The version is written in eight places in seven files, and all of them must agree. The script
+    The version is written in seven places in six files, and all of them must agree. The script
     reads every place before it writes anything: if one is missing, or they disagree, it lists
     them and stops, and no file has changed. It only edits files. It does not build or commit.
 
@@ -37,7 +37,6 @@ if (-not $Root) { $Root = Split-Path -Parent $PSScriptRoot }
 # Each pattern must match exactly once in its file. <v> is the version.
 $number = '(?<v>\d+\.\d+\.\d+)'
 $places = @(
-  @('docs\development.md', "SkyChat Relay-$number\.zip"),
   @('claude-plugin\.claude-plugin\plugin.json', "(?m)^  `"version`": `"$number`""),
   @('claude-plugin\server\package.json', "(?m)^  `"version`": `"$number`""),
   @('claude-plugin\server\package-lock.json', "(?m)^  `"version`": `"$number`""),

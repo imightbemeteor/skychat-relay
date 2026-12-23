@@ -1,0 +1,69 @@
+# Builds the mod's zip. A pushed version tag also gets a draft release with the zip, to try in the game
+# and then publish by hand. See "Release" in docs/development.md.
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]*']
+  workflow_dispatch: # only the zip, as an artifact of the run
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Not windows-latest: the build needs Visual Studio 2022, and newer images have a newer one.
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check the version
+        run: |
+          scripts/set-version.ps1 -Check
+          $version = (Get-Content plugin/vcpkg.json -Raw | ConvertFrom-Json).'version-string'
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") {
+            throw "The tag is $env:GITHUB_REF_NAME, but the project's version is $version."
+          }
+
+      - name: Build and test
+        run: scripts/build-plugin.ps1 -Test
+
+      - name: Package
+        run: scripts/package.ps1 -Zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/*.zip
+          archive: false # it is a zip already
+          if-no-files-found: error
+
+  draft-release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    # Apart from the build, so that the build's third-party code never has a token that can write.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: zip
+          merge-multiple: true
+          skip-decompress: true
+
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" zip/*.zip --draft --verify-tag
+          --title "SkyChat Relay ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md
