@@ -21,4 +21,4 @@ The mod only works with Claude Code today. It would be good if the bulk of it wo
 - Tied to Claude Code as far as this conversation showed: loading as a Claude Code plugin, the slash commands, and the Monitor tool that delivers the player's messages to the session.
 - Also Claude-specific: texts such as "Claude is working" and "Claude replied". The names became neutral with the rename to SkyChat (0.4.0).
 - Open question: does "any provider" mean other coding agents that can use MCP servers, or talking to a provider's API directly, without an agent?
-- Related: [easier setup](2026-12-22-easiest-possible-setup.md), since both change what a user has to install.
+- Related: [easier setup](completed/2026-12-22-easiest-possible-setup.md), since both change what a user has to install.

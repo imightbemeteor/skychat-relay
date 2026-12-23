@@ -37,7 +37,7 @@ if (-not $Root) { $Root = Split-Path -Parent $PSScriptRoot }
 # Each pattern must match exactly once in its file. <v> is the version.
 $number = '(?<v>\d+\.\d+\.\d+)'
 $places = @(
-  @('README.md', "SkyChat Relay-$number\.zip"),
+  @('docs\development.md', "SkyChat Relay-$number\.zip"),
   @('claude-plugin\.claude-plugin\plugin.json', "(?m)^  `"version`": `"$number`""),
   @('claude-plugin\server\package.json', "(?m)^  `"version`": `"$number`""),
   @('claude-plugin\server\package-lock.json', "(?m)^  `"version`": `"$number`""),
@@ -82,3 +82,5 @@ foreach ($path in $texts.Keys) {
 }
 Write-Host "Version $old -> $Version in $($places.Count) places:"
 $found | ForEach-Object { $_.File } | Sort-Object -Unique | ForEach-Object { Write-Host "  $_" }
+# The committed bundle of the link server holds the version too.
+Write-Host 'Now run: npm run bundle'

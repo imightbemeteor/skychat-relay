@@ -1,11 +1,12 @@
 <#
 .SYNOPSIS
-    Runs every check: the version, formatting, linters, both test suites, npm audit and MSVC /analyze.
+    Runs every check: the version, the bundle, formatting, linters, both test suites, npm audit and MSVC /analyze.
 .DESCRIPTION
     Run it before a release. It changes no source file, and exits 1 if any check fails.
 
     Checks that do not depend on each other run at the same time, in two rounds: that the
-    version is the same everywhere (scripts/set-version.ps1 sets it), formatting
+    version is the same everywhere (scripts/set-version.ps1 sets it), that the committed bundle
+    of the link server matches its source (npm run bundle builds it), formatting
     (scripts/format.ps1 fixes it), TypeScript's type check, ESLint, PSScriptAnalyzer, the C++
     build with its tests, the link server's tests with their coverage limits, and npm audit;
     then clang-tidy and /analyze, which need that build. Each check's full output goes to
@@ -24,14 +25,14 @@
 [CmdletBinding()]
 param(
   # Internal: runs only this check, in this process.
-  [ValidateSet('', 'version', 'format', 'typecheck', 'ts-lint', 'ps-lint', 'cpp-tests', 'server-tests', 'npm-audit', 'clang-tidy', 'analyze')]
+  [ValidateSet('', 'version', 'bundle', 'format', 'typecheck', 'ts-lint', 'ps-lint', 'cpp-tests', 'server-tests', 'npm-audit', 'clang-tidy', 'analyze')]
   [string]$Only = ''
 )
 
 $ErrorActionPreference = 'Stop'
 
 $rounds = @(
-  @('version', 'format', 'typecheck', 'ts-lint', 'ps-lint', 'cpp-tests', 'server-tests', 'npm-audit'),
+  @('version', 'bundle', 'format', 'typecheck', 'ts-lint', 'ps-lint', 'cpp-tests', 'server-tests', 'npm-audit'),
   @('clang-tidy', 'analyze')
 )
 
@@ -102,6 +103,7 @@ if ($Only) {
     'analyze' { & $build -Analyze }
     'clang-tidy' { Invoke-ClangTidy }
     'version' { & (Join-Path $PSScriptRoot 'set-version.ps1') -Check }
+    'bundle' { Invoke-Npm $repo @('run', 'bundle:check') }
     'format' { & (Join-Path $PSScriptRoot 'format.ps1') -Check }
     'ps-lint' {
       Import-ScriptAnalyzer

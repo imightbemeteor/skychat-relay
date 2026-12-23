@@ -15,7 +15,8 @@ import { displayName, sessionFile, waitForTitle } from './session-name.ts';
 
 const TICK_MS = 2000;
 const TITLE_WAIT_MS = 5000;
-const WATCH_JS = fileURLToPath(new URL('./watch.ts', import.meta.url));
+// The watcher sits beside this file: .ts when run from the source, .js in the bundle.
+const WATCH = fileURLToPath(new URL(import.meta.url.endsWith('.ts') ? './watch.ts' : './watch.js', import.meta.url));
 
 const TOOLS = [
   {
@@ -81,7 +82,7 @@ const text = (t: string, isError = false): CallToolResult => ({
   content: [{ type: 'text', text: t }],
 });
 
-const mcp = new Server({ name: 'link', version: '0.5.0' }, { capabilities: { tools: {} } });
+const mcp = new Server({ name: 'link', version: '0.5.1' }, { capabilities: { tools: {} } });
 
 let relay: Relay | null = null;
 let attach: Attach | null = null;
@@ -126,7 +127,7 @@ mcp.setRequestHandler(CallToolRequestSchema, async (req) => {
     const a = await ensureAttach(r);
     const { state } = await r.connect(shown);
     // No backslash anywhere: Git Bash (which runs Monitor commands) eats them inside double quotes.
-    const cmd = `node "${WATCH_JS.replaceAll('\\', '/')}" ${a.name} ${a.token}`;
+    const cmd = `node "${WATCH.replaceAll('\\', '/')}" ${a.name} ${a.token}`;
     return text(
       `${STATE_TEXT[state] ?? state}\nState: ${state}\nName in the game: ${r.gameName()}\nRun this with the Monitor tool at the longest timeout it allows, start it again when it expires, and act on each line it prints:\n${cmd}`,
     );

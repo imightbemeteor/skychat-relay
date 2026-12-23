@@ -10,7 +10,8 @@ import type { JsonObject } from './protocol.ts';
 
 export type OpenGame = (handlers: GameHandlers) => Promise<GameConnection>;
 
-const SCRIPT = fileURLToPath(new URL('./owner.ps1', import.meta.url));
+// By way of the folder above, so that the path also holds from the bundle in dist/.
+const SCRIPT = fileURLToPath(new URL('../src/owner.ps1', import.meta.url));
 const GAME_EXES = new Set(['skyrimse.exe', 'skyrimvr.exe']);
 const PROBE_MS = 20_000;
 const ERROR_FILE_NOT_FOUND = 2;
