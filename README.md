@@ -25,7 +25,7 @@ Or, if you have the `claude` command, run this in a terminal:
 claude plugin install skychat --marketplace imightbemeteor/skychat-relay
 ```
 
-**3. Connect.** Load a save in Skyrim. Start a **new** Claude Code session and run `/skychat:connect`. Answer the permission prompts in Claude Code, then click **Allow** in the game. Claude Code may ask once more. Then say hello in the game.
+**3. Connect.** Load a save in Skyrim. Start a **new** Claude Code session and run `/skychat:connect`. Answer any permission prompts in Claude Code, then click **Allow** in the game. Claude Code may ask once more. Then say hello in the game.
 
 ## How it works
 
