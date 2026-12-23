@@ -82,7 +82,7 @@ const text = (t: string, isError = false): CallToolResult => ({
   content: [{ type: 'text', text: t }],
 });
 
-const mcp = new Server({ name: 'link', version: '0.5.0' }, { capabilities: { tools: {} } });
+const mcp = new Server({ name: 'link', version: '0.5.1' }, { capabilities: { tools: {} } });
 
 let relay: Relay | null = null;
 let attach: Attach | null = null;

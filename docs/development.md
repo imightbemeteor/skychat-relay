@@ -123,7 +123,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1
 To make the zip that people install, delete an older one and run:
 
 ```powershell
-& "$env:SystemRoot\System32\tar.exe" -a -c -f "dist\SkyChat Relay-0.5.0.zip" -C "dist\SkyChat Relay" SKSE Docs
+& "$env:SystemRoot\System32\tar.exe" -a -c -f "dist\SkyChat Relay-0.5.1.zip" -C "dist\SkyChat Relay" SKSE Docs
 ```
 
 To try a build without a zip, close Skyrim, copy `dist/SkyChat Relay` into the MO2 instance's `mods` folder, refresh MO2 and enable it. Disable the mod before a Wabbajack compile.
