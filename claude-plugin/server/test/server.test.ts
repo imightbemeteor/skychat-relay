@@ -3,23 +3,15 @@ import assert from 'node:assert/strict';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, join } from 'node:path';
 import type { JsonObject } from '../src/protocol.ts';
 import { startFakeGame, type FakeGame } from './fake-game-pipe.ts';
-import { sleep, until } from './helpers.ts';
+import { bash, sleep, until } from './helpers.ts';
 
-// Git's own bash first: started from PowerShell, `bash` on the PATH can be WSL's, which has neither
-// this node nor C:/ paths.
-function findBash() {
-  const gitCore = spawnSync('git', ['--exec-path'], { encoding: 'utf8' }).stdout?.trim();
-  const candidates = [...(gitCore ? [resolve(gitCore, '../../../bin/bash.exe')] : []), 'bash'];
-  return candidates.find((bash) => spawnSync(bash, ['-c', 'node --version'], { stdio: 'ignore' }).status === 0);
-}
-const bash = findBash();
 interface Watch {
   child: ChildProcess;
 }

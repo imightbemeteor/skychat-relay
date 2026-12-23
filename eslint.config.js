@@ -3,7 +3,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['**/node_modules/', '.superpowers/', '.tools/', 'dist/', 'plugin/'] },
+  { ignores: ['**/node_modules/', '.superpowers/', '.tools/', '**/dist/', 'plugin/'] },
   js.configs.recommended,
   {
     languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: globals.node },

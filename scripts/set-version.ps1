@@ -82,3 +82,5 @@ foreach ($path in $texts.Keys) {
 }
 Write-Host "Version $old -> $Version in $($places.Count) places:"
 $found | ForEach-Object { $_.File } | Sort-Object -Unique | ForEach-Object { Write-Host "  $_" }
+# The committed bundle of the link server holds the version too.
+Write-Host 'Now run: npm run bundle'
