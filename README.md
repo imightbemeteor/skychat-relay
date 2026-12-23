@@ -4,7 +4,8 @@ Talk to Claude Code from a chat window inside Skyrim. You type in the game, Clau
 
 ## You need
 
-- Skyrim SE 1.6.1170 with [SKSE](https://skse.silverlock.org/), [Address Library](https://www.nexusmods.com/skyrimspecialedition/mods/32444) and [SKSE Menu Framework](https://www.nexusmods.com/skyrimspecialedition/mods/120352) 3. Other versions are untested, and VR most likely does not work.
+- Skyrim SE. Only 1.6.1170 has been tested. The mod is also built for 1.5.97 and 1.7 (up to 1.7.104). VR most likely does not work.
+- [SKSE](https://skse.silverlock.org/), [Address Library](https://www.nexusmods.com/skyrimspecialedition/mods/32444) and [SKSE Menu Framework](https://www.nexusmods.com/skyrimspecialedition/mods/120352) 3, each for your version of the game.
 - [Claude Code](https://code.claude.com/docs/en/setup) 2.1.292 or newer, in a terminal or in VS Code.
 - [Node.js](https://nodejs.org/) 22.18 or newer, and [Git for Windows](https://git-scm.com/downloads/win).
 

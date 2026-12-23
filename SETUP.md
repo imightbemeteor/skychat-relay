@@ -28,7 +28,7 @@ If there is no `claude` command, as can happen with only the VS Code extension, 
 
 ## 3. Check that it worked
 
-`claude plugin list` shows `skychat@skychat-relay` as enabled. If the install failed, show the user the error. Do not work around it.
+`claude plugin list` shows `skychat@skychat-relay` as enabled. Without a `claude` command, ask the user to check that `skychat` is on the **Plugins** tab as installed. If the install failed, show the user the error. Do not work around it.
 
 ## 4. Tell the user what is left
 
