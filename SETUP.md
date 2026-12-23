@@ -180,8 +180,8 @@ When you're done, stop the fake game (Ctrl+C), remove `SKYCHAT_PIPE`, and start 
 3. The chat window opens ready to type, with the request above the prompt box. Click **Allow**. If a HUD notice says "A Claude session wants to connect (Shift+F10 opens the chat window)" instead, press **Shift+F10** first: the window does not open by itself on the main menu or a loading screen.
 4. The session replies "Connected to <name>" in the window, and the window's title shows the session's name.
 5. Type `hello` and press **Enter**. The window stays ready for the next message, and Claude's reply appears in it.
-6. **Escape** (while typing) goes to watching (see-through, and the game has the keys), and **Shift+F10** switches between watching and typing. The **X** in the title bar closes the window.
-7. When you're done, run `/skychat:disconnect` in the session, or just close the session or the game.
+6. **Escape** (while typing) goes to watching (see-through, and the game has the keys), and **Shift+F10** then goes back to typing. While typing, **Shift+F10** hides the window, as the **X** in the title bar does. `/help` lists the keys and commands.
+7. When you're done, type `/disconnect` in the window, run `/skychat:disconnect` in the session, or just close the session or the game.
 
 The README's "Use" section has the full behaviour of the window.
 
@@ -198,7 +198,7 @@ The plugin's log is `SkyChat.log` in the SKSE log folder (step 2), next to `skse
 | The session says `not-the-game` | The session could not confirm that Skyrim serves the pipe, so it sent nothing and stopped. The message names the program that holds the pipe, or says why the check failed. If another program holds it, close that program, restart the game and connect again. |
 | The window does not open, and there is no HUD notice | Check that the session's connect call succeeded. |
 | The title says `Disconnected`, or a message is `not delivered` at once | No session is allowed, or it has posted nothing for 10 seconds. Connect from the session, and Allow it in the window. |
-| Status `session is not listening` | The session is connected, but its watcher stopped. Ask it to start watching again. Messages you sent meanwhile are kept and answered then. |
+| Status `session is not listening` | The session is connected, but its watcher stopped. Ask it to start watching again. Messages you sent meanwhile are kept and answered then, unless you disconnect first: that drops them. |
 | Status `no reply yet; check Claude Code` | Claude has worked for 5 minutes with no reply. It is often waiting for a permission answer in Claude Code. Answer it there. |
 | The window opens in an odd place or size | Its position and size are saved per machine in `SkyChat.window.ini`, next to `SkyChat.log`. Delete that file (with the game closed) to centre it again. |
 | The chat's text is too small or too large | While typing, press **Ctrl+Up** or **Ctrl+Down**. The size is saved per machine in `SkyChat.window.ini`. |

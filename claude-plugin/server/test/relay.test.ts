@@ -324,6 +324,36 @@ test('replaced emits replaced, further replies fail, and a later pipe close adds
   assert.deepEqual(relay.reply('x'), { ok: false, error: 'replaced by another session' });
 });
 
+test('disconnected by the player: held messages go, further replies fail, and a later connect works', async () => {
+  const { t, relay, events, watch, say, msg } = setup();
+  await relay.connect();
+  msg(1); // no watcher: held
+  say({ type: 'hello', protocol: 1, state: 'disconnected', gamePid: 7 });
+  t.onClose();
+  watch();
+  assert.deepEqual(events, [{ event: 'disconnected' }]);
+  assert.equal(t.closed, 1);
+  assert.deepEqual(relay.reply('x'), { ok: false, error: 'disconnected by the player in the game' });
+  const opens = t.opens;
+  await relay.tick();
+  assert.equal(t.opens, opens); // it does not come back by itself
+  assert.deepEqual(await relay.connect(), { state: 'allowed' });
+});
+
+test('disconnected by the player during work: the watcher hears it, and a later connection starts fresh', async () => {
+  const { t, relay, events, watch, say, msg } = setup();
+  await relay.connect();
+  watch();
+  msg(1);
+  assert.equal(relay.status(), 'Claude is working');
+  events.length = 0;
+  say({ type: 'hello', protocol: 1, state: 'disconnected', gamePid: 7 });
+  t.onClose();
+  assert.deepEqual(events, [{ event: 'disconnected' }]);
+  assert.deepEqual(await relay.connect(), { state: 'allowed' });
+  assert.equal(relay.status(), 'ready');
+});
+
 test('game not found retries once per tick for 60 s then emits game-not-found', async () => {
   const { t, relay, events, watch } = setup({ found: false });
   assert.deepEqual(await relay.connect(), { state: 'searching' });

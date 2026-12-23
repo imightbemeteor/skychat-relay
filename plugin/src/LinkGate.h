@@ -34,6 +34,8 @@ namespace SkyChat
     // The banner's buttons, for the request the banner drew (`expected`). No pending request, or a
     // pending request from another connection, gives no effects and changes nothing.
     std::vector<Effect> Decide(bool allow, Conn expected);
+    // The player ends the allowed connection. No effects when there is none; a request keeps waiting.
+    std::vector<Effect> Disconnect();
     // The connection is gone. Gives no effects; updates state.
     std::vector<Effect> Closed(Conn conn);
 

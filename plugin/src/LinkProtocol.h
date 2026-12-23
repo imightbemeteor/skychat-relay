@@ -33,7 +33,8 @@ namespace SkyChat::LinkProtocol
     Waiting,
     Allowed,
     Refused,
-    Replaced
+    Replaced,
+    Disconnected // by the player, with /disconnect
   };
 
   // Each returns one complete line ending in '\n'; valid JSON for any byte string (bad UTF-8 is replaced).

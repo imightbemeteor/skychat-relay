@@ -3,6 +3,7 @@
 // checks that the game's pipe is served by Skyrim. Set SKYCHAT_PIPE to this pipe in the session. Prints what the
 // session posts, and sends each line typed on stdin as a message.
 //   [request] <name>   a session wants to connect; type /allow or /refuse (--no-confirm allows at once)
+//   /disconnect        ends the connection, as the player can
 //   /choose N          picks the Nth option of the last assistant line (sent as a choice)
 // Closing stdin exits.
 import readline from 'node:readline';
@@ -89,6 +90,10 @@ rl.on('line', (line) => {
       fake.refuse();
       out('[fake-game] refused');
     }
+    return;
+  }
+  if (text === '/disconnect') {
+    out(fake.disconnect() ? '[fake-game] disconnected' : '[fake-game] no session is connected');
     return;
   }
   const choose = /^\/choose\s+(\S+)$/.exec(text);

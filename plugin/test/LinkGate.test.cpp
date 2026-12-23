@@ -180,6 +180,45 @@ TEST_CASE("closing an unknown connection changes nothing")
   CHECK(gate.Pending()->conn == 2);
 }
 
+TEST_CASE("Disconnect ends the allowed connection and frees the gate")
+{
+  LinkGate gate;
+  gate.Hello(1, "one");
+  gate.Decide(true, 1);
+  const auto effects = gate.Disconnect();
+  REQUIRE(effects.size() == 1);
+  CHECK(Is(effects[0], 1, State::Disconnected, true));
+  CHECK_FALSE(gate.Allowed());
+  CHECK(gate.Disconnect().empty()); // once
+}
+
+TEST_CASE("Disconnect leaves a waiting request, which then replaces nobody")
+{
+  LinkGate gate;
+  CHECK(gate.Disconnect().empty());
+  gate.Hello(1, "one");
+  CHECK(gate.Disconnect().empty()); // it only waits
+  gate.Decide(true, 1);
+  gate.Hello(2, "two");
+  CHECK(gate.Pending()->replaces == "one");
+  gate.Disconnect();
+  REQUIRE(gate.Pending());
+  CHECK(gate.Pending()->conn == 2);
+  CHECK(gate.Pending()->replaces.empty());
+}
+
+TEST_CASE("the pipe of a disconnected session closing leaves the next one allowed")
+{
+  LinkGate gate;
+  gate.Hello(1, "one");
+  gate.Decide(true, 1);
+  gate.Disconnect();
+  gate.Hello(2, "two");
+  gate.Decide(true, 2);
+  gate.Closed(1); // late
+  CHECK(gate.AllowedName() == "two");
+}
+
 TEST_CASE("AllowedName names the allowed session, not one that waits")
 {
   LinkGate gate;

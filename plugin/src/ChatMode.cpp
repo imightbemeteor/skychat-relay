@@ -6,7 +6,7 @@ namespace SkyChat
   {
     switch (event) {
     case ModeEvent::Hotkey:
-      return now == Mode::Typing ? Mode::Watching : Mode::Typing;
+      return now == Mode::Typing ? Mode::Closed : Mode::Typing;
     case ModeEvent::Escape:
       return now == Mode::Typing ? Mode::Watching : now;
     case ModeEvent::Close:

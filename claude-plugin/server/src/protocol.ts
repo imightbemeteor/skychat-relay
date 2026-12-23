@@ -2,7 +2,7 @@
 // (lines.ts), so a reader checks each field it uses; these types are for what this side sends.
 export type JsonObject = Record<string, unknown>;
 
-const GAME_STATES = ['waiting', 'allowed', 'refused', 'replaced'] as const;
+const GAME_STATES = ['waiting', 'allowed', 'refused', 'replaced', 'disconnected'] as const;
 // The state in the game's hello line.
 export type GameState = (typeof GAME_STATES)[number];
 

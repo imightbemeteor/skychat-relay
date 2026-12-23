@@ -58,6 +58,9 @@ namespace SkyChat::LinkProtocol
     case State::Replaced:
       name = "replaced";
       break;
+    case State::Disconnected:
+      name = "disconnected";
+      break;
     }
     Json j = Json::object();
     j["type"] = "hello";

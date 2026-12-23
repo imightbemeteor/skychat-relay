@@ -27,7 +27,7 @@ namespace SkyChat
 
   std::string_view ModifierName(HotkeyConfig::Modifier modifier);
 
-  // The hotkey as the player reads it, for the window's placeholder and the HUD notices: "Shift+F10",
+  // The hotkey as the player reads it, for the window's texts and the HUD notices: "Shift+F10",
   // "F1", "Ctrl+0x42". F1 to F12 by name, any other key as its hex scan code.
   std::string HotkeyText(const HotkeyConfig& config);
 }
