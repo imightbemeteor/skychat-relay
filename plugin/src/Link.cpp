@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -37,7 +38,7 @@ namespace SkyChat
     // A connection that says no hello in this time is closed, so a program that connects and sends
     // nothing, or half a line, does not hold an instance for good.
     constexpr ULONGLONG kHelloTimeoutMs = 10000;
-    // A connection being closed (refused, replaced) gets this long for its last line to go out.
+    // A connection being closed (refused, replaced, disconnected) gets this long for its last line to go out.
     constexpr ULONGLONG kCloseGraceMs = 2000;
     // An instance that could not be made is tried again after this.
     constexpr ULONGLONG kRetryMs = 1000;
@@ -57,6 +58,8 @@ namespace SkyChat
         return "refused";
       case State::Replaced:
         return "replaced";
+      case State::Disconnected:
+        return "disconnected by the player";
       }
       return "?";
     }
@@ -117,7 +120,8 @@ namespace SkyChat
 
   // The pipe thread's state. Every pipe handle, OVERLAPPED, buffer and slot field belongs to the pipe
   // thread once Start has run (before that, to the main thread in Install). Other threads reach it
-  // only through Push, which locks _outboxMutex and sets _wake.
+  // only through Push, which locks _outboxMutex and sets _wake, and RequestDisconnect, which sets
+  // an atomic flag and _wake.
   class PipeServer
   {
   public:
@@ -208,6 +212,13 @@ namespace SkyChat
           _outbox.push_back(std::move(send));
         }
       }
+      SetEvent(_wake);
+    }
+
+    // Any thread. The pipe thread ends the allowed connection, after what is already queued.
+    void RequestDisconnect()
+    {
+      _disconnectRequested.store(true);
       SetEvent(_wake);
     }
 
@@ -675,6 +686,8 @@ namespace SkyChat
         }
       }
       // The outbox, after every wake or not: _wake only says to look.
+      // The flag before the outbox: a message sent before the player disconnected still goes first.
+      const bool disconnect = _disconnectRequested.exchange(false);
       std::vector<LinkSend> sends;
       {
         const std::lock_guard lock{ _outboxMutex };
@@ -682,6 +695,14 @@ namespace SkyChat
       }
       for (auto& send : sends) {
         Deliver(std::move(send));
+      }
+      if (disconnect) {
+        // On this thread, which also takes the session's posts: none can follow and undo it. The gate
+        // lets go here, so Close will not see the connection as the allowed one.
+        for (const auto& effect : _gate.Disconnect()) {
+          _model.Disconnected();
+          Deliver(ToSend(effect));
+        }
       }
     }
 
@@ -720,6 +741,7 @@ namespace SkyChat
     bool _waitErrorLogged = false;
     std::mutex _outboxMutex;
     std::vector<LinkSend> _outbox; // under _outboxMutex
+    std::atomic<bool> _disconnectRequested{ false };
   };
 
   bool Link::Install(ChatModel& model, WindowOpenFn windowOpen, ShowWindowFn showWindow, const HotkeyConfig& hotkey)
@@ -761,6 +783,13 @@ namespace SkyChat
   LinkGate& Link::Gate()
   {
     return *_gate;
+  }
+
+  void Link::Disconnect()
+  {
+    if (_server) {
+      _server->RequestDisconnect();
+    }
   }
 
   void Link::ApplyDecision(bool allow, LinkGate::Conn expected)

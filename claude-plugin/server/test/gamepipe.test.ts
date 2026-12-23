@@ -124,6 +124,30 @@ test('stand-in gate: refuse, takeover with replaced, and the pipe closing', asyn
   }
 });
 
+test('stand-in gate: the player ends the connection', async () => {
+  const game = await startFakeGame({ confirm: false });
+  const got: JsonObject[] = [];
+  let closed = false;
+  const client = await connectGame({
+    path: game.path,
+    onLine: (o) => got.push(o),
+    onClose: () => {
+      closed = true;
+    },
+  });
+  try {
+    assert.equal(game.disconnect(), false); // nobody is connected
+    client.send({ type: 'hello', protocol: 1, name: 'one' });
+    await until(() => got.some((l) => l.state === 'allowed'));
+    assert.equal(game.disconnect(), true);
+    await until(() => closed);
+    assert.equal(got.at(-1)?.state, 'disconnected');
+  } finally {
+    client.close();
+    await game.close();
+  }
+});
+
 async function rawClient(path: string) {
   const socket = net.connect(path);
   await new Promise<unknown>((r) => socket.once('connect', r));

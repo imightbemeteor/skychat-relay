@@ -103,6 +103,7 @@ test('exits 0 after a terminal event', async () => {
     { event: 'game-closed' },
     { event: 'refused' },
     { event: 'replaced' },
+    { event: 'disconnected' },
     { event: 'game-not-found' },
     { event: 'not-the-game', text: 'x' },
   ];

@@ -58,6 +58,20 @@ namespace SkyChat
     return effects;
   }
 
+  std::vector<LinkGate::Effect> LinkGate::Disconnect()
+  {
+    const std::lock_guard lock{ _mutex };
+    if (!_allowed) {
+      return {};
+    }
+    const Conn conn = _allowed->conn;
+    _allowed.reset();
+    if (_pending) {
+      _pending->replaces.clear(); // nothing left to take over
+    }
+    return { { conn, LinkProtocol::State::Disconnected, true } };
+  }
+
   std::vector<LinkGate::Effect> LinkGate::Closed(Conn conn)
   {
     const std::lock_guard lock{ _mutex };

@@ -32,6 +32,7 @@ const STATE_EVENTS = new Set<WatchEvent['event']>([
   'allowed',
   'refused',
   'replaced',
+  'disconnected',
   'game-closed',
   'game-not-found',
   'not-the-game',
@@ -44,6 +45,7 @@ const REPLY_ERRORS: Record<Exclude<RelayState, 'allowed'>, string> = {
   waiting: 'waiting for Allow in the game',
   refused: 'refused in the game',
   replaced: 'replaced by another session',
+  disconnected: 'disconnected by the player in the game',
   closed: 'the game is not running',
 };
 
@@ -138,9 +140,10 @@ export function createRelay({ now, openGame, name }: { now: () => number; openGa
     if (next === state) return;
     state = next;
     if (next === 'allowed') noWatcherSince = watcher ? null : now();
+    if (next === 'disconnected') queue = queue.filter((held) => held.event !== 'message'); // as in disconnect()
     emit({ event: next });
     if (next === 'allowed') post({ type: 'post', role: 'status', text: status() }); // the window shows it at once
-    if (next === 'refused' || next === 'replaced') {
+    if (next === 'refused' || next === 'replaced' || next === 'disconnected') {
       workingSince = null;
       drop();
     }

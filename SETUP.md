@@ -180,8 +180,8 @@ When you're done, stop the fake game (Ctrl+C), remove `SKYCHAT_PIPE`, and start 
 3. The chat window opens ready to type, with the request above the prompt box. Click **Allow**. If a HUD notice says "A Claude session wants to connect (Shift+F10 opens the chat window)" instead, press **Shift+F10** first: the window does not open by itself on the main menu or a loading screen.
 4. The session replies "Connected to <name>" in the window, and the window's title shows the session's name.
 5. Type `hello` and press **Enter**. The window stays ready for the next message, and Claude's reply appears in it.
-6. **Escape** (while typing) goes to watching (see-through, and the game has the keys), and **Shift+F10** switches between watching and typing. The **X** in the title bar closes the window.
-7. When you're done, run `/skychat:disconnect` in the session, or just close the session or the game.
+6. **Escape** (while typing) goes to watching (see-through, and the game has the keys), and **Shift+F10** then goes back to typing. While typing, **Shift+F10** hides the window, as the **X** in the title bar does. `/help` lists the keys and commands.
+7. When you're done, type `/disconnect` in the window, run `/skychat:disconnect` in the session, or just close the session or the game.
 
 The README's "Use" section has the full behaviour of the window.
 

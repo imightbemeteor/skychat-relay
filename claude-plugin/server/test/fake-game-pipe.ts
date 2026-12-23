@@ -110,6 +110,16 @@ export async function startFakeGame({ path: given, confirm = true, pid = 1000 }:
       hello(p.socket, 'refused');
       end(p.socket);
     },
+    // The player's /disconnect. False when no session is allowed.
+    disconnect(): boolean {
+      if (!allowed) return false;
+      const { socket } = allowed;
+      allowed = null;
+      if (pending) pending.replaces = '';
+      hello(socket, 'disconnected');
+      end(socket);
+      return true;
+    },
     emit(text: string, { choice }: { choice?: boolean } = {}): number {
       const id = nextId++;
       if (allowed)

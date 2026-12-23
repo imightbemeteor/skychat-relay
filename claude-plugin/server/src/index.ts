@@ -65,6 +65,7 @@ const STATE_TEXT: Partial<Record<ConnectState, string>> = {
     'The game is not running. Still looking for it every 2 seconds, for up to 60 seconds; the watch command will report game-not-found if it never appears.',
   refused: 'The player refused the connection in the game.',
   replaced: 'Another session has replaced this one in the game.',
+  disconnected: 'The player ended the connection in the game.',
   closed: 'The game closed the connection.',
   'not-the-game':
     "The game's pipe is not served by Skyrim, so this session did not connect. Tell the user; the watch command reports the details.",
@@ -80,7 +81,7 @@ const text = (t: string, isError = false): CallToolResult => ({
   content: [{ type: 'text', text: t }],
 });
 
-const mcp = new Server({ name: 'link', version: '0.4.1' }, { capabilities: { tools: {} } });
+const mcp = new Server({ name: 'link', version: '0.5.0' }, { capabilities: { tools: {} } });
 
 let relay: Relay | null = null;
 let attach: Attach | null = null;

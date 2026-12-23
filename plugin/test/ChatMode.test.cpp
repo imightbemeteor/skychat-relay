@@ -11,9 +11,9 @@ TEST_CASE("the hotkey opens a closed window for typing")
   CHECK(NextMode(Mode::Closed, ModeEvent::Hotkey) == Mode::Typing);
 }
 
-TEST_CASE("the hotkey switches typing to watching")
+TEST_CASE("the hotkey hides a window that is being typed in")
 {
-  CHECK(NextMode(Mode::Typing, ModeEvent::Hotkey) == Mode::Watching);
+  CHECK(NextMode(Mode::Typing, ModeEvent::Hotkey) == Mode::Closed);
 }
 
 TEST_CASE("the hotkey switches watching to typing")

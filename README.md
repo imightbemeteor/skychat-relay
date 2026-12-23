@@ -25,7 +25,7 @@ Setting it up on another PC: see [SETUP.md](SETUP.md).
 - `plugin/` is the SKSE plugin `SkyChat.dll`. It draws the window and serves the named pipe `\\.\pipe\SkyChat.v1`. Only the current Windows user can open the pipe, and only from this PC. When a session connects, the window asks you to Allow or Refuse it. See "Game plugin" below.
 - `claude-plugin/` is a Claude Code plugin named `skychat`. It holds:
   - the link server, an MCP server named `link`. Claude Code starts one with each session that has the plugin enabled, and it lives as long as the session. It does nothing, and touches no pipe, until its `connect` tool is called. Its tools are `connect`, `reply` and `disconnect`.
-  - `server/src/watch.ts`, the watcher. The session runs it with Claude Code's Monitor tool. It prints one JSON line for each thing the session must act on (waiting for Allow, allowed, refused, a game message, the game closed, the game not found, the pipe not served by Skyrim, replaced by another session, an error) and nothing else. Each line wakes Claude.
+  - `server/src/watch.ts`, the watcher. The session runs it with Claude Code's Monitor tool. It prints one JSON line for each thing the session must act on (waiting for Allow, allowed, refused, a game message, the game closed, the game not found, the pipe not served by Skyrim, replaced by another session, disconnected by the player, an error) and nothing else. Each line wakes Claude.
   - the commands `connect` and `disconnect`, which tell the session what to do.
 - `scripts/` holds the build, package, format and check scripts, and a fake game for trying the connection with Skyrim closed.
 
@@ -90,7 +90,7 @@ The Allow belongs to that connection. A session keeps one connection open for as
 
 Only one session is connected at a time. If another session connects while one is, the banner reads `<new name> wants to take over from <old name>`. Allow moves the game to the new session; the old one is told it was replaced and stops watching.
 
-To disconnect, run `/skychat:disconnect`. The session stops the watcher and closes the connection, and the window's title says `Disconnected` at once. Closing the session does the same. When the game closes, or crashes, the watcher reports it and the session stops watching.
+To disconnect, run `/skychat:disconnect`, or type `/disconnect` in the game. The session stops the watcher and closes the connection, and the window's title says `Disconnected` at once. Closing the session does the same. When the game closes, or crashes, the watcher reports it and the session stops watching.
 
 Every session must be allowed in the window; no setting turns that off. The window opening by itself allows nothing.
 
@@ -118,7 +118,7 @@ To see that nothing is lost while the watcher is not running, ask the session to
 
 To try the answer buttons, ask Claude to offer choices (the `reply` tool's optional `options`: 2 to 6 non-blank strings, each at most 80 characters). The fake game prints them as `[options] 1) ... | 2) ...`. Type `/choose N` to click the Nth option of the last reply: it sends that text as a message marked as a choice.
 
-Other things the fake game takes: `/refuse` refuses a waiting session, and `node scripts/fake-game.ts --no-confirm` allows every session at once. That switch is for the fake game only; the game always waits for Allow. It prints a status only when it changes. Press Ctrl+C to stop it.
+Other things the fake game takes: `/refuse` refuses a waiting session, `/disconnect` ends the connection as the player can, and `node scripts/fake-game.ts --no-confirm` allows every session at once. That switch is for the fake game only; the game always waits for Allow. It prints a status only when it changes. Press Ctrl+C to stop it.
 
 ## Title and status banner
 
@@ -166,7 +166,7 @@ This copies the DLL, `SkyChat.ini` and the `Fonts` folder into `dist/SkyChat Rel
 To make a zip that MO2 can install, run this from the repo after packaging (delete an older zip first):
 
 ```powershell
-& "$env:SystemRoot\System32\tar.exe" -a -c -f "dist\SkyChat Relay-0.4.1.zip" -C "dist\SkyChat Relay" SKSE Docs
+& "$env:SystemRoot\System32\tar.exe" -a -c -f "dist\SkyChat Relay-0.5.0.zip" -C "dist\SkyChat Relay" SKSE Docs
 ```
 
 ### Install
@@ -181,15 +181,25 @@ It is a personal dev tool. Disable it before a Wabbajack compile. The plugin wri
 
 The window looks like the Claude Code panel in VS Code (dark theme): your messages in rounded boxes with the time above them, Claude's replies down a timeline of dots, the prompt box at the bottom. The window background stays partly see-through (full when typing, 50% when watching).
 
-- The window has three modes: closed, typing and watching. Shift+F10 moves between them. Closed: it opens the window for typing. Typing: it switches to watching, on the key-up. Watching: it switches back to typing.
-- The prompt box is rounded, with a Claude-orange border while typing. When it is empty it shows a placeholder: "Enter sends, Shift+Enter adds a line, Esc or Shift+F10 watches" while typing, "Shift+F10 to type" while watching. Its toolbar, inside the bottom edge, has a chip naming the mode (`typing` or `watching`) and, on the right, the send button (an orange square with an up arrow; greyed out when the box is empty or while watching).
+- The window has three modes: closed, typing and watching. Shift+F10 brings the chat up, or hides it if you are in it. Closed: it opens the window for typing. Typing: it closes the window, on the key-up. Watching: it switches back to typing.
+- The prompt box is rounded, with a Claude-orange border while typing. When it is empty it shows a placeholder: "Enter sends, Shift+Enter adds a line, Esc returns to the game, /help lists the commands" while typing, "Shift+F10 to type" while watching. Its toolbar, inside the bottom edge, has a chip naming the mode (`typing` or `watching`) and, on the right, the send button (an orange square with an up arrow; greyed out when the box is empty or while watching).
 - Typing: type in the box. Enter sends. Shift+Enter adds a line at the cursor; Ctrl+Enter adds one at the end of the text. Holding Enter sends once. Community Shaders' Effects 11 editor opens on Shift+Enter, but the key guard keeps typed keys from it. ENB also uses Shift+Enter and has not been tested with the chat: if its menu opens, use Ctrl+Enter. An empty Enter sends nothing and stays in typing. The send button does the same as Enter.
 - Long lines wrap in the box at word boundaries. ImGui 1.90.8 has no word wrap in its multi-line box, so the window puts a line break in place of a space (a soft break) and takes it back when the text is sent: Claude gets the text as typed. A word wider than the box is not broken. Undo is off in the box (`ImGuiInputTextFlags_NoUndoRedo`): ImGui 1.90.8 records each re-flow as an undo step, so Ctrl+Z would stick. Ctrl+Z does nothing.
 - Watching: the background drops to 50%, and the window keeps its size and layout: the box (with any draft in it) and the send button stay where they are, greyed out, there is no X, and the placeholder reads "Shift+F10 to type". The window takes no input. The game runs and has the keys, so you can play with the conversation visible.
 - Sending (Enter, the send button, an answer button, a gamepad validate or Resend) stays in typing, so the next message can follow at once. The game stays paused for as long as you are typing, waiting for a reply included.
+- Commands, typed as a message of their own, are for the window and are never sent to Claude. Case does not matter. Anything else, other slash commands included, is sent as a message.
+
+  | Command | Short | Does |
+  | --- | --- | --- |
+  | `/close` | `/c` | closes the window |
+  | `/return` | `/r` | switches to watching, as Escape does |
+  | `/disconnect` | `/d` | ends the connection; the session is told and stops watching |
+  | `/help` | `/?` | lists the keys and commands under the chat, until the next message |
+
+- The chat starts with a welcome panel: how to connect (or, once connected, how to talk), and the same list of keys and commands. It scrolls away with the chat.
 - Escape while typing switches to watching. It does not close the window. Escape while watching goes to the game, which opens its pause menu.
 - There are no Send and Close buttons. The title bar's X closes the window, from typing only. A draft you have typed is kept, through a close or a switch to watching, and typing picks up at its end.
-- Typing pauses the game (SKSE Menu Framework's Freeze Time, when that setting is on) but never blurs it; switching to watching (Escape or the hotkey) lets the game run again. The plugin undoes only the blur the framework puts on for its windows, and gives it back when typing ends. If the F1 menu locked first, the game stays paused and blurred while the chat types. If F1 opens while the chat types, the game is already paused, and F1's blur comes back when typing stops. If the framework's Freeze Time or Blur Background setting is off, nothing is left stuck.
+- Typing pauses the game (SKSE Menu Framework's Freeze Time, when that setting is on) but never blurs it; switching to watching (Escape) or closing the window lets the game run again. The plugin undoes only the blur the framework puts on for its windows, and gives it back when typing ends. If the F1 menu locked first, the game stays paused and blurred while the chat types. If F1 opens while the chat types, the game is already paused, and F1's blur comes back when typing stops. If the framework's Freeze Time or Blur Background setting is off, nothing is left stuck.
 - While typing, the keyboard goes to the window and not to the game. Typed keys, mouse clicks and the mouse wheel are also kept from other mods that read the game's input directly, such as Wheeler. A Wheeler wheel that is already open stays on screen while you type, and its key does not close it until typing ends. The window does nothing if the console, or a game text box, has the keyboard.
 - Claude's replies are rendered as Markdown: headings, bold, italic, strikethrough, inline code, fenced code blocks (one colour, long lines clipped), nested bulleted and numbered lists, block quotes, rules and tables. Links show their text in link blue and are not clickable. Each reply is parsed once, when it arrives; if parsing fails the reply shows as plain text. Your own messages stay plain.
 - Answer buttons: when Claude's `reply` carries `options`, they appear as buttons under that reply while it is the last thing in the history. A click sends the option's text as your message, marks it chosen and disables the rest; that reply keeps its buttons, the chosen one marked, as a record. Sending anything else instead removes them: a reply nobody clicked shows no buttons once anything follows it, so only the latest reply's unanswered buttons show. A blank option (only spaces) is refused by the link server and, if one gets through, sends nothing. While watching they are greyed out; Shift+F10 to type, then click.
@@ -203,7 +213,7 @@ The window looks like the Claude Code panel in VS Code (dark theme): your messag
 - A message with no acknowledgement after 15 seconds, or sent while no session is connected, shows "not delivered", with a Resend button.
 - Connect a Claude Code session to chat (see "Connect and disconnect"). Without one the title says `Disconnected`.
 
-To change the hotkey, edit `SKSE/Plugins/SkyChat.ini` and restart the game. `Key` is a DirectInput scan code (0x44 is F10) and `Modifier` is `none`, `shift`, `ctrl` or `alt`. A missing file or a bad value gives Shift+F10. It is not Shift+F8 because PGLite opens on F8 whether or not Shift is held, so both menus opened and PGLite took some of the input (found 2026-11-28). From closed or watching, any key works, on its key-down. Only the switch from typing to watching needs an F-key, Pause or Scroll Lock, and it happens on the key-up. With any other key, Escape goes back to watching, and the title bar's X closes from typing.
+To change the hotkey, edit `SKSE/Plugins/SkyChat.ini` and restart the game. `Key` is a DirectInput scan code (0x44 is F10) and `Modifier` is `none`, `shift`, `ctrl` or `alt`. A missing file or a bad value gives Shift+F10. It is not Shift+F8 because PGLite opens on F8 whether or not Shift is held, so both menus opened and PGLite took some of the input (found 2026-11-28). From closed or watching, any key works, on its key-down. Only hiding the window while typing needs an F-key, Pause or Scroll Lock, and it happens on the key-up. With any other key, `/close` and the title bar's X close it from typing.
 
 To keep the window from opening when a session asks to connect, set `OpenOnConnect = false` under `[Window]` in the same file and restart the game. You then get the HUD notice instead. An older file without the setting counts as `true`.
 

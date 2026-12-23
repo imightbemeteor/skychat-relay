@@ -112,6 +112,23 @@ test('/refuse closes the client', async () => {
   }
 });
 
+test('/disconnect ends the connection', async () => {
+  const { s, client } = await gameWithSession();
+  try {
+    await until(() => s.printed('[request] tester'));
+    s.game.stdin.write('/disconnect\n');
+    await until(() => s.printed('[fake-game] no session is connected'));
+    s.game.stdin.write('/allow\n');
+    await until(() => client.got.some((m) => m.type === 'hello' && m.state === 'allowed'));
+    s.game.stdin.write('/disconnect\n');
+    await until(() => client.got.some((m) => m.type === 'hello' && m.state === 'disconnected'));
+    await until(() => client.isClosed());
+  } finally {
+    client.socket.destroy();
+    s.game.kill();
+  }
+});
+
 test('/choose 2 sends the option as a choice', async () => {
   const { s, client } = await gameWithSession();
   try {

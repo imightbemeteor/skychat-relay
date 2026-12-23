@@ -161,7 +161,7 @@ TEST_CASE("MessageLine marks a choice")
 TEST_CASE("HelloLine names each state")
 {
   const std::pair<State, const char*> states[] = { { State::Waiting, "waiting" }, { State::Allowed, "allowed" },
-    { State::Refused, "refused" }, { State::Replaced, "replaced" } };
+    { State::Refused, "refused" }, { State::Replaced, "replaced" }, { State::Disconnected, "disconnected" } };
   for (const auto& [state, name] : states) {
     const auto j = ParseLine(HelloLine(state, 4242));
     CHECK(j["type"] == "hello");

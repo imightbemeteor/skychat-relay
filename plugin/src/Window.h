@@ -13,9 +13,9 @@ namespace SkyChat::Window
   // Registers the chat window with SKSE Menu Framework (closed). Call at kPostLoad or later: the
   // framework header caches each function it looks up on first use, so an earlier call would
   // cache a null. `model` and `link` must outlive the game; the window uses the link (its gate,
-  // Emit, ApplyDecision) only while open, so Link::Install must have been called before the
-  // window can first be opened. `hotkey` also switches the window from typing to watching, read
-  // from inside it on the key-up, and is named in the placeholder. Also registers a HUD element that,
+  // Emit, ApplyDecision, Disconnect) only while open, so Link::Install must have been called before the
+  // window can first be opened. `hotkey` also hides the window while typing, read from
+  // inside it on the key-up, and is named in the welcome and the placeholder. Also registers a HUD element that,
   // with the window's render, cancels the framework's pause and blur while typing. Returns false
   // if the framework lacks an export the window needs or gave no window.
   bool Install(ChatModel& model, Link& link, const HotkeyConfig& hotkey);

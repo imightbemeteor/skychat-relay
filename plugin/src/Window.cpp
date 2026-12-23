@@ -2,13 +2,16 @@
 
 #include "ChatMode.h"
 #include "Clock.h"
+#include "Command.h"
 #include "EnterKey.h"
+#include "HotkeyHold.h"
 #include "LockUndo.h"
 #include "Look.h"
 #include "MarkdownView.h"
 #include "Placement.h"
 #include "SoftWrap.h"
 #include "Title.h"
+#include "Welcome.h"
 #include "Working.h"
 
 #include <algorithm>
@@ -36,6 +39,8 @@
 // function-local static, so nothing in this file may call into it before kPostLoad. (Look.h
 // includes it too.)
 #include <SKSEMenuFramework.h>
+
+#include <windows.h>
 
 namespace SkyChat::Window
 {
@@ -88,15 +93,16 @@ namespace SkyChat::Window
     Mode g_mode = Mode::Closed;
     int g_leaveStage = 0; // leaving typing: 0 not; 1 skip a frame; 2 apply g_leaveEvent (see RenderFrame)
     ModeEvent g_leaveEvent = ModeEvent::Close;
-    bool g_hotkeyArmed = false;   // the hotkey went down while typing (LeaveKeyPressed)
-    bool g_typingEntered = false; // SwitchMode entered typing this frame: the hotkey cannot arm yet
-    bool g_focusWindow = false;   // bring the window to the front: it has just switched to typing
-    int g_focusFrames = 0;        // frames left in which to put keyboard focus on the input box
+    std::optional<ModeEvent> g_commandLeave; // /close or /return: leave once the send key is up (LeaveKeyPressed)
+    HotkeyHold g_hotkeyHold;                 // whether the hotkey's key-up hides the window (LeaveKeyPressed)
+    bool g_focusWindow = false;              // bring the window to the front: it has just switched to typing
+    int g_focusFrames = 0;                   // frames left in which to put keyboard focus on the input box
     bool g_scrollToBottom = false;
     // The history pane at the end of the last frame it was drawn: its height, and whether it was
     // at (or sent to) the bottom. A change of height keeps a view that was at the bottom there.
     float g_historyHeight = -1.0f;
     bool g_historyAtBottom = true;
+    bool g_historyEmpty = true; // it had no entries then: the first one is scrolled to
     bool g_snapshotDue = true;
     Clock::time_point g_lastSnapshot{};
     ChatModel::View g_view;
@@ -120,6 +126,12 @@ namespace SkyChat::Window
     std::uint32_t g_workingSeed = 0;
     WorkingParts g_workingParts;
     bool g_renderErrorLogged = false;
+    // The welcome above the history and /help below it (Welcome.h). The help shows while the entry it was
+    // asked under is the last one (LastEntryKey), so the next message takes its place.
+    std::vector<HelpRow> g_helpRows; // made in Install, for the configured hotkey
+    std::optional<int> g_helpAfter;
+    bool g_helpAsked = false;  // /help was sent: the next snapshot says which entry it comes after
+    bool g_helpScroll = false; // and this frame scrolls to its end
 
     // The history's drawing state, made in RefreshView (outside Begin/End) when a snapshot is
     // taken, so the render path only reads it and never allocates.
@@ -271,7 +283,7 @@ namespace SkyChat::Window
     }
 
     // Both hotkey paths (the input sink and the in-window check) go through this, so one key press
-    // seen by both cannot switch to typing and straight back to watching.
+    // seen by both cannot open the window and hide it straight away.
     bool TakeToggleSlot()
     {
       const auto now = SteadyMs();
@@ -300,6 +312,25 @@ namespace SkyChat::Window
       }
     }
 
+    // Whether the hotkey is physically down now, for the keys ToImGuiKey knows. Not from ImGui,
+    // which hears of a key-down a frame or more late.
+    bool HotkeyDown()
+    {
+      int key = 0;
+      if (g_hotkey.key >= 0x3B && g_hotkey.key <= 0x44) { // F1..F10
+        key = VK_F1 + static_cast<int>(g_hotkey.key - 0x3B);
+      } else if (g_hotkey.key == 0x57) {
+        key = VK_F11;
+      } else if (g_hotkey.key == 0x58) {
+        key = VK_F12;
+      } else if (g_hotkey.key == 0x46) {
+        key = VK_SCROLL;
+      } else if (g_hotkey.key == 0xC5) {
+        key = VK_PAUSE;
+      }
+      return key != 0 && (GetAsyncKeyState(key) & 0x8000) != 0;
+    }
+
     bool ModifierHeld(HotkeyConfig::Modifier modifier)
     {
       switch (modifier) {
@@ -316,29 +347,26 @@ namespace SkyChat::Window
     }
 
     // While typing the framework feeds the keyboard to ImGui instead of the game, so the input
-    // sink never sees the hotkey; it is read here instead. Escape switches to watching. So does
-    // the hotkey, on its key-up, and only if it went down while typing: leaving on key-down let
-    // the key-up reach the game and other plugins (Community Shaders toggles its performance
-    // overlay on F10's key-up). Opening and the switch to typing are on key-down, seen by the
-    // sink, and the typing window then keeps the key-up. mayArm is false on the frame that entered
-    // typing: ImGui can see that same press as fresh then, and arming on it would make its key-up
-    // switch straight back to watching once the debounce has run out (a hold of over 300 ms).
-    std::optional<ModeEvent> LeaveKeyPressed(bool mayArm)
+    // sink never sees the hotkey; it is read here instead. Escape switches to watching. The hotkey
+    // hides the window, on its key-up, and only if it went down while typing (HotkeyHold.h says
+    // why). Opening and the switch to typing are on key-down, seen by the sink, and the typing
+    // window then keeps the key-up. A command that leaves waits for the key-up of what sent it
+    // (Enter, or the gamepad's button) in the same way, so that the game does not see that key.
+    std::optional<ModeEvent> LeaveKeyPressed()
     {
       if (im::IsKeyPressed(im::ImGuiKey_Escape, false)) {
         return ModeEvent::Escape;
       }
+      if (g_commandLeave && !im::IsKeyDown(im::ImGuiKey_Enter) && !im::IsKeyDown(im::ImGuiKey_KeypadEnter) &&
+          !im::IsKeyDown(im::ImGuiKey_GamepadFaceDown)) {
+        return std::exchange(g_commandLeave, std::nullopt);
+      }
       if (g_hotkeyKey == im::ImGuiKey_None) {
         return std::nullopt;
       }
-      if (mayArm && im::IsKeyPressed(g_hotkeyKey, false) && ModifierHeld(g_hotkey.modifier)) {
-        g_hotkeyArmed = true;
-      }
-      if (g_hotkeyArmed && im::IsKeyReleased(g_hotkeyKey)) {
-        g_hotkeyArmed = false;
-        if (TakeToggleSlot()) {
-          return ModeEvent::Hotkey;
-        }
+      const bool pressed = im::IsKeyPressed(g_hotkeyKey, false) && ModifierHeld(g_hotkey.modifier);
+      if (g_hotkeyHold.Step(HotkeyDown(), pressed, im::IsKeyReleased(g_hotkeyKey)) && TakeToggleSlot()) {
+        return ModeEvent::Hotkey;
       }
       return std::nullopt;
     }
@@ -505,12 +533,12 @@ namespace SkyChat::Window
     void SwitchMode(ModeEvent event)
     {
       StepMode(event, EventName(event));
+      g_commandLeave.reset();
       g_boxActive = false; // a switch goes through a frame without the box, which ImGui then deactivates
       switch (g_mode) {
       case Mode::Typing:
         g_window->BlockUserInput = true;
-        g_hotkeyArmed = false;  // the press that switched to typing does not count
-        g_typingEntered = true; // nor may it arm this frame (LeaveKeyPressed)
+        g_hotkeyHold.Entered(); // the press that switched to typing does not count
         // A draft kept through watching or a close: the box would otherwise start at 0 when
         // refocused, and the next key would land before the text.
         g_inputState.cursorToEnd = true;
@@ -593,6 +621,16 @@ namespace SkyChat::Window
       }
     }
 
+    // A message's id, minus a reply's (both from 1), or 0 with no history: the last entry's.
+    int LastEntryKey()
+    {
+      if (g_view.entries.empty()) {
+        return 0;
+      }
+      const auto& last = g_view.entries.back();
+      return last.kind == EntryKind::User ? last.id : -last.id;
+    }
+
     void RefreshView()
     {
       const auto now = Clock::now();
@@ -607,6 +645,10 @@ namespace SkyChat::Window
         }
         g_lastSnapshot = now;
         g_snapshotDue = false;
+        if (std::exchange(g_helpAsked, false)) {
+          g_helpAfter = LastEntryKey();
+          g_helpScroll = true;
+        }
         PrepareHistory();
       }
     }
@@ -706,6 +748,10 @@ namespace SkyChat::Window
     constexpr float kChipGap = 0.3f;      // between chips, across and down
     constexpr float kChipBorderPx = 1.5f; // the chosen chip's accent border
     constexpr int64_t kPulseMs = 1200;    // the star's pulse
+    constexpr float kPanelPad = 0.6f;     // inside the welcome and the help
+    constexpr float kPanelGap = 0.5f;     // between their parts and columns, and below them
+    constexpr float kPanelWhatMin = 8.0f; // the least width for the descriptions beside the keys
+    constexpr float kPanelBorderPx = 1.5f;
 
     im::ImU32 U32(const im::ImVec4& colour)
     {
@@ -956,6 +1002,68 @@ namespace SkyChat::Window
       im::TextUnformatted(g_workingParts.seconds.c_str(), nullptr);
     }
 
+    // Text wrapped at `width`, in the current face. Returns its height.
+    float DrawWrapped(im::ImVec2 at, float width, const im::ImVec4& colour, std::string_view text) noexcept
+    {
+      const char* begin = text.data();
+      const char* end = begin + text.size();
+      const float room = std::max(width, 1.0f);
+      im::ImDrawListManager::AddText(
+          im::GetWindowDrawList(), im::GetFont(), im::GetFontSize(), at, U32(colour), begin, end, room, nullptr);
+      return im::CalcTextSize(begin, end, false, room).y;
+    }
+
+    // A bordered panel: a title, `lines` under it, then the keys and commands in columns. The
+    // welcome, above the history, and /help, below it.
+    void DrawPanel(
+        float width, std::string_view title, std::span<const std::string_view> lines, const im::ImVec4& border) noexcept
+    {
+      const float body = im::GetFontSize();
+      const auto top = im::GetCursorScreenPos();
+      const float pad = std::floor(kPanelPad * body);
+      const float gap = std::floor(kPanelGap * body);
+      const float left = top.x + pad;
+      const float inner = std::max(width - 2.0f * pad, 1.0f);
+      float y = top.y + pad;
+      {
+        const Look::FaceScope bold{ Look::Face::Bold };
+        y += DrawWrapped(im::ImVec2{ left, y }, inner, Look::kBright, title);
+      }
+      if (!lines.empty()) {
+        y += gap;
+        for (const auto line : lines) {
+          y += DrawWrapped(im::ImVec2{ left, y }, inner, Look::kText, line);
+        }
+      }
+      y += gap;
+      const auto widest = [](auto HelpRow::* column) {
+        float most = 0.0f;
+        for (const auto& row : g_helpRows) {
+          most = std::max(most, MeasureRun(row.*column));
+        }
+        return most;
+      };
+      const float shortX = std::ceil(widest(&HelpRow::key)) + gap;
+      const float whatX = shortX + std::ceil(widest(&HelpRow::shortForm)) + 2.0f * gap;
+      // A narrow window or large text: no room beside the keys, so each description goes under its own.
+      const bool under = inner - whatX < kPanelWhatMin * body;
+      for (const auto& row : g_helpRows) {
+        DrawWrapped(im::ImVec2{ left, y }, inner, Look::kText, row.key);
+        DrawWrapped(im::ImVec2{ left + shortX, y }, inner, Look::kText, row.shortForm);
+        if (under) {
+          y += body;
+          y += DrawWrapped(im::ImVec2{ left, y }, inner, Look::kDim, row.what) + gap;
+        } else {
+          y += std::max(DrawWrapped(im::ImVec2{ left + whatX, y }, inner - whatX, Look::kDim, row.what), body);
+        }
+      }
+      const float height = y + pad - top.y;
+      im::ImDrawListManager::AddRect(
+          im::GetWindowDrawList(), top, im::ImVec2{ top.x + width, top.y + height }, U32(border), kRoundingPx, 0, kPanelBorderPx);
+      im::Dummy(im::ImVec2{ width, height });
+      im::Dummy(im::ImVec2{ 0.0f, gap });
+    }
+
     // Every entry, top to bottom, at the full width of the pane (less its scrollbar).
     void DrawHistory(bool watching, Actions& actions) noexcept
     {
@@ -1048,8 +1156,8 @@ namespace SkyChat::Window
     constexpr const char* kArrowUpIcon = "\xEF\x81\xA2";   // FontAwesome's arrow-up, U+F062, in the Icons face
     constexpr const char* kArrowDownIcon = "\xEF\x81\xA3"; // and arrow-down, U+F063
     constexpr const char* kSendIcon = kArrowUpIcon;
-    // The placeholders, naming the configured hotkey (HotkeyText); made in Install.
-    std::string g_typingHint = "Enter sends, Shift+Enter adds a line, Esc or Shift+F10 watches";
+    // The placeholders; the watching one names the configured hotkey (HotkeyText) and is made in Install.
+    constexpr const char* kTypingHint = "Enter sends, Shift+Enter adds a line, Esc returns to the game, /help lists the commands";
     std::string g_watchingHint = "Shift+F10 to type";
 
     // Measures in multiples of the body face's size, as for the history; "px" ones are pixels.
@@ -1378,7 +1486,7 @@ namespace SkyChat::Window
         const im::ImVec2 origin{ inputTop.x + style.FramePadding.x, inputTop.y + style.FramePadding.y };
         const im::ImVec4 clip{ inputTop.x, inputTop.y, inputTop.x + inputWidth, inputTop.y + footer.inputHeight };
         im::ImDrawListManager::AddText(im::GetWindowDrawList(), im::GetFont(), body, origin, U32(Look::kFaint),
-            (watching ? g_watchingHint : g_typingHint).c_str(), nullptr, std::max(inputWidth - 2.0f * style.FramePadding.x, 1.0f),
+            (watching ? g_watchingHint.c_str() : kTypingHint), nullptr, std::max(inputWidth - 2.0f * style.FramePadding.x, 1.0f),
             &clip);
       }
       DrawToolbar(footer, inputTop, inputWidth, watching, actions);
@@ -1444,9 +1552,15 @@ namespace SkyChat::Window
           // No status line (spec section 3): the working line shows "Claude is working", and
           // a banner over the prompt box the statuses that need attention.
           if (im::BeginChild("##history", im::ImVec2{ 0.0f, -footer.height }, im::ImGuiChildFlags_Border, historyFlags)) {
+            const float width = std::floor(std::max(im::GetContentRegionAvail().x, 1.0f));
+            DrawPanel(width, "Welcome to SkyChat Relay", WelcomeLines(g_view.connected), Look::kAccent);
             DrawHistory(watching, actions);
             if (g_working) {
               DrawWorkingLine();
+            }
+            const bool empty = g_view.entries.empty();
+            if (!empty && g_helpAfter == LastEntryKey()) {
+              DrawPanel(width, "Keys and commands", {}, Look::kBoxHover);
             }
             // Follow new entries while the view is at the bottom (ImGui's console-demo pattern).
             // Always while watching, which cannot scroll. When the pane changes height (the
@@ -1456,9 +1570,14 @@ namespace SkyChat::Window
             const float paneHeight = im::GetWindowSize().y;
             const bool resized = paneHeight != g_historyHeight;
             g_historyHeight = paneHeight;
-            g_historyAtBottom =
-                watching || g_scrollToBottom || (resized && g_historyAtBottom) || im::GetScrollY() >= im::GetScrollMaxY();
-            if (g_historyAtBottom) {
+            // The first entry too: the welcome above it can be taller than the pane.
+            const bool first = g_historyEmpty && !empty;
+            g_historyEmpty = empty;
+            g_historyAtBottom = empty || first || watching || g_scrollToBottom || (resized && g_historyAtBottom) ||
+                                im::GetScrollY() >= im::GetScrollMaxY();
+            // With no history the welcome is read from its top, or for /help from its list of
+            // keys and commands, which is at its end.
+            if (g_helpScroll || (g_historyAtBottom && !empty)) {
               im::SetScrollHereY(1.0f);
             }
           }
@@ -1484,11 +1603,37 @@ namespace SkyChat::Window
       }
       g_focusWindow = false;
       g_scrollToBottom = false;
+      g_helpScroll = false;
     }
 
-    // An empty or blank text sends nothing.
+    void RunCommand(Command command)
+    {
+      spdlog::info("Command: {}", kCommands[static_cast<std::size_t>(command)].name);
+      switch (command) {
+      case Command::Close:
+        g_commandLeave = ModeEvent::Close;
+        break;
+      case Command::Return:
+        g_commandLeave = ModeEvent::Escape;
+        break;
+      case Command::Disconnect:
+        g_link->Disconnect();
+        g_snapshotDue = true;
+        break;
+      case Command::Help: // with no history the welcome above shows the same list
+        g_helpAsked = true;
+        g_snapshotDue = true;
+        break;
+      }
+    }
+
+    // What was typed: a command for the window, or a message. An empty or blank text sends nothing.
     void SendText(std::string_view text)
     {
+      if (const auto command = ParseCommand(text)) {
+        RunCommand(*command);
+        return;
+      }
       const auto out = g_model->Send(text);
       if (out) {
         g_link->Emit(*out);
@@ -1689,9 +1834,8 @@ namespace SkyChat::Window
       // The second applies the pending event: a close closes, a switch to watching hands the
       // input back and draws the see-through window. Skipping the box also keeps ImGui from
       // treating Escape as "revert", so a draft survives Escape.
-      const bool typingEntered = std::exchange(g_typingEntered, false);
       if (g_mode == Mode::Typing && g_leaveStage == 0) {
-        if (const auto event = LeaveKeyPressed(!typingEntered)) {
+        if (const auto event = LeaveKeyPressed()) {
           RequestLeave(*event);
         }
       }
@@ -1775,10 +1919,8 @@ namespace SkyChat::Window
     }
     g_model = &model;
     g_link = &link;
-    // A key that cannot switch from typing to watching (ToImGuiKey) is not offered for it.
-    g_typingHint = "Enter sends, Shift+Enter adds a line, " +
-                   (ToImGuiKey(hotkey.key) == im::ImGuiKey_None ? std::string{ "Esc" } : "Esc or " + HotkeyText(hotkey)) +
-                   " watches";
+    // A key the window cannot read while typing (ToImGuiKey) is not said to hide it.
+    g_helpRows = HelpRows(HotkeyText(hotkey), ToImGuiKey(hotkey.key) != im::ImGuiKey_None);
     g_watchingHint = HotkeyText(hotkey) + " to type";
     g_hotkey = hotkey;
     g_hotkeyKey = ToImGuiKey(hotkey.key);
@@ -1796,7 +1938,7 @@ namespace SkyChat::Window
     spdlog::info("Registered the window and HUD element {} with SKSE Menu Framework", g_hudElementId);
     if (g_hotkeyKey == im::ImGuiKey_None) {
       spdlog::info("Hotkey 0x{:02X} is not an F-key, Pause or Scroll Lock, so it opens the window and switches "
-                   "it to typing but cannot switch back to watching; Escape does, and the title bar's X closes it",
+                   "it to typing but cannot hide it while typing; /close and the title bar's X do",
           hotkey.key);
     }
     return true;

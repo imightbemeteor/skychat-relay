@@ -11,8 +11,8 @@ namespace SkyChat
   class PipeServer; // Link.cpp: the pipe thread's state
 
   // The plugin's side of the named pipe \\.\pipe\SkyChat.v1 (LinkProtocol.h). One pipe thread
-  // owns every pipe handle; the render thread reaches a connection only through Emit and
-  // ApplyDecision, which queue lines for that thread.
+  // owns every pipe handle; the render thread reaches a connection only through Emit,
+  // ApplyDecision and Disconnect, which leave the work to that thread.
   class Link
   {
   public:
@@ -41,6 +41,10 @@ namespace SkyChat
     // Gate().Decide(allow, expected), then queues its effects for the pipe thread. `expected` is the
     // request the banner drew. Any thread; never blocks on the pipe.
     void ApplyDecision(bool allow, LinkGate::Conn expected);
+
+    // The player ends the allowed connection; does nothing when there is none. Any thread; never
+    // blocks on the pipe.
+    void Disconnect();
 
   private:
     std::optional<LinkGate> _gate;

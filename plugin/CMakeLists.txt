@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(SkyChat VERSION 0.4.1 LANGUAGES CXX)
+project(SkyChat VERSION 0.5.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -29,8 +29,10 @@ add_library(skychat_core STATIC
     src/ChatMode.cpp
     src/ChatModel.cpp
     src/Clock.cpp
+    src/Command.cpp
     src/EnterKey.cpp
     src/Hotkey.cpp
+    src/HotkeyHold.cpp
     src/Ini.cpp
     src/Json.cpp
     src/KeyGuard.cpp
@@ -44,6 +46,7 @@ add_library(skychat_core STATIC
     src/SoftWrap.cpp
     src/Title.cpp
     src/Version.cpp
+    src/Welcome.cpp
     src/Working.cpp)
 target_include_directories(skychat_core PUBLIC src)
 target_compile_definitions(skychat_core PRIVATE
@@ -86,8 +89,10 @@ add_executable(skychat_tests
     test/ChatMode.test.cpp
     test/ChatModel.test.cpp
     test/Clock.test.cpp
+    test/Command.test.cpp
     test/EnterKey.test.cpp
     test/Hotkey.test.cpp
+    test/HotkeyHold.test.cpp
     test/Ini.test.cpp
     test/KeyGuard.test.cpp
     test/Layout.test.cpp
@@ -100,6 +105,7 @@ add_executable(skychat_tests
     test/SoftWrap.test.cpp
     test/Title.test.cpp
     test/Version.test.cpp
+    test/Welcome.test.cpp
     test/Working.test.cpp)
 target_link_libraries(skychat_tests PRIVATE skychat_core nlohmann_json::nlohmann_json Catch2::Catch2WithMain)
 catch_discover_tests(skychat_tests)
