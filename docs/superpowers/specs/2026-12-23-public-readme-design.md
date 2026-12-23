@@ -1,6 +1,6 @@
 # Short README and one-command agent setup: design
 
-Status: waiting for approval.
+Approved by the user in conversation on 2026-12-23.
 
 ## Why
 
@@ -107,14 +107,11 @@ flowchart LR
 
 It also tells the agent what not to do: edit permission settings, change the MO2 instance, or touch anything while Skyrim is running.
 
-## Before the setup works for strangers
+## Going public
 
-These need the user's go-ahead when the time comes:
+This work ends with everything merged, a release drafted and the setup tested, with the repo still private. The user makes it public after making the mod page.
 
-1. Merge to `main`.
-2. Make the repo public. This also publishes `docs/parking-lot/` and `docs/superpowers/`, which include notes on testers' feedback.
-3. Publish the first GitHub release with the mod zip.
-4. Run the README from start to finish as a stranger would, in a terminal and in the VS Code panel.
+Until then the setup works only for people with access to the repo. What is left for that day is parked as a checklist, including whether the working notes go public. `docs/parking-lot/` and `docs/superpowers/` are in the history, with testers' feedback and one tester's name.
 
 ## Left to the builder
 
