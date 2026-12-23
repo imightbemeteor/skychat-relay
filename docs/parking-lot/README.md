@@ -18,3 +18,4 @@ This folder holds only open items. Once one is built or answered, add a `## Reso
 | [Make the mod work with any LLM provider](2026-12-22-work-with-any-llm-provider.md) (a shared core, with LLM-specific extras on top) | idea | 2026-12-22 | 0.3.0 is merged, and before the setup is reworked |
 | [Slash commands could work in the in-game chat window](2026-12-22-slash-commands-in-chat-window.md) (allow some, or make some for the relay, such as `/exit`) | idea | 2026-12-22 |  |
 | [Connect to the game without running the connect command in each session](2026-12-22-connect-without-the-command.md) (open sessions connect by themselves, or the game starts one) | idea | 2026-12-22 | more testers ask for it, or the setup is reworked |
+| [Give each type of agent its own profile](2026-12-22-agent-profiles.md) (look, feel and name per agent, customized or made by the agent) | idea | 2026-12-22 | a second agent is being added, or texts such as "Claude is working" are reworked |
