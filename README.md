@@ -165,7 +165,7 @@ This copies the DLL, `SkyChat.ini` and the `Fonts` folder into `dist/SkyChat/SKS
 To make a zip that MO2 can install, run this from the repo after packaging (delete an older zip first):
 
 ```powershell
-& "$env:SystemRoot\System32\tar.exe" -a -c -f "dist\SkyChat-0.3.3.zip" -C "dist\SkyChat" SKSE Docs
+& "$env:SystemRoot\System32\tar.exe" -a -c -f "dist\SkyChat-0.4.0.zip" -C "dist\SkyChat" SKSE Docs
 ```
 
 ### Install
