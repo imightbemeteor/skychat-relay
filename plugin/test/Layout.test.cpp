@@ -6,9 +6,9 @@
 #include <string_view>
 #include <vector>
 
-using ClaudeChat::Line;
-using ClaudeChat::WrapSpans;
-using ClaudeChat::Md::Span;
+using SkyChat::Line;
+using SkyChat::WrapSpans;
+using SkyChat::Md::Span;
 
 namespace
 {

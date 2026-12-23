@@ -11,7 +11,7 @@
 // Expects <atomic>, <filesystem> and CommonLibSSE's RE::InputEvent (the PCH) before it.
 #include <SKSEMenuFramework.h>
 
-namespace ClaudeChat::Look
+namespace SkyChat::Look
 {
   // 0xRRGGBB and an alpha as an ImGui colour.
   constexpr ImGuiMCP::ImVec4 Rgb(std::uint32_t rgb, float alpha = 1.0f)

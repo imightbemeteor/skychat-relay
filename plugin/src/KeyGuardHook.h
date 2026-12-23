@@ -1,6 +1,6 @@
 #pragma once
 
-namespace ClaudeChat::KeyGuardHook
+namespace SkyChat::KeyGuardHook
 {
   using TypingFn = bool (*)();
 

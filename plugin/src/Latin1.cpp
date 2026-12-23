@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace ClaudeChat
+namespace SkyChat
 {
   namespace
   {

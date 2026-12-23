@@ -2,7 +2,7 @@
 
 #include "JsonInternal.h"
 
-namespace ClaudeChat::LinkProtocol
+namespace SkyChat::LinkProtocol
 {
   using detail::Json;
 

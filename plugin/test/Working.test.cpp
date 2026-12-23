@@ -5,9 +5,9 @@
 #include <set>
 #include <string>
 
-using ClaudeChat::kWorkingVerbMs;
-using ClaudeChat::Working;
-using ClaudeChat::WorkingVerbCount;
+using SkyChat::kWorkingVerbMs;
+using SkyChat::Working;
+using SkyChat::WorkingVerbCount;
 
 TEST_CASE("the working line is a verb and the elapsed seconds")
 {

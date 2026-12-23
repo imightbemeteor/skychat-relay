@@ -1,9 +1,9 @@
 #include "Version.h"
 
-namespace ClaudeChat
+namespace SkyChat
 {
   std::string_view VersionString() noexcept
   {
-    return CLAUDECHAT_VERSION;
+    return SKYCHAT_VERSION;
   }
 }

@@ -4,7 +4,7 @@
 
 #include <string>
 
-using namespace ClaudeChat;
+using namespace SkyChat;
 
 namespace
 {

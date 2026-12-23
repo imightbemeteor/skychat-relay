@@ -3,7 +3,7 @@
 #include <ctime>
 #include <cstdio>
 
-namespace ClaudeChat
+namespace SkyChat
 {
   std::string FormatClock(int hour24, int minute)
   {

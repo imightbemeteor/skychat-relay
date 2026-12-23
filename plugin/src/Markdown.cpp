@@ -7,7 +7,7 @@
 
 #include "Latin1.h"
 
-namespace ClaudeChat::Md
+namespace SkyChat::Md
 {
   namespace
   {

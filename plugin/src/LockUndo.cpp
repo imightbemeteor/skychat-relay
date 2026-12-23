@@ -1,6 +1,6 @@
 #include "LockUndo.h"
 
-namespace ClaudeChat
+namespace SkyChat
 {
   bool LockUndo::FrameStart(bool typing) noexcept
   {

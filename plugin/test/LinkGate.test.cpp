@@ -4,7 +4,7 @@
 
 #include <string>
 
-using namespace ClaudeChat;
+using namespace SkyChat;
 using State = LinkProtocol::State;
 using Effects = std::vector<LinkGate::Effect>;
 

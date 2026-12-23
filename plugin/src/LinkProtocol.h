@@ -11,7 +11,7 @@
 #include <vector>
 
 // The line protocol of the named pipe the plugin serves: UTF-8 JSON, one object per line, '\n' terminated.
-namespace ClaudeChat::LinkProtocol
+namespace SkyChat::LinkProtocol
 {
   inline constexpr int kProtocol = 1;
   inline constexpr std::size_t kMaxLine = 65536;

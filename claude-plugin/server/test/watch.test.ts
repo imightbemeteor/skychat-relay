@@ -48,7 +48,7 @@ test('wrong token prints one error event and exits 1', async () => {
 });
 
 test('missing attach pipe prints one error event and exits 1', async () => {
-  const { code, out } = await run(['\\\\.\\pipe\\ClaudeChat.watch.absent', 'x']).done;
+  const { code, out } = await run(['\\\\.\\pipe\\SkyChat.watch.absent', 'x']).done;
   assert.equal(code, 1);
   assert.deepEqual(
     lines(out).map((e) => e.event),
@@ -184,7 +184,7 @@ test('a bare pipe name gets the pipe prefix and attaches', async () => {
     },
   });
   try {
-    assert.match(a.name, /^ClaudeChat\.watch\.[0-9a-f]{12}$/);
+    assert.match(a.name, /^SkyChat\.watch\.[0-9a-f]{12}$/);
     const w = run(['--once', a.name, a.token]);
     while (!write) await sleep(20);
     write({ event: 'allowed' });
@@ -197,7 +197,7 @@ test('a bare pipe name gets the pipe prefix and attaches', async () => {
 });
 
 test('without a pipe name and token it prints the usage as one error event and exits 1', async () => {
-  for (const args of [[], ['--once'], ['ClaudeChat.watch.abc']]) {
+  for (const args of [[], ['--once'], ['SkyChat.watch.abc']]) {
     const { code, out } = await run(args).done;
     assert.equal(code, 1);
     const events = lines(out);

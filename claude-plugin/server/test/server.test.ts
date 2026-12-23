@@ -37,7 +37,7 @@ async function withServer(fn: (context: Context) => Promise<void>, { confirm = t
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: ['src/index.ts'],
-    env: { ...(process.env as Record<string, string>), CLAUDECHAT_PIPE: game.path, CLAUDE_CONFIG_DIR: config },
+    env: { ...(process.env as Record<string, string>), SKYCHAT_PIPE: game.path, CLAUDE_CONFIG_DIR: config },
     stderr: 'ignore',
   });
   const watchers: Watch[] = [];
@@ -57,7 +57,7 @@ const call = async (client: Client, name: string, args: JsonObject = {}) => {
   return { isError: r.isError === true, text: r.content.map((c) => (c.type === 'text' ? c.text : '')).join('\n') };
 };
 const commandOf = (text: string) => {
-  const m = text.match(/^node "([^"\\]+)" (ClaudeChat\.watch\.[0-9a-f]{12}) ([0-9a-f]{32})$/m);
+  const m = text.match(/^node "([^"\\]+)" (SkyChat\.watch\.[0-9a-f]{12}) ([0-9a-f]{32})$/m);
   assert.ok(m, `command in: ${text}`);
   assert.ok(!m[0].includes('\\'), `no backslash in: ${m[0]}`);
   const [line, file = '', pipe = '', token = ''] = m;
@@ -307,7 +307,7 @@ test('disconnect sends bye and ends the watcher', () =>
 test('the server exits and leaves the game when its stdin closes after connect', async () => {
   const game = await startFakeGame({});
   const child = spawn(process.execPath, ['src/index.ts'], {
-    env: { ...process.env, CLAUDECHAT_PIPE: game.path },
+    env: { ...process.env, SKYCHAT_PIPE: game.path },
     stdio: ['pipe', 'pipe', 'ignore'],
   });
   const exited = new Promise<number | null>((r) => child.on('exit', r));
@@ -366,7 +366,7 @@ test('a game started after connect is found by the retry, and its status keeps c
     new StdioClientTransport({
       command: process.execPath,
       args: ['src/index.ts'],
-      env: { ...(process.env as Record<string, string>), CLAUDECHAT_PIPE: path },
+      env: { ...(process.env as Record<string, string>), SKYCHAT_PIPE: path },
       stderr: 'ignore',
     }),
   );

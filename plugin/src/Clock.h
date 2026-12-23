@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string>
 
-namespace ClaudeChat
+namespace SkyChat
 {
   // 12-hour clock label: "11:17 PM", "12:05 AM", "12:00 PM".
   std::string FormatClock(int hour24, int minute);

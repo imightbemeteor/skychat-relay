@@ -24,11 +24,11 @@
 
 #include <sddl.h>
 
-namespace ClaudeChat
+namespace SkyChat
 {
   namespace
   {
-    constexpr auto kPipeName = LR"(\\.\pipe\ClaudeChat.v1)";
+    constexpr auto kPipeName = LR"(\\.\pipe\SkyChat.v1)";
     constexpr DWORD kInstances = 4; // the allowed session, a request to take over, and room for two more
     constexpr DWORD kPipeBufferBytes = 65536;
     constexpr DWORD kReadBytes = 4096;
@@ -687,7 +687,7 @@ namespace ClaudeChat
 
     void Run()
     {
-      spdlog::info("Serving the pipe \\\\.\\pipe\\ClaudeChat.v1 (current user, local clients only)");
+      spdlog::info("Serving the pipe \\\\.\\pipe\\SkyChat.v1 (current user, local clients only)");
       bool errorLogged = false;
       for (;;) {
         try {

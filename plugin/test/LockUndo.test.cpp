@@ -2,7 +2,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-using ClaudeChat::LockUndo;
+using SkyChat::LockUndo;
 
 TEST_CASE("no take before the framework has locked")
 {

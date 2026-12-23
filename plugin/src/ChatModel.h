@@ -11,7 +11,7 @@
 
 #include "Markdown.h"
 
-namespace ClaudeChat
+namespace SkyChat
 {
   enum class EntryKind
   {

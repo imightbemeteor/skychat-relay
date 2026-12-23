@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-    Packages the built ClaudeChat plugin as the loose mod "Claude Chat Relay" under dist/.
+    Packages the built SkyChat plugin as the loose mod "SkyChat" under dist/.
 .DESCRIPTION
-    Copies plugin/build/release/ClaudeChat.dll and plugin/dist/SKSE/Plugins/ClaudeChat.ini
-    into dist/Claude Chat Relay/SKSE/Plugins/, and the licence files into its
-    Docs/Claude Chat Relay/. It does not build (run scripts/build-plugin.ps1
+    Copies plugin/build/release/SkyChat.dll and plugin/dist/SKSE/Plugins/SkyChat.ini
+    into dist/SkyChat/SKSE/Plugins/, and the licence files into its
+    Docs/SkyChat/. It does not build (run scripts/build-plugin.ps1
     first) and does not install anything: copying the folder into a mod manager is up to you.
     Works in Windows PowerShell 5.1 and PowerShell 7.
 .EXAMPLE
@@ -16,18 +16,18 @@ param()
 $ErrorActionPreference = 'Stop'
 
 $repo = Split-Path -Parent $PSScriptRoot
-$dll = Join-Path $repo 'plugin\build\release\ClaudeChat.dll'
-$ini = Join-Path $repo 'plugin\dist\SKSE\Plugins\ClaudeChat.ini'
+$dll = Join-Path $repo 'plugin\build\release\SkyChat.dll'
+$ini = Join-Path $repo 'plugin\dist\SKSE\Plugins\SkyChat.ini'
 $fonts = Join-Path $repo 'plugin\dist\SKSE\Plugins\Fonts'
-$outDir = Join-Path $repo 'dist\Claude Chat Relay\SKSE\Plugins'
+$outDir = Join-Path $repo 'dist\SkyChat\SKSE\Plugins'
 $licences = @('LICENSE', 'LICENSE-EXCEPTIONS.md', 'THIRD-PARTY-NOTICES.txt')
-$docsDir = Join-Path $repo 'dist\Claude Chat Relay\Docs\Claude Chat Relay'
+$docsDir = Join-Path $repo 'dist\SkyChat\Docs\SkyChat'
 
 if (-not (Test-Path -LiteralPath $dll)) {
-  throw "ClaudeChat.dll has not been built: $dll is missing. Run scripts\build-plugin.ps1 first."
+  throw "SkyChat.dll has not been built: $dll is missing. Run scripts\build-plugin.ps1 first."
 }
 if (-not (Test-Path -LiteralPath $ini)) {
-  throw "ClaudeChat.ini is missing: $ini"
+  throw "SkyChat.ini is missing: $ini"
 }
 if (-not (Test-Path -LiteralPath $fonts -PathType Container)) {
   throw "The Fonts folder is missing: $fonts. The window needs the IBM Plex fonts shipped with the mod."
@@ -43,8 +43,8 @@ foreach ($name in $licences) {
   Copy-Item -LiteralPath (Join-Path $repo $name) -Destination $docsDir -Force
 }
 
-Write-Host "Packaged into: $(Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $outDir)))\Claude Chat Relay"
-$files = @('ClaudeChat.dll', 'ClaudeChat.ini') + @(Get-ChildItem -LiteralPath (Join-Path $outDir 'Fonts') -File -Recurse | ForEach-Object { $_.FullName.Substring($outDir.Length + 1) })
+Write-Host "Packaged into: $(Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $outDir)))\SkyChat"
+$files = @('SkyChat.dll', 'SkyChat.ini') + @(Get-ChildItem -LiteralPath (Join-Path $outDir 'Fonts') -File -Recurse | ForEach-Object { $_.FullName.Substring($outDir.Length + 1) })
 foreach ($name in $files) {
   $path = Join-Path $outDir $name
   $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash

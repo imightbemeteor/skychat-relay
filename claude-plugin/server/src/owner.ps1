@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 function Write-Result($object) { [Console]::Out.WriteLine(($object | ConvertTo-Json -Compress)) }
 
 try {
-  Add-Type -Namespace ClaudeChat -Name PipeOwner -MemberDefinition @'
+  Add-Type -Namespace SkyChat -Name PipeOwner -MemberDefinition @'
 [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
 public static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
 [DllImport("kernel32.dll", SetLastError = true)]
@@ -19,14 +19,14 @@ public static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
 public static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
 '@
   # GENERIC_READ, OPEN_EXISTING, SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION (the server may not act as us).
-  $handle = [ClaudeChat.PipeOwner]::CreateFileW($Pipe, [uint32]2147483648, 0, [IntPtr]::Zero, 3, 0x00110000, [IntPtr]::Zero)
+  $handle = [SkyChat.PipeOwner]::CreateFileW($Pipe, [uint32]2147483648, 0, [IntPtr]::Zero, 3, 0x00110000, [IntPtr]::Zero)
   if ($handle.IsInvalid) {
     Write-Result @{ error = 'open'; code = [Runtime.InteropServices.Marshal]::GetLastWin32Error() }
     exit 0
   }
   try {
     [uint32]$processId = 0
-    if (-not [ClaudeChat.PipeOwner]::GetNamedPipeServerProcessId($handle, [ref]$processId)) {
+    if (-not [SkyChat.PipeOwner]::GetNamedPipeServerProcessId($handle, [ref]$processId)) {
       Write-Result @{ error = 'server-pid'; code = [Runtime.InteropServices.Marshal]::GetLastWin32Error() }
       exit 0
     }
@@ -36,8 +36,8 @@ public static extern bool OpenProcessToken(IntPtr process, uint access, out IntP
   $exe = [Diagnostics.Process]::GetProcessById([int]$processId).MainModule.FileName
   # PROCESS_QUERY_LIMITED_INFORMATION and TOKEN_QUERY. The handles close when this script ends.
   $token = [IntPtr]::Zero
-  $process = [ClaudeChat.PipeOwner]::OpenProcess(0x1000, $false, $processId)
-  if ($process -eq [IntPtr]::Zero -or -not [ClaudeChat.PipeOwner]::OpenProcessToken($process, 8, [ref]$token)) {
+  $process = [SkyChat.PipeOwner]::OpenProcess(0x1000, $false, $processId)
+  if ($process -eq [IntPtr]::Zero -or -not [SkyChat.PipeOwner]::OpenProcessToken($process, 8, [ref]$token)) {
     throw 'cannot read which Windows user runs it'
   }
   $owner = [Security.Principal.WindowsIdentity]::new($token).User

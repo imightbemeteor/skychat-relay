@@ -3,7 +3,7 @@
 #include <bitset>
 #include <cstdint>
 
-namespace ClaudeChat
+namespace SkyChat
 {
   // Keeps keys typed in the chat window from other mods that read the game's input queue.
   //

@@ -1,6 +1,6 @@
 #include "ChatMode.h"
 
-namespace ClaudeChat
+namespace SkyChat
 {
   Mode NextMode(Mode now, ModeEvent event) noexcept
   {

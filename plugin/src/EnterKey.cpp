@@ -1,6 +1,6 @@
 #include "EnterKey.h"
 
-namespace ClaudeChat
+namespace SkyChat
 {
   NewlineAction OnNewlineChar(bool enterDown, bool enterFresh, bool shift) noexcept
   {

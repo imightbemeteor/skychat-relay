@@ -1,6 +1,6 @@
 #include "KeyGuard.h"
 
-namespace ClaudeChat
+namespace SkyChat
 {
   float KeyGuard::Adjust(bool typing, std::uint32_t scanCode, float value, float heldSecs) noexcept
   {

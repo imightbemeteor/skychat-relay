@@ -1,6 +1,6 @@
 #pragma once
 
-namespace ClaudeChat
+namespace SkyChat
 {
   // Decides when the plugin cancels SKSE Menu Framework's blur, and when it puts
   // back what it took, so the framework's blur count stays balanced.

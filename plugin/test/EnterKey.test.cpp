@@ -2,8 +2,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-using ClaudeChat::NewlineAction;
-using ClaudeChat::OnNewlineChar;
+using SkyChat::NewlineAction;
+using SkyChat::OnNewlineChar;
 
 TEST_CASE("a fresh Enter press sends")
 {

@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-namespace ClaudeChat
+namespace SkyChat
 {
   // The text's size, in percent of the framework's font size.
   inline constexpr int kDefaultFontPercent = 100;

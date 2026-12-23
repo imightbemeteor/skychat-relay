@@ -5,7 +5,7 @@
 #include <fstream>
 #include <string>
 
-namespace ClaudeChat
+namespace SkyChat
 {
   namespace
   {

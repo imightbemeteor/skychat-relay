@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-using ClaudeChat::SoftWrap;
+using SkyChat::SoftWrap;
 
 namespace
 {

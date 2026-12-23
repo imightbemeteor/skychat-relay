@@ -1,6 +1,6 @@
 #pragma once
 
-namespace ClaudeChat
+namespace SkyChat
 {
   enum class Mode
   {

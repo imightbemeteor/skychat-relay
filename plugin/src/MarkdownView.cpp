@@ -12,7 +12,7 @@
 #include <utility>
 #include <vector>
 
-namespace ClaudeChat
+namespace SkyChat
 {
   namespace
   {

@@ -19,7 +19,7 @@ include it.
 
 It replaced the SKSE Menu Framework 2 example header (`Thiago099/SKSE-Menu-Framework-2-Example`
 `cd1f2772`), which cached the framework DLL's module handle in a namespace-scope static when
-`ClaudeChat.dll` loads, before `SKSEMenuFramework.dll` is necessarily loaded (SKSE loads plugins in
+`SkyChat.dll` loads, before `SKSEMenuFramework.dll` is necessarily loaded (SKSE loads plugins in
 file-name order), after which its ImGui wrappers would call through null.
 
 In this header nothing is evaluated when the DLL loads:

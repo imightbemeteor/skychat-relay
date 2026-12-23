@@ -10,11 +10,11 @@ import { attachLines, sendLine } from '../src/lines.ts';
 import { until } from './helpers.ts';
 
 const script = fileURLToPath(new URL('../../../scripts/fake-game.ts', import.meta.url));
-const newPipe = () => `\\\\.\\pipe\\ClaudeChat.test.${randomBytes(6).toString('hex')}`;
+const newPipe = () => `\\\\.\\pipe\\SkyChat.test.${randomBytes(6).toString('hex')}`;
 
 function startScript(pipe: string, args: string[] = []) {
   const game = spawn(process.execPath, [script, ...args], {
-    env: { ...process.env, CLAUDECHAT_PIPE: pipe },
+    env: { ...process.env, SKYCHAT_PIPE: pipe },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   const output = { stdout: '', stderr: '' };
