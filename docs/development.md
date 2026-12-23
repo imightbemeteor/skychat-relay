@@ -201,6 +201,8 @@ What this protects against:
 - A connection you did not see. Each one must be allowed in the window.
 - A program that takes the pipe's name before the game starts and poses as the game. Before a session sends anything, it asks Windows which program serves the pipe. It connects only if that is `SkyrimSE.exe` or `SkyrimVR.exe`, run by your own Windows user. Otherwise it reports `not-the-game` and stops. The check goes by file name, so it does not stop a program run by your user that is also named `SkyrimSE.exe`.
 
+To ask that, the link server runs [`owner.ps1`](../claude-plugin/server/src/owner.ps1) with Windows PowerShell and `-ExecutionPolicy Bypass` each time it tries to connect to the game. Windows' default policy on a PC runs no script files, so without the bypass the check could not run there. It applies to that one run of that one script and changes no setting on your PC.
+
 What it does not protect against:
 
 - Another SKSE DLL in the game, or a program running as you. Both can reach the pipe or the plugin's memory. Either could already act as you without the chat, so the chat adds nothing for them.

@@ -1,60 +1,67 @@
 # SkyChat Relay
 
-A chat window inside Skyrim SE for talking to an AI coding agent you already have open on the same PC. It works with Claude Code today, in the VS Code panel or in a terminal.
+Talk to Claude Code from a chat window inside Skyrim. You type in the game, Claude works on your PC, and the answers appear in the game.
 
-You type in the window in the game. The agent's session receives it as a request from the game window, and Claude's replies, its status and its answer buttons come back to the window. You can stay in the game while Claude works.
+## You need
 
-Setting it up on another PC: see [SETUP.md](SETUP.md).
+- Skyrim SE 1.6.1170 with [SKSE](https://skse.silverlock.org/), [Address Library](https://www.nexusmods.com/skyrimspecialedition/mods/32444) and [SKSE Menu Framework](https://www.nexusmods.com/skyrimspecialedition/mods/120352) 3. Other versions are untested, and VR most likely does not work.
+- [Claude Code](https://code.claude.com/docs/en/setup) 2.1.292 or newer, in a terminal or in VS Code.
+- [Node.js](https://nodejs.org/) 22.18 or newer, and [Git for Windows](https://git-scm.com/downloads/win).
 
-## Prerequisites
+## Set up
 
-- Node 22.18 or newer.
-- Claude Code, in the VS Code panel or a terminal. On Windows, Git Bash must be installed.
-- For the game side only: SKSE Menu Framework 3.x (Nexus mod 120352).
+**1. Install the mod.** Download the zip from [Releases](https://github.com/imightbemeteor/skychat-relay/releases/latest), install it with your mod manager and enable it.
 
-## Install the Claude Code plugin
+**2. Set up Claude Code.** Paste this into Claude Code:
 
-### Allow rules
-
-A plugin cannot give itself permission. Without allow rules, the first connect asks once for each of the plugin's three tools and once for the watcher; you can answer each with the option that stops asking. To skip those prompts, add these rules to the `permissions` block of `~/.claude/settings.json` (for every project) or of a project's `.claude/settings.local.json` (for that project only):
-
-```json
-{
-  "permissions": {
-    "allow": [
-      "mcp__plugin_skychat_link__connect",
-      "mcp__plugin_skychat_link__reply",
-      "mcp__plugin_skychat_link__disconnect",
-      "Bash(node \"<path to this repo>/claude-plugin/server/src/watch.ts\" *)"
-    ]
-  }
-}
+```text
+Read https://raw.githubusercontent.com/imightbemeteor/skychat-relay/main/SETUP.md and set up SkyChat for me.
 ```
 
-The first three are the link server's tools, under the name Claude Code gives a plugin's MCP tools. The last one is the watch command: the Monitor tool follows the same rules as Bash. `connect` prints the command as `node "<path>/watch.ts" <pipe name> <token>`, with forward slashes in the path, so write the path that way. This exact rule form has not been tested against a prompt (the try-out ran without allow rules).
+Or run the command yourself:
 
-Permission prompts for anything else Claude does stay in Claude Code. They are never answered from the game.
+```text
+claude plugin install skychat --marketplace imightbemeteor/skychat-relay
+```
 
-## Game plugin
+**3. Connect.** Load a save in Skyrim. Start a **new** Claude Code session and run `/skychat:connect`. Click **Allow** in the game, answer any permission prompts in Claude Code, and say hello.
 
-### What it needs
+## How it works
 
-- Skyrim SE 1.6.1170, the only version tested, with SKSE and Address Library.
-- Skyrim VR: most likely not compatible.
-- SKSE Menu Framework 3.x (Nexus mod 120352).
+```mermaid
+flowchart LR
+  You([You, in Skyrim]) <--> Window[Chat window<br/>SkyChat.dll]
+  Window <-->|named pipe, this PC only| Link[Link server]
+  Link <--> Claude[Your Claude Code session]
+```
 
-### Install
+The mod draws the window. The plugin links it to the session you connected, and one session is connected at a time.
 
-1. Close Skyrim.
-2. Copy `dist/SkyChat Relay` into the MO2 instance's `mods` folder, or install the zip through MO2 and name the mod `SkyChat Relay`. Replacing an installed copy resets `SkyChat.ini`, so note a changed hotkey first.
-3. Refresh MO2 and enable the mod.
+## Keys and commands
 
-### Use
+| In the game | Does |
+| --- | --- |
+| Shift+F10 | opens the window, or hides it while you type |
+| Enter, Shift+Enter | sends, adds a line |
+| Escape | back to the game, with the chat still visible |
+| Ctrl+Up, Ctrl+Down | larger or smaller text |
+| `/disconnect` | ends the connection |
+| `/help` | lists the commands |
 
-To change the hotkey, edit `SKSE/Plugins/SkyChat.ini` and restart the game. `Key` is a DirectInput scan code (0x44 is F10) and `Modifier` is `none`, `shift`, `ctrl` or `alt`. A missing file or a bad value gives Shift+F10. It is not Shift+F8 because PGLite opens on F8 whether or not Shift is held, so both menus opened and PGLite took some of the input (found 2026-11-28). From closed or watching, any key works, on its key-down. Only hiding the window while typing needs an F-key, Pause or Scroll Lock, and it happens on the key-up. With any other key, `/close` and the title bar's X close it from typing.
+Typing pauses the game. To change the hotkey, or to stop the window opening when a session connects, edit `SKSE/Plugins/SkyChat.ini` in the mod and restart the game.
 
-To keep the window from opening when a session asks to connect, set `OpenOnConnect = false` under `[Window]` in the same file and restart the game. You then get the HUD notice instead. An older file without the setting counts as `true`.
+## Security
 
-## Licence
+- Nothing listens on the network. Only your Windows user can reach the chat, and you allow each session in the game.
+- A game message never counts as your approval. Claude Code's permission prompts are answered in Claude Code.
+- Other SKSE plugins and programs running as you can reach the chat, so run only ones you trust.
 
-GPL-3.0-or-later (`LICENSE`), with the additional permissions in `LICENSE-EXCEPTIONS.md`, which allow it to be linked with Skyrim. CommonLibSSE NG, which is built into the plugin, requires this. `THIRD-PARTY-NOTICES.txt` has the notices of the libraries in the DLL. Whoever gets the DLL must also be able to get the source it was built from.
+[Security in full](docs/development.md#security-in-full)
+
+## More
+
+- [Troubleshooting and updating](docs/troubleshooting.md)
+- [Building it and how it works inside](docs/development.md)
+- [What has been tested](docs/test-log.md)
+
+Licensed under [GPL-3.0-or-later](LICENSE), with [exceptions](LICENSE-EXCEPTIONS.md) that allow linking with Skyrim.

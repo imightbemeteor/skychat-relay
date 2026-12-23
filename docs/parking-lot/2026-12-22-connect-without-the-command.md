@@ -34,4 +34,4 @@ Two separate ideas came out of it:
 The leaning was the first idea, with the second only if it is still missed.
 
 - Open question: the tester uses Claude Cowork for the modlist and VS Code for other work. Which one do they connect to the game? Per the docs, Cowork does not read Claude Code's own setup; they did not say whether it has the Monitor tool or plugin monitors.
-- Related: [easier setup](2026-12-22-easiest-possible-setup.md) and [any LLM provider](2026-12-22-work-with-any-llm-provider.md).
+- Related: [easier setup](completed/2026-12-22-easiest-possible-setup.md) and [any LLM provider](2026-12-22-work-with-any-llm-provider.md).
