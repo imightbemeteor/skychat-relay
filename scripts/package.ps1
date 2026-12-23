@@ -7,11 +7,15 @@
     Docs/SkyChat Relay/. It does not build (run scripts/build-plugin.ps1
     first) and does not install anything: copying the folder into a mod manager is up to you.
     Works in Windows PowerShell 5.1 and PowerShell 7.
+.PARAMETER Zip
+    Also makes the zip that people install, dist/SkyChat Relay-<version>.zip, replacing an older one.
 .EXAMPLE
-    powershell -NoProfile -File scripts/package.ps1
+    powershell -NoProfile -File scripts/package.ps1 -Zip
 #>
 [CmdletBinding()]
-param()
+param(
+  [switch]$Zip
+)
 
 $ErrorActionPreference = 'Stop'
 
@@ -49,4 +53,14 @@ foreach ($name in $files) {
   $path = Join-Path $outDir $name
   $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
   '{0}  {1,9} bytes  SHA256 {2}' -f $name, (Get-Item -LiteralPath $path).Length, $hash | Write-Host
+}
+
+if ($Zip) {
+  $version = (Get-Content -LiteralPath (Join-Path $repo 'plugin\vcpkg.json') -Raw | ConvertFrom-Json).'version-string'
+  $zipFile = Join-Path $repo "dist\SkyChat Relay-$version.zip"
+  if (Test-Path -LiteralPath $zipFile) { Remove-Item -LiteralPath $zipFile }
+  # Windows' own tar: Compress-Archive in 5.1 writes backslashes into the zip's paths.
+  & "$env:SystemRoot\System32\tar.exe" -a -c -f $zipFile -C (Join-Path $repo 'dist\SkyChat Relay') SKSE Docs
+  if ($LASTEXITCODE -ne 0) { throw "tar.exe exited with code $LASTEXITCODE" }
+  Write-Host "Zipped into: $zipFile"
 }

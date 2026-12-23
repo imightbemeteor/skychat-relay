@@ -98,14 +98,14 @@ It also runs `npm audit`, and checks that the version is the same everywhere and
 - To run only the server's tests, run `npm test` in `claude-plugin/server`.
 - `git config blame.ignoreRevsFile .git-blame-ignore-revs` makes `git blame` skip the commit that only reformatted the code.
 
-To change the version, run these two and commit the result. The first edits all eight places, or none if they disagree. The bundle holds the version too.
+To change the version, run these two and commit the result. The first edits all seven places, or none if they disagree. The bundle holds the version too.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/set-version.ps1 <new version>
 npm run bundle
 ```
 
-`main` is what new users install, so it must always be fit to install. When the plugin needs a new DLL, publish the release right after the merge, because new users get the plugin from `main` at once and the mod only from a release. People who have the plugin get a change only when the version goes up.
+`main` is what new users install, so it must always be fit to install. When the plugin needs a new DLL, [release it](#release) right after the merge, because new users get the plugin from `main` at once and the mod only from a release. People who have the plugin get a change only when the version goes up.
 
 ## Build and package
 
@@ -120,17 +120,30 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1
 - Keep the checkout in a short path, or map one with `subst`. A long path breaks that build.
 - The second does not build. It copies the DLL, `SkyChat.ini`, the fonts and the licences into `dist/SkyChat Relay/`, and prints the size and SHA256 of the DLL, the INI and the fonts.
 
-To make the zip that people install, delete an older one and run:
-
-```powershell
-& "$env:SystemRoot\System32\tar.exe" -a -c -f "dist\SkyChat Relay-0.5.1.zip" -C "dist\SkyChat Relay" SKSE Docs
-```
+With `-Zip`, `package.ps1` also makes the zip that people install, `dist/SkyChat Relay-<version>.zip`.
 
 To try a build without a zip, close Skyrim, copy `dist/SkyChat Relay` into the MO2 instance's `mods` folder, refresh MO2 and enable it. Disable the mod before a Wabbajack compile.
 
 Whoever gets the DLL must also be able to get the source it was built from. The GPL requires it, and CommonLibSSE NG, which is built into the DLL, requires the GPL. The root `THIRD-PARTY-NOTICES.txt` has the notices of the libraries in the DLL.
 
 **Game versions:** the DLL is built for Skyrim SE 1.5.97, 1.6 and 1.7 (up to 1.7.104), and finds the game's functions through Address Library. Only 1.6.1170 has been tested. Another version needs the SKSE, Address Library and SKSE Menu Framework made for it. VR most likely does not work, and the developers have no VR hardware to test with.
+
+## Release
+
+[`release.yml`](../.github/workflows/release.yml) builds the zip on GitHub, so that every release is made the same way from the tagged source.
+
+1. Change the version, run every check, and merge to `main`.
+2. Tag the merge and push the tag:
+
+   ```powershell
+   git tag v<version>
+   git push origin v<version>
+   ```
+
+3. The workflow builds the DLL, runs its unit tests, and puts the zip on a draft release. It fails if the tag is not the project's version. The release's text comes from [`release-notes.md`](../.github/release-notes.md).
+4. Install that zip, try it in the game, and publish the draft. Nobody else sees the release until then.
+
+To get a zip without a release, run the workflow by hand from the repo's Actions tab. The zip is an artifact of the run.
 
 ## Window behaviour
 
