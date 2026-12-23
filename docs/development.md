@@ -42,7 +42,7 @@ npm install
 Then load the plugin by its path. The path must be absolute: Claude Code skips a relative one.
 
 - **Terminal:** start each session with `claude --plugin-dir "<checkout>/claude-plugin"`.
-- **VS Code panel** (Claude Code 2.1.280 or newer): add this to the user `settings.json`, then start a new conversation. If the plugin does not appear, run **Developer: Reload Window** and start another.
+- **VS Code panel** (Claude Code 2.1.280 or newer): add this to the user `settings.json`, then start a new conversation. In JSON, double each backslash of the path. If the setting is already there, add the object to its list. If the plugin does not appear, run **Developer: Reload Window** and start another.
 
   ```json
   "claudeCode.environmentVariables": [
@@ -79,7 +79,7 @@ To see that no message is lost while the watcher is stopped, ask the session to 
 
 ## Checks and versions
 
-Before a release, run every check. It takes about a minute once the plugin has been built, and exits 1 if anything fails:
+Before a release, run every check. It takes about a minute once the plugin has been built, and exits 1 if anything fails. `git status` must be clean too, because the bundle check compares the files on disk and not the commit.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1
@@ -105,7 +105,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/set-version.ps1 <new
 npm run bundle
 ```
 
-`main` is what new users install, so it must always be fit to install. People who have the plugin get a change only when the version goes up.
+`main` is what new users install, so it must always be fit to install. When the plugin needs a new DLL, publish the release right after the merge, because new users get the plugin from `main` at once and the mod only from a release. People who have the plugin get a change only when the version goes up.
 
 ## Build and package
 
