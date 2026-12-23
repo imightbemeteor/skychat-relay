@@ -1,6 +1,6 @@
-# Setting up SkyChat on another PC
+# Setting up SkyChat Relay on another PC
 
-SkyChat is a chat window inside Skyrim. Whatever you type in it goes to a Claude Code session you have open on the same PC, and Claude's replies show up in the window. It has two parts:
+SkyChat Relay is a chat window inside Skyrim. Whatever you type in it goes to a Claude Code session you have open on the same PC, and Claude's replies show up in the window. It has two parts:
 
 - **In the game:** `SkyChat.dll`, an SKSE plugin installed as an MO2 mod. It needs **SKSE Menu Framework 3**, which draws the window, and Address Library.
 - **In Claude Code:** the plugin `skychat`, in this repo's `claude-plugin/` folder. It adds a small Node server (the link server, MCP server `link`) to each session it is loaded in, and the commands `/skychat:connect` and `/skychat:disconnect`. You load it from the folder by its path.
@@ -33,7 +33,7 @@ Check each of these, and report what's missing before going on:
 - **In the MO2 instance's `mods` folder**, each enabled in the profile:
   - `Address Library for SKSE Plugins`
   - `SKSE Menu Framework` (3.x)
-  - `SkyChat` (step 4)
+  - `SkyChat Relay` (step 4)
 
   devbench is not needed for the chat. A session may still use devbench's tools for its own work.
 
@@ -124,29 +124,29 @@ Add the rules to the `permissions` block of `~/.claude/settings.json` (every pro
 }
 ```
 
-- The first three are the link server's tools. Claude Code names a plugin's MCP tools `mcp__plugin_<plugin>_<server>__<tool>`. With the fallback above, use `mcp__link__connect`, `mcp__link__reply` and `mcp__link__disconnect` instead (this form was confirmed in the try-out, when the plugin was named `skyrim-chat`; the fallback names were not tried).
+- The first three are the link server's tools. Claude Code names a plugin's MCP tools `mcp__plugin_<plugin>_<server>__<tool>`. With the fallback above, use `mcp__link__connect`, `mcp__link__reply` and `mcp__link__disconnect` instead (this form was confirmed in the try-out; the fallback names were not tried).
 - The last one is the watch command that `connect` hands the session. The Monitor tool follows the same permission rules as Bash, so a Bash rule covers it. `connect` prints the command as `node "<path>/watch.ts" <pipe name> <token>`, with forward slashes in the path, so write the path that way. This exact rule form has not been tested against a prompt (the try-out ran without allow rules).
 
 Permission prompts for anything else Claude does stay in Claude Code. They are never answered from the game.
 
 ## 4. The plugin in the game
 
-Build output isn't committed (`dist/` is ignored), so get `SkyChat` one of these ways:
+Build output isn't committed (`dist/` is ignored), so get `SkyChat Relay` one of these ways:
 
-1. **On a PC that shares the instance's `mods` folder with the author's, it's already there.** Nordic Souls PBR development shares it this way. Check that `mods\SkyChat\SKSE\Plugins\SkyChat.dll` exists, with `SkyChat.ini` beside it, and that `SKSE Menu Framework` arrived the same way.
+1. **On a PC that shares the instance's `mods` folder with the author's, it's already there.** Nordic Souls PBR development shares it this way. Check that `mods\SkyChat Relay\SKSE\Plugins\SkyChat.dll` exists, with `SkyChat.ini` beside it, and that `SKSE Menu Framework` arrived the same way.
    - New builds the author installs then reach this PC on their own, so don't build or copy a DLL over a shared one.
    - `SkyChat.ini` is shared too, so a hotkey change applies on both PCs. Agree a change with the author first.
    - The window's saved position (`SkyChat.window.ini`) is per machine, because it lives in the SKSE log folder, not in `mods`.
 2. **Otherwise the author can send the mod, as a zip or a folder.** Do this with Skyrim closed.
-   - Zip: in MO2, use **Install a new mod from an archive**, and name the mod `SkyChat`. Replacing an installed copy resets `SkyChat.ini`, so note a changed hotkey first.
-   - Folder: copy `SkyChat` into `mods\`.
+   - Zip: in MO2, use **Install a new mod from an archive**, and name the mod `SkyChat Relay`. Replacing an installed copy resets `SkyChat.ini`, so note a changed hotkey first.
+   - Folder: copy `SkyChat Relay` into `mods\`.
 3. **Last resort: build it.**
-   - Run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-plugin.ps1 -Test`, then `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1`, then copy `dist\SkyChat` into `mods\`.
+   - Run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-plugin.ps1 -Test`, then `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1`, then copy `dist\SkyChat Relay` into `mods\`.
    - This needs Visual Studio 2022, any edition (Build Tools is enough), with the "Desktop development with C++" workload, including its CMake tools and vcpkg. A newer Visual Studio may be installed too; the script does not use it.
    - The first build compiles CommonLibSSE-NG through vcpkg and takes a long time.
    - Keep the repo in a short path; a long one breaks that build.
 
-Then ask the user to refresh MO2 (F5) and enable `SkyChat`.
+Then ask the user to refresh MO2 (F5) and enable `SkyChat Relay`.
 
 **The hotkey is Shift+F10.**
 
@@ -156,7 +156,7 @@ Then ask the user to refresh MO2 (F5) and enable `SkyChat`.
 
 **Each connecting session must be allowed in the window.** No setting turns that off.
 
-It's a personal dev tool, so disable `SkyChat` before any Wabbajack compile.
+It's a personal dev tool, so disable `SkyChat Relay` before any Wabbajack compile.
 
 ## 5. Test without the game
 
@@ -178,23 +178,12 @@ When you're done, stop the fake game (Ctrl+C), remove `SKYCHAT_PIPE`, and start 
 1. Launch the game from MO2, then load a save.
 2. In the session, run `/skychat:connect`. This can also come first: `connect` keeps looking for the game every 2 seconds for 60 seconds.
 3. The chat window opens ready to type, with the request above the prompt box. Click **Allow**. If a HUD notice says "A Claude session wants to connect (Shift+F10 opens the chat window)" instead, press **Shift+F10** first: the window does not open by itself on the main menu or a loading screen.
-4. The session replies "Connected to <name>" in the window, and the status is `ready`.
+4. The session replies "Connected to <name>" in the window, and the window's title shows the session's name.
 5. Type `hello` and press **Enter**. The window stays ready for the next message, and Claude's reply appears in it.
 6. **Escape** (while typing) goes to watching (see-through, and the game has the keys), and **Shift+F10** switches between watching and typing. The **X** in the title bar closes the window.
 7. When you're done, run `/skychat:disconnect` in the session, or just close the session or the game.
 
 The README's "Use" section has the full behaviour of the window.
-
-## Coming from Claude Chat Relay (0.3.3 or older)
-
-SkyChat is the new name of Claude Chat Relay. Update the mod and the Claude Code plugin together: an old one and a new one never find each other, and the session says the game was not found. Do this with Skyrim closed.
-
-1. Update this repo's checkout, and start a new Claude Code conversation. The commands are now `/skychat:connect` and `/skychat:disconnect`.
-2. Install `SkyChat` (section 4 above) and untick `Claude Chat Relay` in MO2. With both enabled, the same key opens two windows.
-3. If you added allow rules, change `skyrim-chat` to `skychat` in them.
-4. If you changed the hotkey or `OpenOnConnect`, make the same change in `SkyChat.ini`.
-5. To keep the window's position and text size, go to the SKSE log folder (section 2 above) and rename `ClaudeChat.window.ini` to `SkyChat.window.ini`.
-6. If you set `CLAUDECHAT_PIPE`, it is now `SKYCHAT_PIPE`.
 
 ## If something's wrong
 
@@ -208,7 +197,7 @@ The plugin's log is `SkyChat.log` in the SKSE log folder (step 2), next to `skse
 | The session says the game is not running, then that it was not found | Neither the game nor the fake game was serving the pipe within 60 seconds. Start the game and connect again. If the game is running, check that `SKYCHAT_PIPE` is not still set from step 5; remove it and start a new session. |
 | The session says `not-the-game` | The session could not confirm that Skyrim serves the pipe, so it sent nothing and stopped. The message names the program that holds the pipe, or says why the check failed. If another program holds it, close that program, restart the game and connect again. |
 | The window does not open, and there is no HUD notice | Check that the session's connect call succeeded. |
-| Status `no session connected` | No session is allowed, or it has posted nothing for 10 seconds. Connect from the session, and Allow it in the window. |
+| The title says `Disconnected`, or a message is `not delivered` at once | No session is allowed, or it has posted nothing for 10 seconds. Connect from the session, and Allow it in the window. |
 | Status `session is not listening` | The session is connected, but its watcher stopped. Ask it to start watching again. Messages you sent meanwhile are kept and answered then. |
 | Status `no reply yet; check Claude Code` | Claude has worked for 5 minutes with no reply. It is often waiting for a permission answer in Claude Code. Answer it there. |
 | The window opens in an odd place or size | Its position and size are saved per machine in `SkyChat.window.ini`, next to `SkyChat.log`. Delete that file (with the game closed) to centre it again. |

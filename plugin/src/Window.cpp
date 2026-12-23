@@ -8,6 +8,7 @@
 #include "MarkdownView.h"
 #include "Placement.h"
 #include "SoftWrap.h"
+#include "Title.h"
 #include "Working.h"
 
 #include <algorithm>
@@ -43,7 +44,6 @@ namespace SkyChat::Window
     namespace im = ImGuiMCP;
     using Clock = std::chrono::steady_clock;
 
-    constexpr auto kTitle = "SkyChat##SkyChat";
     constexpr std::size_t kInputBytes = std::size_t{ 16 } * 1024;
     constexpr int64_t kToggleDebounceMs = 300;
     constexpr auto kSnapshotInterval = std::chrono::milliseconds{ 100 };
@@ -100,6 +100,7 @@ namespace SkyChat::Window
     bool g_snapshotDue = true;
     Clock::time_point g_lastSnapshot{};
     ChatModel::View g_view;
+    std::string g_title = WindowTitle(std::nullopt); // made with each snapshot
     // The connection request the request banner shows (the link's gate), taken with each
     // snapshot, and the banner's text; empty with no request.
     std::optional<LinkGate::Request> g_request;
@@ -597,6 +598,7 @@ namespace SkyChat::Window
       const auto now = Clock::now();
       if (g_snapshotDue || now - g_lastSnapshot >= kSnapshotInterval) {
         g_view = g_model->Snapshot();
+        g_title = WindowTitle(g_view.connected ? g_link->Gate().AllowedName() : std::nullopt);
         g_request = g_link->Gate().Pending();
         g_requestText.clear();
         if (g_request) {
@@ -1423,7 +1425,7 @@ namespace SkyChat::Window
       // Begin and popped before End (the scopes' destruction order). Same pushes in both modes.
       const Look::ThemeScope theme{ watching };
       // No p_open while watching: no X, since nothing in the window can be clicked then.
-      const bool shown = im::Begin(kTitle, watching ? nullptr : &open, windowFlags);
+      const bool shown = im::Begin(g_title.c_str(), watching ? nullptr : &open, windowFlags);
       Look::ProbeFaces(); // the first frame only: which fonts loaded (inside the window, before any face)
       {
         const Look::SizeScope textSize{ g_fontPercent }; // after Begin: the title bar keeps its size
@@ -1791,7 +1793,7 @@ namespace SkyChat::Window
     // After g_window is set, which HudFrame reads; the window is closed, so the first frames
     // see nothing to undo.
     g_hudElementId = registerHudElement(&HudFrame);
-    spdlog::info("Registered window \"{}\" and HUD element {} with SKSE Menu Framework", kTitle, g_hudElementId);
+    spdlog::info("Registered the window and HUD element {} with SKSE Menu Framework", g_hudElementId);
     if (g_hotkeyKey == im::ImGuiKey_None) {
       spdlog::info("Hotkey 0x{:02X} is not an F-key, Pause or Scroll Lock, so it opens the window and switches "
                    "it to typing but cannot switch back to watching; Escape does, and the title bar's X closes it",

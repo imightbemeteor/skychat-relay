@@ -180,6 +180,22 @@ TEST_CASE("closing an unknown connection changes nothing")
   CHECK(gate.Pending()->conn == 2);
 }
 
+TEST_CASE("AllowedName names the allowed session, not one that waits")
+{
+  LinkGate gate;
+  CHECK_FALSE(gate.AllowedName());
+  gate.Hello(1, "one");
+  CHECK_FALSE(gate.AllowedName());
+  gate.Decide(true, 1);
+  CHECK(gate.AllowedName() == "one");
+  gate.Hello(2, "two");
+  CHECK(gate.AllowedName() == "one");
+  gate.Decide(true, 2);
+  CHECK(gate.AllowedName() == "two");
+  gate.Closed(2);
+  CHECK_FALSE(gate.AllowedName());
+}
+
 TEST_CASE("names go through ToLatin1")
 {
   LinkGate gate;

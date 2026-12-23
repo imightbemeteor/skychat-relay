@@ -1,8 +1,8 @@
-# Licence of SkyChat
+# Licence of SkyChat Relay
 
 Copyright (C) 2026 imightbemeteor
 
-SkyChat is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (see `LICENSE`), with the additional permissions below. It comes with no warranty.
+SkyChat Relay is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (see `LICENSE`), with the additional permissions below. It comes with no warranty.
 
 The permissions are those of CommonLibSSE NG, which is built into the plugin. The "Modded Code" is Skyrim and its variants. The "Modding Libraries" include SKSE and SKSE Menu Framework.
 

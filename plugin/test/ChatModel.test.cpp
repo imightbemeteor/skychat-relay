@@ -20,6 +20,7 @@ namespace
 TEST_CASE("Send returns ids from 1 and adds a 'sending' entry")
 {
   Fixture f;
+  f.Heartbeat();
   const auto out = f.model.Send("hi");
   REQUIRE(out);
   CHECK(out->id == 1);
@@ -47,6 +48,7 @@ TEST_CASE("Send of empty or whitespace-only text returns nullopt and adds nothin
 TEST_CASE("Post with ackId marks that entry SentToSession")
 {
   Fixture f;
+  f.Heartbeat();
   f.model.Send("one");
   f.model.Send("two");
   f.model.Post({ "assistant", "ok", 2 });
@@ -72,6 +74,7 @@ TEST_CASE("ackId is honoured on a status post and on an unknown role")
 TEST_CASE("an unacknowledged entry becomes NotDelivered after 15000 ms")
 {
   Fixture f;
+  f.Heartbeat();
   f.model.Send("hi");
   f.now += 14999;
   CHECK(f.model.Snapshot().entries[0].delivery == Delivery::Sending);
@@ -82,6 +85,7 @@ TEST_CASE("an unacknowledged entry becomes NotDelivered after 15000 ms")
 TEST_CASE("an ack for an already NotDelivered entry still marks it SentToSession")
 {
   Fixture f;
+  f.Heartbeat();
   f.model.Send("hi");
   f.now += 15000;
   CHECK(f.model.Snapshot().entries[0].delivery == Delivery::NotDelivered);
@@ -92,6 +96,7 @@ TEST_CASE("an ack for an already NotDelivered entry still marks it SentToSession
 TEST_CASE("an ack arriving at the 15 s boundary wins over the timeout")
 {
   Fixture f;
+  f.Heartbeat();
   f.model.Send("hi");
   f.now += 15000;
   f.model.Post({ "status", "ready", 1 }); // no Snapshot in between
@@ -101,9 +106,11 @@ TEST_CASE("an ack arriving at the 15 s boundary wins over the timeout")
 TEST_CASE("Resend of a NotDelivered entry issues a new id and a new 'sending' entry")
 {
   Fixture f;
+  f.Heartbeat();
   f.model.Send("hello");
   CHECK_FALSE(f.model.Resend(1)); // still Sending
   f.now += 15000;
+  f.Heartbeat();
   const auto out = f.model.Resend(1);
   REQUIRE(out);
   CHECK(out->id == 2);
@@ -170,54 +177,93 @@ TEST_CASE("Post role status sets the status line")
   CHECK(f.model.Snapshot().entries.empty());
 }
 
-TEST_CASE("status is 'no session connected' until a post arrives, and again after 10000 ms of silence")
+TEST_CASE("not connected, with no status, until a post arrives and again after 10000 ms of silence")
 {
   Fixture f;
-  CHECK(f.model.Snapshot().status == "no session connected");
+  CHECK_FALSE(f.model.Snapshot().connected);
+  CHECK(f.model.Snapshot().status.empty());
   f.Heartbeat();
+  CHECK(f.model.Snapshot().connected);
   CHECK(f.model.Snapshot().status == "ready");
   f.now += 9999;
-  CHECK(f.model.Snapshot().status == "ready");
+  CHECK(f.model.Snapshot().connected);
   f.now += 1;
-  CHECK(f.model.Snapshot().status == "no session connected");
+  CHECK_FALSE(f.model.Snapshot().connected);
+  CHECK(f.model.Snapshot().status.empty());
   f.Heartbeat();
+  CHECK(f.model.Snapshot().connected);
   CHECK(f.model.Snapshot().status == "ready");
 }
 
-TEST_CASE("Disconnected shows 'no session connected' at once, until the next post")
+TEST_CASE("Disconnected takes effect at once, until the next post")
 {
   Fixture f;
   f.Heartbeat("Claude is working");
   f.now += 100;
   f.model.Disconnected();
-  CHECK(f.model.Snapshot().status == "no session connected");
+  CHECK_FALSE(f.model.Snapshot().connected);
+  CHECK(f.model.Snapshot().status.empty());
   f.Heartbeat("ready");
+  CHECK(f.model.Snapshot().connected);
   CHECK(f.model.Snapshot().status == "ready");
 }
 
-TEST_CASE("after Disconnected a typed message is treated as when silent: not delivered after 15000 ms")
+TEST_CASE("a message sent with no session connected is NotDelivered at once")
+{
+  Fixture f;
+  f.model.Send("before any session");
+  CHECK(f.model.Snapshot().entries[0].delivery == Delivery::NotDelivered);
+  f.Heartbeat();
+  f.model.Send("connected");
+  CHECK(f.model.Snapshot().entries[1].delivery == Delivery::Sending);
+  f.model.Disconnected();
+  f.model.Send("after the session left");
+  CHECK(f.model.Snapshot().entries[2].delivery == Delivery::NotDelivered);
+}
+
+TEST_CASE("a message sent to a session silent for 10000 ms is NotDelivered at once, and an ack still marks it sent")
 {
   Fixture f;
   f.Heartbeat();
-  f.model.Disconnected();
-  f.model.Send("anyone there?");
-  f.now += 14999;
-  CHECK(f.model.Snapshot().entries[0].delivery == Delivery::Sending);
-  f.now += 1;
+  f.now += 10000;
+  const auto out = f.model.Send("still there?");
+  REQUIRE(out);
   CHECK(f.model.Snapshot().entries[0].delivery == Delivery::NotDelivered);
+  f.model.Post({ "status", "ready", out->id });
+  CHECK(f.model.Snapshot().entries[0].delivery == Delivery::SentToSession);
+}
+
+TEST_CASE("a message sent with no session connected can be resent once one is")
+{
+  Fixture f;
+  f.model.Send("hello?");
+  f.Heartbeat();
+  const auto again = f.model.Resend(1);
+  REQUIRE(again);
+  CHECK(again->text == "hello?");
+  CHECK(f.model.Snapshot().entries[1].delivery == Delivery::Sending);
+}
+
+TEST_CASE("an option chosen with no session connected is NotDelivered at once")
+{
+  Fixture f;
+  f.model.Post({ "assistant", "pick", std::nullopt, { "yes", "no" } });
+  f.model.Disconnected();
+  REQUIRE(f.model.Choose(1, 0));
+  CHECK(f.model.Snapshot().entries[1].delivery == Delivery::NotDelivered);
 }
 
 TEST_CASE("an unknown role counts as a heartbeat")
 {
   Fixture f;
   f.model.Post({ "bogus", "", std::nullopt });
-  CHECK_FALSE(f.model.Snapshot().status == "no session connected");
+  CHECK(f.model.Snapshot().connected);
 }
 
 TEST_CASE("the initial status is 'ready': shown once a first post that sets no status arrives")
 {
   Fixture f;
-  CHECK(f.model.Snapshot().status == "no session connected"); // nothing posted yet
+  CHECK(f.model.Snapshot().status.empty()); // nothing posted yet
   f.model.Post({ "bogus", "", std::nullopt });
   CHECK(f.model.Snapshot().status == "ready");
 }

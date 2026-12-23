@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-    Packages the built SkyChat plugin as the loose mod "SkyChat" under dist/.
+    Packages the built SkyChat plugin as the loose mod "SkyChat Relay" under dist/.
 .DESCRIPTION
     Copies plugin/build/release/SkyChat.dll and plugin/dist/SKSE/Plugins/SkyChat.ini
-    into dist/SkyChat/SKSE/Plugins/, and the licence files into its
-    Docs/SkyChat/. It does not build (run scripts/build-plugin.ps1
+    into dist/SkyChat Relay/SKSE/Plugins/, and the licence files into its
+    Docs/SkyChat Relay/. It does not build (run scripts/build-plugin.ps1
     first) and does not install anything: copying the folder into a mod manager is up to you.
     Works in Windows PowerShell 5.1 and PowerShell 7.
 .EXAMPLE
@@ -19,9 +19,9 @@ $repo = Split-Path -Parent $PSScriptRoot
 $dll = Join-Path $repo 'plugin\build\release\SkyChat.dll'
 $ini = Join-Path $repo 'plugin\dist\SKSE\Plugins\SkyChat.ini'
 $fonts = Join-Path $repo 'plugin\dist\SKSE\Plugins\Fonts'
-$outDir = Join-Path $repo 'dist\SkyChat\SKSE\Plugins'
+$outDir = Join-Path $repo 'dist\SkyChat Relay\SKSE\Plugins'
 $licences = @('LICENSE', 'LICENSE-EXCEPTIONS.md', 'THIRD-PARTY-NOTICES.txt')
-$docsDir = Join-Path $repo 'dist\SkyChat\Docs\SkyChat'
+$docsDir = Join-Path $repo 'dist\SkyChat Relay\Docs\SkyChat Relay'
 
 if (-not (Test-Path -LiteralPath $dll)) {
   throw "SkyChat.dll has not been built: $dll is missing. Run scripts\build-plugin.ps1 first."
@@ -43,7 +43,7 @@ foreach ($name in $licences) {
   Copy-Item -LiteralPath (Join-Path $repo $name) -Destination $docsDir -Force
 }
 
-Write-Host "Packaged into: $(Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $outDir)))\SkyChat"
+Write-Host "Packaged into: $(Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $outDir)))\SkyChat Relay"
 $files = @('SkyChat.dll', 'SkyChat.ini') + @(Get-ChildItem -LiteralPath (Join-Path $outDir 'Fonts') -File -Recurse | ForEach-Object { $_.FullName.Substring($outDir.Length + 1) })
 foreach ($name in $files) {
   $path = Join-Path $outDir $name

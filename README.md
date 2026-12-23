@@ -1,4 +1,4 @@
-# SkyChat
+# SkyChat Relay
 
 A chat window inside Skyrim SE for talking to an AI coding agent you already have open on the same PC. It works with Claude Code today, in the VS Code panel or in a terminal.
 
@@ -90,7 +90,7 @@ The Allow belongs to that connection. A session keeps one connection open for as
 
 Only one session is connected at a time. If another session connects while one is, the banner reads `<new name> wants to take over from <old name>`. Allow moves the game to the new session; the old one is told it was replaced and stops watching.
 
-To disconnect, run `/skychat:disconnect`. The session stops the watcher and closes the connection, and the window shows `no session connected` at once. Closing the session does the same. When the game closes, or crashes, the watcher reports it and the session stops watching.
+To disconnect, run `/skychat:disconnect`. The session stops the watcher and closes the connection, and the window's title says `Disconnected` at once. Closing the session does the same. When the game closes, or crashes, the watcher reports it and the session stops watching.
 
 Every session must be allowed in the window; no setting turns that off. The window opening by itself allows nothing.
 
@@ -120,19 +120,20 @@ To try the answer buttons, ask Claude to offer choices (the `reply` tool's optio
 
 Other things the fake game takes: `/refuse` refuses a waiting session, and `node scripts/fake-game.ts --no-confirm` allows every session at once. That switch is for the fake game only; the game always waits for Allow. It prints a status only when it changes. Press Ctrl+C to stop it.
 
-## Status banner
+## Title and status banner
 
-The window shows the session status as a banner above the prompt box, only when the status is not `ready` and not `Claude is working`. `ready` shows nothing. `Claude is working` is shown by the working line at the end of the history, so it has no banner.
+The window's title says who you are talking to: `SkyChat Relay | <name>`, with the name the Allow request showed, or `SkyChat Relay | Disconnected`. It says `Disconnected` when no session is allowed, or the allowed one has posted nothing for 10 seconds. A message you send then is marked "not delivered" at once.
+
+While a session is connected, the window shows its status as a banner above the prompt box, only when the status is not `ready` and not `Claude is working`. `ready` shows nothing. `Claude is working` is shown by the working line at the end of the history, so it has no banner.
 
 | Status | Meaning | Banner |
 | --- | --- | --- |
-| `no session connected` | No session is allowed, or the allowed one has posted nothing for 10 seconds. A message you send now reaches no session and is marked "not delivered". | shown |
 | `ready` | A session is connected, allowed and watching, and nothing is pending. | hidden |
 | `Claude is working` | A message was handed to the session and no reply has come since, or only progress replies (`done: false`). | hidden (the working line shows it) |
 | `no reply yet; check Claude Code` | Claude has been working for 5 minutes with no reply. It may be waiting for an approval in Claude Code. | shown |
 | `session is not listening` | The session is connected and allowed, but no watcher has been attached for 10 seconds: a monitor ended and has not been started again yet. Messages you send meanwhile are held by the session and handed over when a watcher attaches; none is dropped for age. | shown |
 
-Each message you send also shows its own state: "sending", then "sent to session" once the session's link server has it. If there is no acknowledgement within 15 seconds it shows "not delivered". The game keeps no queue: a message sent while no session is allowed is not kept for later.
+Each message you send also shows its own state: "sending", then "sent to session" once the session's link server has it. If there is no acknowledgement within 15 seconds, or no session is connected when you send it, it shows "not delivered", and you can resend it. The game keeps no queue: a message sent while no session is allowed is not kept for later.
 
 ## Game plugin
 
@@ -144,7 +145,7 @@ Each message you send also shows its own state: "sending", then "sent to session
 - Skyrim VR: most likely not compatible, and the developers have no VR hardware to test with.
 - SKSE Menu Framework 3.x (Nexus mod 120352).
 
-If the framework is missing, the plugin logs one `Not active: SKSE Menu Framework not found` line and does nothing. If the pipe cannot be made, for example because another program holds the name, the window still opens and shows `no session connected`, and `SkyChat.log` has a `Not active: ...` line saying why.
+If the framework is missing, the plugin logs one `Not active: SKSE Menu Framework not found` line and does nothing. If the pipe cannot be made, for example because another program holds the name, the window still opens, with `Disconnected` in its title, and `SkyChat.log` has a `Not active: ...` line saying why.
 
 ### Build
 
@@ -160,18 +161,18 @@ This needs Visual Studio 2022, any edition (Build Tools is enough), with the "De
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1
 ```
 
-This copies the DLL, `SkyChat.ini` and the `Fonts` folder into `dist/SkyChat/SKSE/Plugins/` and prints each file's size and SHA256 (9 files: the DLL, the INI, five TTFs, the heading face's JSON and the OFL licence). It also copies the licence files into the mod's `Docs/SkyChat/`. It does not build. Build first.
+This copies the DLL, `SkyChat.ini` and the `Fonts` folder into `dist/SkyChat Relay/SKSE/Plugins/` and prints each file's size and SHA256 (9 files: the DLL, the INI, five TTFs, the heading face's JSON and the OFL licence). It also copies the licence files into the mod's `Docs/SkyChat Relay/`. It does not build. Build first.
 
 To make a zip that MO2 can install, run this from the repo after packaging (delete an older zip first):
 
 ```powershell
-& "$env:SystemRoot\System32\tar.exe" -a -c -f "dist\SkyChat-0.4.0.zip" -C "dist\SkyChat" SKSE Docs
+& "$env:SystemRoot\System32\tar.exe" -a -c -f "dist\SkyChat Relay-0.4.1.zip" -C "dist\SkyChat Relay" SKSE Docs
 ```
 
 ### Install
 
 1. Close Skyrim.
-2. Copy `dist/SkyChat` into the MO2 instance's `mods` folder, or install the zip through MO2 and name the mod `SkyChat`. Replacing an installed copy resets `SkyChat.ini`, so note a changed hotkey first.
+2. Copy `dist/SkyChat Relay` into the MO2 instance's `mods` folder, or install the zip through MO2 and name the mod `SkyChat Relay`. Replacing an installed copy resets `SkyChat.ini`, so note a changed hotkey first.
 3. Refresh MO2 and enable the mod.
 
 It is a personal dev tool. Disable it before a Wabbajack compile. The plugin writes `SkyChat.log` to the SKSE log folder. It logs the pipe it serves, each connection (`Pipe connection N connected`, the `hello` with the session's name, Allow or Refuse, and why it closed), a `Mode: <from> -> <to> (<reason>)` line for each switch of the window, a `Blur cancelled` or `Blur not cancelled: ...` line when typing starts, and a `Typing ended; gave back blur: yes/no` line when it ends. A `HUD callback skipped` warning (logged once) means the framework rendered the window on a frame without the HUD callback, so the blur may drift out of balance.
@@ -199,8 +200,8 @@ The window looks like the Claude Code panel in VS Code (dark theme): your messag
 - When a session asks to connect, the Allow and Refuse banner shows above the prompt box (see "Connect and disconnect").
 - The window opens where you last left it, at the same size: its position and size are saved, once a move or resize settles, to `SkyChat.window.ini` in the SKSE log folder (next to `SkyChat.log`, outside the game's Data folder). If the screen is smaller than when it was saved, the window is fitted onto it. Delete the file to centre the window again.
 - **Ctrl+Up** and **Ctrl+Down** make the text larger or smaller while typing, in steps of 5%, from 50% to 200% of SKSE Menu Framework's font size. A faint hint in the prompt box's toolbar says so. Only the chat window changes. The size is saved with the window's position, as `FontPercent` in `SkyChat.window.ini`, where you can also type an exact value with the game closed. Well above 100% the letters get softer, because they are scaled up and not drawn again.
-- A message with no acknowledgement after 15 seconds shows "not delivered", with a Resend button.
-- Connect a Claude Code session to chat (see "Connect and disconnect"). Without one the status reads `no session connected`.
+- A message with no acknowledgement after 15 seconds, or sent while no session is connected, shows "not delivered", with a Resend button.
+- Connect a Claude Code session to chat (see "Connect and disconnect"). Without one the title says `Disconnected`.
 
 To change the hotkey, edit `SKSE/Plugins/SkyChat.ini` and restart the game. `Key` is a DirectInput scan code (0x44 is F10) and `Modifier` is `none`, `shift`, `ctrl` or `alt`. A missing file or a bad value gives Shift+F10. It is not Shift+F8 because PGLite opens on F8 whether or not Shift is held, so both menus opened and PGLite took some of the input (found 2026-11-28). From closed or watching, any key works, on its key-down. Only the switch from typing to watching needs an F-key, Pause or Scroll Lock, and it happens on the key-up. With any other key, Escape goes back to watching, and the title bar's X closes from typing.
 
@@ -210,6 +211,7 @@ To keep the window from opening when a session asks to connect, set `OpenOnConne
 
 Entries from before 0.4.0 use the old names: Claude Chat Relay, ClaudeChat and skyrim-chat.
 
+- 2026-12-22, in the game (NS3 PBR, 1.6.1170, SKSE 2.2.8): 0.4.1, the title bar. Passed: the title says `Disconnected`, then the session's name after Allow, and `Disconnected` again after a disconnect; no `no session connected` banner; a message sent while disconnected is "not delivered" at once, and Resend delivers it once a session is connected; answer buttons; Refuse, after which the session stops watching; quitting the game while connected, which the session notices by itself. Not checked: a second session taking over.
 - 2026-12-22, in the game (CSVO, 1.6.1170, SKSE 2.2.6): the rename to SkyChat, 0.4.0. Passed: the renamed mod and Claude Code plugin found each other over `SkyChat.v1`; the banner and Allow; a typed message was answered; a heading, a list and answer buttons were shown, and a click came back as a choice; the heading font loaded under its new name; the window kept its place and text size from a copied `ClaudeChat.window.ini`; disconnect closed the connection. Not checked: Refuse, a second session taking over, closing the game while connected, and NS3 PBR.
 - 2026-12-22, in the game (CSVO, 1.6.1170, SKSE Menu Framework 3.13, no Wheeler and no devbench): sending always stays in typing, a session always waits for Allow, and the session checks that Skyrim serves the pipe. Passed: the banner appeared and Allow connected the session; the box kept focus after sending with Enter and after clicking an answer button; Escape went to watching and the title bar's X closed the window; a new session, running the owner check, connected to the real game and replaced the first, which was told so. This is also the first run on SKSE Menu Framework 3.13. Not checked: focus after the send button and after Resend, the hint's text, an old `ClaudeChat.ini` with a `ConfirmConnection` line, `ClaudeChat.log` for the check's extra connection, and a `not-the-game` refusal against anything but the automated test's pipe.
 - 2026-12-21, in the game, later the same day (NS3 PBR, 1.6.1170, Wheeler enabled, its wheel on G): the key guard and the `Keep typing` box. Passed: typing a message with a "g" no longer opens Wheeler, and the letter reaches the box; with the wheel opened first and the chat focused afterwards, an answer button can be clicked; with `Keep typing` ticked, sending keeps the box focused and Escape goes to watching without opening the game's pause menu; unticked, sending goes to watching and Escape closes, as before. G opens and closes Wheeler as usual once typing has ended (confirmed afterwards). Not confirmed: scrolling the history with the wheel open, the title bar's new text, the tick being remembered after a restart, and the user's messages and answer buttons going see-through while watching (changed after this check). Known limit: a wheel that is already open stays on screen while typing, and G does not close it until typing ends.

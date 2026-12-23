@@ -38,6 +38,7 @@ namespace SkyChat
     std::vector<Effect> Closed(Conn conn);
 
     std::optional<Conn> Allowed() const;
+    std::optional<std::string> AllowedName() const;
     std::optional<Request> Pending() const;
 
   private:

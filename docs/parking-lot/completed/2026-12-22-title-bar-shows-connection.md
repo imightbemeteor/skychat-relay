@@ -35,4 +35,8 @@ Proposed in the conversation. The user parked it to finish the repo rename first
 - **ImGui treats `##` and `###` in a title as codes.** A changing title needs a fixed window ID (`###SkyChat`), and a tab name that contains `##` must not cut the title short or change the ID. Worth tests.
 - **"SkyChat Relay" as the mod's full name** wherever people read it: the window, the README, SETUP.md, the mod page ("SkyChat Relay - In-Game AI Agent Chat"), the MO2 folder and the zip. The DLL, INI, log and pipe stay `SkyChat`, and the commands stay `/skychat:...`. This changes the mod folder's name once more, so it is best done before anyone else installs the mod.
 - Thought of as its own pull request, version 0.4.1.
-- Related: [agent profiles](2026-12-22-agent-profiles.md), which could later supply the name and look of the connected agent.
+- Related: [agent profiles](../2026-12-22-agent-profiles.md), which could later supply the name and look of the connected agent.
+
+## Resolution
+
+Built in 0.4.1 as proposed, on 2026-12-22, and tested in the game (NS3 PBR). Control characters in a session's name also become spaces in the title, since a NUL would have changed the window's ID. Resend is still offered while disconnected, where it only adds another "not delivered" message.
