@@ -190,10 +190,10 @@ The README's "Use" section has the full behaviour of the window.
 SkyChat is the new name of Claude Chat Relay. Update the mod and the Claude Code plugin together: an old one and a new one never find each other, and the session says the game was not found. Do this with Skyrim closed.
 
 1. Update this repo's checkout, and start a new Claude Code conversation. The commands are now `/skychat:connect` and `/skychat:disconnect`.
-2. Install `SkyChat` (step 4) and untick `Claude Chat Relay` in MO2. With both enabled, the same key opens two windows.
+2. Install `SkyChat` (section 4 above) and untick `Claude Chat Relay` in MO2. With both enabled, the same key opens two windows.
 3. If you added allow rules, change `skyrim-chat` to `skychat` in them.
 4. If you changed the hotkey or `OpenOnConnect`, make the same change in `SkyChat.ini`.
-5. To keep the window's position and text size, go to the SKSE log folder (step 2) and rename `ClaudeChat.window.ini` to `SkyChat.window.ini`.
+5. To keep the window's position and text size, go to the SKSE log folder (section 2 above) and rename `ClaudeChat.window.ini` to `SkyChat.window.ini`.
 6. If you set `CLAUDECHAT_PIPE`, it is now `SKYCHAT_PIPE`.
 
 ## If something's wrong

@@ -2,7 +2,7 @@
 
 A chat window inside Skyrim SE for talking to an AI coding agent you already have open on the same PC. It works with Claude Code today, in the VS Code panel or in a terminal.
 
-You type in the window in the game. The session receives it as a request from the game window, and Claude's replies, its status and its answer buttons come back to the window. You can stay in the game while Claude works.
+You type in the window in the game. The agent's session receives it as a request from the game window, and Claude's replies, its status and its answer buttons come back to the window. You can stay in the game while Claude works.
 
 Setting it up on another PC: see [SETUP.md](SETUP.md).
 
