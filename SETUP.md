@@ -124,7 +124,7 @@ Add the rules to the `permissions` block of `~/.claude/settings.json` (every pro
 }
 ```
 
-- The first three are the link server's tools. Claude Code names a plugin's MCP tools `mcp__plugin_<plugin>_<server>__<tool>`. With the fallback above, use `mcp__link__connect`, `mcp__link__reply` and `mcp__link__disconnect` instead (this form was confirmed in the try-out, when the plugin was named `skyrim-chat`; the fallback names were not tried).
+- The first three are the link server's tools. Claude Code names a plugin's MCP tools `mcp__plugin_<plugin>_<server>__<tool>`. With the fallback above, use `mcp__link__connect`, `mcp__link__reply` and `mcp__link__disconnect` instead (this form was confirmed in the try-out; the fallback names were not tried).
 - The last one is the watch command that `connect` hands the session. The Monitor tool follows the same permission rules as Bash, so a Bash rule covers it. `connect` prints the command as `node "<path>/watch.ts" <pipe name> <token>`, with forward slashes in the path, so write the path that way. This exact rule form has not been tested against a prompt (the try-out ran without allow rules).
 
 Permission prompts for anything else Claude does stay in Claude Code. They are never answered from the game.
@@ -134,7 +134,7 @@ Permission prompts for anything else Claude does stay in Claude Code. They are n
 Build output isn't committed (`dist/` is ignored), so get `SkyChat Relay` one of these ways:
 
 1. **On a PC that shares the instance's `mods` folder with the author's, it's already there.** Nordic Souls PBR development shares it this way. Check that `mods\SkyChat Relay\SKSE\Plugins\SkyChat.dll` exists, with `SkyChat.ini` beside it, and that `SKSE Menu Framework` arrived the same way.
-   - New builds the author installs then reach this PC on their own, so don't build or copy a DLL over a shared one. A mod under a new name, such as `SkyChat Relay` after `SkyChat`, still has to be ticked in MO2 (see "Coming from SkyChat 0.4.0" below).
+   - New builds the author installs then reach this PC on their own, so don't build or copy a DLL over a shared one.
    - `SkyChat.ini` is shared too, so a hotkey change applies on both PCs. Agree a change with the author first.
    - The window's saved position (`SkyChat.window.ini`) is per machine, because it lives in the SKSE log folder, not in `mods`.
 2. **Otherwise the author can send the mod, as a zip or a folder.** Do this with Skyrim closed.
@@ -184,26 +184,6 @@ When you're done, stop the fake game (Ctrl+C), remove `SKYCHAT_PIPE`, and start 
 7. When you're done, run `/skychat:disconnect` in the session, or just close the session or the game.
 
 The README's "Use" section has the full behaviour of the window.
-
-## Coming from SkyChat 0.4.0
-
-The mod's folder was named `SkyChat` in 0.4.0. With Skyrim closed:
-
-1. Install `SkyChat Relay` (section 4 above), then untick or remove `SkyChat` in MO2. Both hold the same files, so with both enabled MO2 loads whichever has priority, which can be the old one.
-2. If you changed `SkyChat.ini`, make the same change in the new mod's copy.
-
-The window's position and text size, the commands and the allow rules stay as they are. If the window's title says only `SkyChat`, the old mod is running.
-
-## Coming from Claude Chat Relay (0.3.3 or older)
-
-SkyChat Relay is the new name of Claude Chat Relay. Update the mod and the Claude Code plugin together: an old one and a new one never find each other, and the session says the game was not found. Do this with Skyrim closed.
-
-1. Update this repo's checkout, and start a new Claude Code conversation. The commands are now `/skychat:connect` and `/skychat:disconnect`.
-2. Install `SkyChat Relay` (section 4 above) and untick `Claude Chat Relay` in MO2. With both enabled, the same key opens two windows.
-3. If you added allow rules, change `skyrim-chat` to `skychat` in them.
-4. If you changed the hotkey or `OpenOnConnect`, make the same change in `SkyChat.ini`.
-5. To keep the window's position and text size, go to the SKSE log folder (section 2 above) and rename `ClaudeChat.window.ini` to `SkyChat.window.ini`.
-6. If you set `CLAUDECHAT_PIPE`, it is now `SKYCHAT_PIPE`.
 
 ## If something's wrong
 
