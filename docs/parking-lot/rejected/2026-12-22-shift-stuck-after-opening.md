@@ -20,3 +20,7 @@ Found by reading the code, not seen in game. The window opens while Shift is sti
 - Leaving with Shift+F10 is not known to be safe: that Shift press is made while typing, so KeyGuard changes its release.
 - One thought is to reset the run handler's held state when typing ends, but that would touch game state from the drawing thread, and be wrong if the player is holding Shift just then.
 - Opening on F10's release instead would bring back the clash with Community Shaders' overlay.
+
+## Resolution
+
+Not a real problem: the user tried Shift+F10 and then moving in the game, with no issues (reported 2026-12-23).
