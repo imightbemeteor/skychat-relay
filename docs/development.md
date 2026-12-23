@@ -140,7 +140,7 @@ Whoever gets the DLL must also be able to get the source it was built from. The 
    git push origin v<version>
    ```
 
-3. The workflow builds the DLL, runs its unit tests, and puts the zip on a draft release. It fails if the tag is not the project's version. The release's text comes from [`release-notes.md`](../.github/release-notes.md).
+3. The workflow builds the DLL, runs its unit tests, and puts the zip on a draft release. That can take 45 minutes or more, because vcpkg compiles every library each time. It fails if the tag is not the project's version. The release's text comes from [`release-notes.md`](../.github/release-notes.md).
 4. Install that zip, try it in the game, and publish the draft. Nobody else sees the release until then.
 
 To get a zip without a release, run the workflow by hand from the repo's Actions tab. The zip is an artifact of the run.
