@@ -37,7 +37,7 @@
     {
       "id": 5,
       "subject": "Task 5: Merge, and rename the GitHub repo",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         4
       ],
@@ -46,12 +46,12 @@
     {
       "id": 6,
       "subject": "Task 6: Rename the local folder (optional, done by the user)",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         5
       ],
       "description": "**Goal:** The checkout is `C:\\repos\\imightbemeteor\\skychat-relay`, with its Claude Code history and memory kept.\r\n\r\n**Files:**\r\n- Modify: `%APPDATA%\\Code\\User\\settings.json` (`CLAUDE_CODE_PLUGIN_DIRS`)\r\n\r\n**Acceptance Criteria:**\r\n- [ ] A new conversation in the renamed folder offers `/skychat:connect` and still has the project's memory.\r\n\r\n**Verify:** `/mcp` in a new conversation → `plugin:skychat:link` is connected\r\n\r\n**Steps:**\r\n\r\n- [ ] **Step 1: Hand the user these commands.** A session cannot rename the folder it runs in. The user closes VS Code and every Claude Code session, then runs this in PowerShell:\r\n\r\n```powershell\r\nRename-Item C:\\repos\\imightbemeteor\\ingame-claude-chat skychat-relay\r\nRename-Item \"$HOME\\.claude\\projects\\c--repos-imightbemeteor-ingame-claude-chat\" c--repos-imightbemeteor-skychat-relay\r\nRemove-Item -Recurse -Force C:\\repos\\imightbemeteor\\skychat-relay\\plugin\\build, C:\\repos\\imightbemeteor\\skychat-relay\\plugin\\vcpkg_installed\r\n```\r\n\r\nThe second line keeps the conversations and memory, which Claude Code stores by folder path. Run it before opening the new folder, or Claude Code makes a new history folder first. The third deletes build output: CMake refuses a build folder that has moved, and the libraries in `vcpkg_installed` carry the old folder's name into the DLL. The next build is long.\r\n\r\n- [ ] **Step 2: Update the plugin's path.** In VS Code's user `settings.json`, change `ingame-claude-chat` to `skychat-relay` in the value of `CLAUDE_CODE_PLUGIN_DIRS`, then open the renamed folder and start a new conversation.\n\n```json:metadata\n{\"files\":[\"%APPDATA%\\\\Code\\\\User\\\\settings.json\",\"CLAUDE_CODE_PLUGIN_DIRS\"],\"verifyCommand\":\"/mcp\",\"acceptanceCriteria\":[\"A new conversation in the renamed folder offers `/skychat:connect` and still has the project's memory.\"],\"modelTier\":\"mechanical\"}\n```"
     }
   ],
-  "lastUpdated": "2026-12-23T05:07:15.325Z"
+  "lastUpdated": "2026-12-23T05:20:44.953Z"
 }
