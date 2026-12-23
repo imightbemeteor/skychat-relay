@@ -4,7 +4,8 @@
 
 | What you see | What to do |
 | --- | --- |
-| `/skychat:connect` is missing | Start a new Claude Code session: one that was open before the install does not have the plugin. If it is still missing, run `claude plugin list` and look for `skychat@skychat-relay`, enabled. If it is not there, install it again as the [README](../README.md) says. In a session, `/mcp` should list `plugin:skychat:link` as connected. |
+| `/skychat:connect` is missing | Start a new Claude Code session: one that was open before the install does not have the plugin. If it is still missing, run `claude plugin list` and look for `skychat@skychat-relay`, enabled. In the VS Code panel, type `/plugins` and look for `skychat` on the **Plugins** tab. If it is not there, install it again as the [README](../README.md) says. |
+| `/skychat:connect` is there, but `/mcp` does not list `plugin:skychat:link` as connected | The link server did not start. Check that `node --version` is 22.18 or newer. If not, install [Node.js](https://nodejs.org/), restart VS Code or the terminal so that it finds it, and start a new session. |
 | Claude Code asks for permission | Answer in Claude Code. The first connect asks for the plugin's tools and for the watcher, and you can choose not to be asked again. The watcher's prompt may come back after an update. |
 | No window on Shift+F10 | Look in `skse64.log` for `SkyChat.dll`. If it is not there, the game did not load the mod: check that it is enabled. Then look in `SkyChat.log`. `SKSE Menu Framework not found` means it is missing, and `lacks export(s)` means it is too old. |
 | The window does not open when a session connects | On the main menu, on a loading screen or while a text box is in use, you get a notice on the screen instead. Press Shift+F10. If there is no notice either, check in Claude Code that the connect worked. |
@@ -34,7 +35,11 @@ With no status showing, a connected session is ready.
 
 ## Updating
 
-1. Run `claude plugin update skychat@skychat-relay`, then start a new session. Claude Code does not update plugins from other marketplaces by itself unless you turn that on.
+1. Update the plugin, then start a new session:
+   - In a terminal, run `claude plugin update skychat@skychat-relay`.
+   - In the VS Code panel, type `/plugins` and refresh `skychat-relay` on the **Marketplaces** tab. Then uninstall `skychat` on the **Plugins** tab and install it again.
+
+   Claude Code does not update plugins from other marketplaces by itself unless you turn that on.
 2. Close Skyrim and install the matching zip over the mod. This resets `SkyChat.ini`, so note a changed hotkey first.
 
 ## Logs
