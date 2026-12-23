@@ -37,7 +37,7 @@ if (-not $Root) { $Root = Split-Path -Parent $PSScriptRoot }
 # Each pattern must match exactly once in its file. <v> is the version.
 $number = '(?<v>\d+\.\d+\.\d+)'
 $places = @(
-  @('README.md', "SkyChat-$number\.zip"),
+  @('README.md', "SkyChat Relay-$number\.zip"),
   @('claude-plugin\.claude-plugin\plugin.json', "(?m)^  `"version`": `"$number`""),
   @('claude-plugin\server\package.json', "(?m)^  `"version`": `"$number`""),
   @('claude-plugin\server\package-lock.json', "(?m)^  `"version`": `"$number`""),

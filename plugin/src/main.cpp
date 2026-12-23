@@ -82,8 +82,8 @@ namespace
     auto* model = new ChatModel{ &NowMs };
     auto* link = new Link{};
 
-    // The window first: if the pipe then cannot be served, a window that says "no session
-    // connected" is still right; a pipe feeding a model nobody can see is not. The window touches
+    // The window first: if the pipe then cannot be served, a window that says "Disconnected"
+    // is still right; a pipe feeding a model nobody can see is not. The window touches
     // the link only while open, and the hotkey that opens it comes at kInputLoaded, after this.
     if (!Window::Install(*model, *link, g_hotkey)) {
       return;

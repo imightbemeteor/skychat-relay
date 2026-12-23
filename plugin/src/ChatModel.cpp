@@ -49,7 +49,10 @@ namespace SkyChat
   Outgoing ChatModel::AddUserLocked(std::string_view text, int64_t now, bool choice)
   {
     const int id = _nextId++;
-    AppendLocked({ { EntryKind::User, id, Truncate(text), Delivery::Sending, now }, std::string{ text }, choice });
+    // With no session connected nothing will acknowledge it, so say so at once. A session that was only silent
+    // still gets it, and its ack marks it sent.
+    const auto delivery = ConnectedLocked(now) ? Delivery::Sending : Delivery::NotDelivered;
+    AppendLocked({ { EntryKind::User, id, Truncate(text), delivery, now }, std::string{ text }, choice });
     return { id, std::string{ text }, now, choice };
   }
 
@@ -196,7 +199,10 @@ namespace SkyChat
     for (const auto& s : _history) {
       view.entries.push_back(s.entry);
     }
-    view.status = ConnectedLocked(now) ? _status : "no session connected";
+    view.connected = ConnectedLocked(now);
+    if (view.connected) {
+      view.status = _status;
+    }
     return view;
   }
 }

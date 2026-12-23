@@ -73,14 +73,15 @@ namespace SkyChat
     void Post(const PostArgs& args);
     void SetWindowOpen(bool open); // opening clears unread
     bool TakeUnreadNotice();       // true once per reply that arrived while closed (counted)
-    // The allowed connection is gone: 'no session connected' at once, and typed messages are
-    // treated as when the session is silent, until the next post.
+    // The allowed connection is gone: not connected at once, as when the session is silent, until
+    // the next post. A message sent meanwhile is NotDelivered from the start.
     void Disconnected();
 
     struct View
     {
       std::vector<Entry> entries;
-      std::string status;
+      std::string status; // the session's status; empty while not connected
+      bool connected = false;
     };
     View Snapshot(); // also applies the 15 s and 10 s timeouts
 

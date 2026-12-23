@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(SkyChat VERSION 0.4.0 LANGUAGES CXX)
+project(SkyChat VERSION 0.4.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -42,6 +42,7 @@ add_library(skychat_core STATIC
     src/Markdown.cpp
     src/Placement.cpp
     src/SoftWrap.cpp
+    src/Title.cpp
     src/Version.cpp
     src/Working.cpp)
 target_include_directories(skychat_core PUBLIC src)
@@ -97,6 +98,7 @@ add_executable(skychat_tests
     test/Markdown.test.cpp
     test/Placement.test.cpp
     test/SoftWrap.test.cpp
+    test/Title.test.cpp
     test/Version.test.cpp
     test/Working.test.cpp)
 target_link_libraries(skychat_tests PRIVATE skychat_core nlohmann_json::nlohmann_json Catch2::Catch2WithMain)

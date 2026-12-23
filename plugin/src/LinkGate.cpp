@@ -81,6 +81,15 @@ namespace SkyChat
     return std::nullopt;
   }
 
+  std::optional<std::string> LinkGate::AllowedName() const
+  {
+    const std::lock_guard lock{ _mutex };
+    if (_allowed) {
+      return _allowed->name;
+    }
+    return std::nullopt;
+  }
+
   std::optional<LinkGate::Request> LinkGate::Pending() const
   {
     const std::lock_guard lock{ _mutex };
