@@ -124,7 +124,7 @@ Add the rules to the `permissions` block of `~/.claude/settings.json` (every pro
 }
 ```
 
-- The first three are the link server's tools. Claude Code names a plugin's MCP tools `mcp__plugin_<plugin>_<server>__<tool>`. With the fallback above, use `mcp__link__connect`, `mcp__link__reply` and `mcp__link__disconnect` instead (the plugin names were confirmed in the try-out; the fallback names were not tried).
+- The first three are the link server's tools. Claude Code names a plugin's MCP tools `mcp__plugin_<plugin>_<server>__<tool>`. With the fallback above, use `mcp__link__connect`, `mcp__link__reply` and `mcp__link__disconnect` instead (this form was confirmed in the try-out, when the plugin was named `skyrim-chat`; the fallback names were not tried).
 - The last one is the watch command that `connect` hands the session. The Monitor tool follows the same permission rules as Bash, so a Bash rule covers it. `connect` prints the command as `node "<path>/watch.ts" <pipe name> <token>`, with forward slashes in the path, so write the path that way. This exact rule form has not been tested against a prompt (the try-out ran without allow rules).
 
 Permission prompts for anything else Claude does stay in Claude Code. They are never answered from the game.
@@ -184,6 +184,17 @@ When you're done, stop the fake game (Ctrl+C), remove `SKYCHAT_PIPE`, and start 
 7. When you're done, run `/skychat:disconnect` in the session, or just close the session or the game.
 
 The README's "Use" section has the full behaviour of the window.
+
+## Coming from Claude Chat Relay (0.3.3 or older)
+
+SkyChat is the new name of Claude Chat Relay. Update the mod and the Claude Code plugin together: an old one and a new one never find each other, and the session says the game was not found. Do this with Skyrim closed.
+
+1. Install `SkyChat` (step 4) and untick `Claude Chat Relay` in MO2. With both enabled, the same key opens two windows.
+2. Update this repo's checkout, and start a new Claude Code conversation. The commands are now `/skychat:connect` and `/skychat:disconnect`.
+3. If you added allow rules, change `skyrim-chat` to `skychat` in them.
+4. If you changed the hotkey or `OpenOnConnect`, make the same change in `SkyChat.ini`.
+5. To keep the window's position and text size, go to the SKSE log folder (step 2) and rename `ClaudeChat.window.ini` to `SkyChat.window.ini`.
+6. If you set `CLAUDECHAT_PIPE`, it is now `SKYCHAT_PIPE`.
 
 ## If something's wrong
 

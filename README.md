@@ -1,6 +1,6 @@
-# skychat-skyrim
+# SkyChat
 
-A chat window inside Skyrim SE for talking to a Claude Code session you already have open, in the VS Code panel or in a terminal.
+A chat window inside Skyrim SE for talking to an AI coding agent you already have open on the same PC. It works with Claude Code today, in the VS Code panel or in a terminal.
 
 You type in the window in the game. The session receives it as a request from the game window, and Claude's replies, its status and its answer buttons come back to the window. You can stay in the game while Claude works.
 
@@ -92,7 +92,7 @@ Only one session is connected at a time. If another session connects while one i
 
 To disconnect, run `/skychat:disconnect`. The session stops the watcher and closes the connection, and the window shows `no session connected` at once. Closing the session does the same. When the game closes, or crashes, the watcher reports it and the session stops watching.
 
-Every session must be allowed in the window; no setting turns that off. The window opening by itself allows nothing. A `ConfirmConnection` line left in an older `SkyChat.ini` is ignored.
+Every session must be allowed in the window; no setting turns that off. The window opening by itself allows nothing.
 
 ### What the session does with a game message
 
@@ -207,6 +207,8 @@ To change the hotkey, edit `SKSE/Plugins/SkyChat.ini` and restart the game. `Key
 To keep the window from opening when a session asks to connect, set `OpenOnConnect = false` under `[Window]` in the same file and restart the game. You then get the HUD notice instead. An older file without the setting counts as `true`.
 
 ### Tested
+
+Entries from before 0.4.0 use the old names: Claude Chat Relay, ClaudeChat and skyrim-chat.
 
 - 2026-12-22, in the game (CSVO, 1.6.1170, SKSE Menu Framework 3.13, no Wheeler and no devbench): sending always stays in typing, a session always waits for Allow, and the session checks that Skyrim serves the pipe. Passed: the banner appeared and Allow connected the session; the box kept focus after sending with Enter and after clicking an answer button; Escape went to watching and the title bar's X closed the window; a new session, running the owner check, connected to the real game and replaced the first, which was told so. This is also the first run on SKSE Menu Framework 3.13. Not checked: focus after the send button and after Resend, the hint's text, an old `ClaudeChat.ini` with a `ConfirmConnection` line, `ClaudeChat.log` for the check's extra connection, and a `not-the-game` refusal against anything but the automated test's pipe.
 - 2026-12-21, in the game, later the same day (NS3 PBR, 1.6.1170, Wheeler enabled, its wheel on G): the key guard and the `Keep typing` box. Passed: typing a message with a "g" no longer opens Wheeler, and the letter reaches the box; with the wheel opened first and the chat focused afterwards, an answer button can be clicked; with `Keep typing` ticked, sending keeps the box focused and Escape goes to watching without opening the game's pause menu; unticked, sending goes to watching and Escape closes, as before. G opens and closes Wheeler as usual once typing has ended (confirmed afterwards). Not confirmed: scrolling the history with the wheel open, the title bar's new text, the tick being remembered after a restart, and the user's messages and answer buttons going see-through while watching (changed after this check). Known limit: a wheel that is already open stays on screen while typing, and G does not close it until typing ends.
