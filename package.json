@@ -1,5 +1,5 @@
 {
-  "name": "skychat-skyrim-dev",
+  "name": "skychat-relay-dev",
   "private": true,
   "description": "Development tools for the TypeScript in this repo. Not needed to use the mod.",
   "type": "module",

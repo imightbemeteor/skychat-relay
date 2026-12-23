@@ -20,7 +20,7 @@
 - Commits end with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.
 
 **User decisions (already made):**
-- "i think the skill could shortened to "skychat"", then agreed to SkyChat for everything, with the repo as `skychat-skyrim`.
+- "i think the skill could shortened to "skychat"", then agreed to SkyChat for everything. The repo was first to be `skychat-skyrim`; the user chose `skychat-relay` during the in-game test.
 - Claude stays the first and only agent for now. Agent profiles are parked.
 
 ## Review Focus
@@ -77,7 +77,7 @@ cd -
 In Git Bash, from the repo's root. The order matters, and `-b` keeps the line endings. These commands were tried on a clone.
 
 ```bash
-R='s/Claude Chat Relay/SkyChat/g; s/Claude Chat/SkyChat/g; s/ClaudeChat/SkyChat/g; s/CLAUDECHAT/SKYCHAT/g; s/claudechat/skychat/g; s/skyrim-chat/skychat/g; s/ingame-claude-chat/skychat-skyrim/g'
+R='s/Claude Chat Relay/SkyChat/g; s/Claude Chat/SkyChat/g; s/ClaudeChat/SkyChat/g; s/CLAUDECHAT/SKYCHAT/g; s/claudechat/skychat/g; s/skyrim-chat/skychat/g; s/ingame-claude-chat/skychat-relay/g'
 git grep -lzIiE 'claude ?chat|skyrim-chat|ingame-claude' -- . ':!docs' ':!README.md' | xargs -0 sed -b -i "$R"
 sed -b -i "/^### Tested/,\$!{ $R }" README.md
 ```
@@ -203,7 +203,7 @@ In the "Allow rules" notes, change "the plugin names were confirmed in the try-o
 
 ### Task 5: Merge, and rename the GitHub repo
 
-**Goal:** `main` has the rename, and the repo is `imightbemeteor/skychat-skyrim`.
+**Goal:** `main` has the rename, and the repo is `imightbemeteor/skychat-relay`.
 
 **Files:** none
 
@@ -212,18 +212,18 @@ In the "Allow rules" notes, change "the plugin names were confirmed in the try-o
 - [ ] `git ls-remote origin` works with the new address.
 - [ ] The repo is still private.
 
-**Verify:** `GH_TOKEN=$(gh auth token -u imightbemeteor) gh repo view imightbemeteor/skychat-skyrim --json nameWithOwner,visibility,description` → the new name, `PRIVATE`, the new description
+**Verify:** `GH_TOKEN=$(gh auth token -u imightbemeteor) gh repo view imightbemeteor/skychat-relay --json nameWithOwner,visibility,description` → the new name, `PRIVATE`, the new description
 
 **Steps:**
 
 - [ ] **Step 1: Open the pull request.** Commit this plan's `.tasks.json` first, or the switch to `main` in Step 2 fails. Push the branch and open the pull request for the user to merge. Run each `gh` command as the repo's owner, with `GH_TOKEN=$(gh auth token -u imightbemeteor)`.
-- [ ] **Step 2: Rename, after the merge and with the user's go-ahead.** `skychat-skyrim` was free on 2026-12-22.
+- [ ] **Step 2: Rename, after the merge and with the user's go-ahead.** `skychat-relay` was free on 2026-12-22.
 
 ```bash
 export GH_TOKEN=$(gh auth token -u imightbemeteor)
-gh repo rename skychat-skyrim --repo imightbemeteor/ingame-claude-chat --yes
-gh repo edit imightbemeteor/skychat-skyrim --description "In-game AI agent chat window for Skyrim SE. Works with Claude Code."
-git remote set-url origin https://github.com/imightbemeteor/skychat-skyrim.git
+gh repo rename skychat-relay --repo imightbemeteor/ingame-claude-chat --yes
+gh repo edit imightbemeteor/skychat-relay --description "In-game AI agent chat window for Skyrim SE. Works with Claude Code." --add-topic skyrim
+git remote set-url origin https://github.com/imightbemeteor/skychat-relay.git
 git switch main && git pull
 ```
 
@@ -233,7 +233,7 @@ GitHub redirects the old address, so other checkouts keep working until their re
 
 ### Task 6: Rename the local folder (optional, done by the user)
 
-**Goal:** The checkout is `C:\repos\imightbemeteor\skychat-skyrim`, with its Claude Code history and memory kept.
+**Goal:** The checkout is `C:\repos\imightbemeteor\skychat-relay`, with its Claude Code history and memory kept.
 
 **Files:**
 - Modify: `%APPDATA%\Code\User\settings.json` (`CLAUDE_CODE_PLUGIN_DIRS`)
@@ -248,11 +248,11 @@ GitHub redirects the old address, so other checkouts keep working until their re
 - [ ] **Step 1: Hand the user these commands.** A session cannot rename the folder it runs in. The user closes VS Code and every Claude Code session, then runs this in PowerShell:
 
 ```powershell
-Rename-Item C:\repos\imightbemeteor\ingame-claude-chat skychat-skyrim
-Rename-Item "$HOME\.claude\projects\c--repos-imightbemeteor-ingame-claude-chat" c--repos-imightbemeteor-skychat-skyrim
-Remove-Item -Recurse -Force C:\repos\imightbemeteor\skychat-skyrim\plugin\build, C:\repos\imightbemeteor\skychat-skyrim\plugin\vcpkg_installed
+Rename-Item C:\repos\imightbemeteor\ingame-claude-chat skychat-relay
+Rename-Item "$HOME\.claude\projects\c--repos-imightbemeteor-ingame-claude-chat" c--repos-imightbemeteor-skychat-relay
+Remove-Item -Recurse -Force C:\repos\imightbemeteor\skychat-relay\plugin\build, C:\repos\imightbemeteor\skychat-relay\plugin\vcpkg_installed
 ```
 
 The second line keeps the conversations and memory, which Claude Code stores by folder path. Run it before opening the new folder, or Claude Code makes a new history folder first. The third deletes build output: CMake refuses a build folder that has moved, and the libraries in `vcpkg_installed` carry the old folder's name into the DLL. The next build is long.
 
-- [ ] **Step 2: Update the plugin's path.** In VS Code's user `settings.json`, change `ingame-claude-chat` to `skychat-skyrim` in the value of `CLAUDE_CODE_PLUGIN_DIRS`, then open the renamed folder and start a new conversation.
+- [ ] **Step 2: Update the plugin's path.** In VS Code's user `settings.json`, change `ingame-claude-chat` to `skychat-relay` in the value of `CLAUDE_CODE_PLUGIN_DIRS`, then open the renamed folder and start a new conversation.

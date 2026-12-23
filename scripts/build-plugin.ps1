@@ -10,7 +10,7 @@
 
     Keep the checkout path short: a long checkout path breaks the CommonLibSSE
     build. If yours is long, clone into a short folder or map one with `subst`,
-    e.g. `subst X: C:\long\path\skychat-skyrim`, and build from X:.
+    e.g. `subst X: C:\long\path\skychat-relay`, and build from X:.
 .PARAMETER Test
     Also builds the Catch2 test executable and runs ctest.
 .PARAMETER Analyze

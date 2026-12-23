@@ -10,7 +10,7 @@ The project should have its lasting name before it is published. The name should
 
 | What | Old | New |
 |---|---|---|
-| GitHub repo | `ingame-claude-chat` | `skychat-skyrim` |
+| GitHub repo | `ingame-claude-chat` | `skychat-relay` |
 | Mod (folder, zip, window title, `Docs` folder) | Claude Chat Relay | SkyChat |
 | Mod title on a mod site | none yet | SkyChat - In-Game AI Agent Chat |
 | Claude Code plugin | `skyrim-chat` | `skychat` |
@@ -20,7 +20,7 @@ The project should have its lasting name before it is published. The name should
 | Pipes | `ClaudeChat.v1`, `.fake`, `.test.*`, `.watch.*` | `SkyChat.*` |
 | Environment variable | `CLAUDECHAT_PIPE` | `SKYCHAT_PIPE` |
 | Code (namespace, CMake targets and options) | `ClaudeChat`, `claudechat_*`, `CLAUDECHAT_*` | `SkyChat`, `skychat_*`, `SKYCHAT_*` |
-| npm packages | `ingame-claude-chat-dev`, `skyrim-chat-link` | `skychat-skyrim-dev`, `skychat-link` |
+| npm packages | `ingame-claude-chat-dev`, `skyrim-chat-link` | `skychat-relay-dev`, `skychat-link` |
 
 ## What does not change
 
