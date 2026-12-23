@@ -11,21 +11,21 @@ Talk to Claude Code from a chat window inside Skyrim. You type in the game, Clau
 
 ## Set up
 
-**1. Install the mod.** Download the zip from [Releases](https://github.com/imightbemeteor/skychat-relay/releases/latest), install it with your mod manager and enable it.
+**1. Install the mod.** Download the **SkyChat Relay** zip, not "Source code", from [Releases](https://github.com/imightbemeteor/skychat-relay/releases/latest), install it with your mod manager and enable it.
 
 **2. Set up Claude Code.** Paste this into Claude Code:
 
 ```text
-Read https://raw.githubusercontent.com/imightbemeteor/skychat-relay/main/SETUP.md and set up SkyChat for me.
+Download https://raw.githubusercontent.com/imightbemeteor/skychat-relay/main/SETUP.md with curl, read all of it, and set up SkyChat for me.
 ```
 
-Or run the command yourself:
+Or, if you have the `claude` command, run this in a terminal:
 
 ```text
 claude plugin install skychat --marketplace imightbemeteor/skychat-relay
 ```
 
-**3. Connect.** Load a save in Skyrim. Start a **new** Claude Code session and run `/skychat:connect`. Click **Allow** in the game, answer any permission prompts in Claude Code, and say hello.
+**3. Connect.** Load a save in Skyrim. Start a **new** Claude Code session and run `/skychat:connect`. Answer the permission prompts in Claude Code, then click **Allow** in the game. Claude Code may ask once more. Then say hello in the game.
 
 ## How it works
 

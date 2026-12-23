@@ -12,7 +12,7 @@ Do not edit permission settings, change anything in the game's or mod manager's 
 | `git --version` | any (Git for Windows) |
 | `claude --version` | 2.1.292 or newer |
 
-If Node or Git is missing or too old, tell the user what to install and stop. If `claude` is too old, ask the user to run `claude update`, then go on. If only `claude` is not found, go on: use the second way in step 2.
+If Node or Git is missing or too old, tell the user what to install, then to close and reopen VS Code or the terminal and paste the prompt again. Stop there. If `claude` is too old, ask the user to run `claude update` (or `winget upgrade Anthropic.ClaudeCode`, if WinGet installed it), and check the version again before going on. If only `claude` is not found, go on: use the second way in step 2.
 
 ## 2. Install the plugin
 
@@ -32,10 +32,10 @@ If there is no `claude` command, as can happen with only the VS Code extension, 
 
 ## 4. Tell the user what is left
 
-1. Install and enable the mod, if they have not: https://github.com/imightbemeteor/skychat-relay/releases/latest. It needs SKSE, Address Library and SKSE Menu Framework 3.
+1. Install and enable the mod, if they have not: download the **SkyChat Relay** zip, not "Source code", from https://github.com/imightbemeteor/skychat-relay/releases/latest. It needs SKSE, Address Library and SKSE Menu Framework 3.
 2. Start Skyrim and load a save.
 3. Start a **new** Claude Code session. This one does not have the plugin yet.
-4. Run `/skychat:connect` there, and click **Allow** in the game.
-5. Answer the permission prompts in Claude Code. Choosing not to be asked again saves leaving the game later.
+4. Run `/skychat:connect` there, and answer the permission prompts in Claude Code. Choosing not to be asked again saves leaving the game later.
+5. Click **Allow** in the game, then answer one more prompt in Claude Code if there is one.
 
 If something goes wrong: https://github.com/imightbemeteor/skychat-relay/blob/main/docs/troubleshooting.md
