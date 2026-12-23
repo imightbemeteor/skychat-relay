@@ -131,7 +131,7 @@ While a session is connected, the window shows its status as a banner above the 
 | `ready` | A session is connected, allowed and watching, and nothing is pending. | hidden |
 | `Claude is working` | A message was handed to the session and no reply has come since, or only progress replies (`done: false`). | hidden (the working line shows it) |
 | `no reply yet; check Claude Code` | Claude has been working for 5 minutes with no reply. It may be waiting for an approval in Claude Code. | shown |
-| `session is not listening` | The session is connected and allowed, but no watcher has been attached for 10 seconds: a monitor ended and has not been started again yet. Messages you send meanwhile are held by the session and handed over when a watcher attaches; none is dropped for age. | shown |
+| `session is not listening` | The session is connected and allowed, but no watcher has been attached for 10 seconds: a monitor ended and has not been started again yet. Messages you send meanwhile are held by the session and handed over when a watcher attaches; none is dropped for age. Disconnecting, from either side, drops the ones still held, though the window goes on saying "sent to session". | shown |
 
 Each message you send also shows its own state: "sending", then "sent to session" once the session's link server has it. If there is no acknowledgement within 15 seconds, or no session is connected when you send it, it shows "not delivered", and you can resend it. The game keeps no queue: a message sent while no session is allowed is not kept for later.
 

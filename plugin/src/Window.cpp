@@ -351,14 +351,15 @@ namespace SkyChat::Window
     // hides the window, on its key-up, and only if it went down while typing (HotkeyHold.h says
     // why). Opening and the switch to typing are on key-down, seen by the sink, and the typing
     // window then keeps the key-up. A command that leaves waits for the key-up of what sent it
-    // (Enter, or the gamepad's button) in the same way, so that the game does not see that key.
+    // (Enter, or on a gamepad ImGui's two sending buttons, A and Y) in the same way, so that the
+    // game does not see that key.
     std::optional<ModeEvent> LeaveKeyPressed()
     {
       if (im::IsKeyPressed(im::ImGuiKey_Escape, false)) {
         return ModeEvent::Escape;
       }
       if (g_commandLeave && !im::IsKeyDown(im::ImGuiKey_Enter) && !im::IsKeyDown(im::ImGuiKey_KeypadEnter) &&
-          !im::IsKeyDown(im::ImGuiKey_GamepadFaceDown)) {
+          !im::IsKeyDown(im::ImGuiKey_GamepadFaceDown) && !im::IsKeyDown(im::ImGuiKey_GamepadFaceUp)) {
         return std::exchange(g_commandLeave, std::nullopt);
       }
       if (g_hotkeyKey == im::ImGuiKey_None) {

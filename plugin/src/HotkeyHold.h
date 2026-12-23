@@ -17,7 +17,9 @@ namespace SkyChat
 
     // Call once a frame while typing. down: the key is physically down now. pressed and released:
     // what ImGui reports for this frame (pressed only with the modifier held). Returns true when
-    // the hotkey leaves typing.
+    // the hotkey leaves typing. A quick tap that opened the window can be up before ImGui reports
+    // it, and then looks like a new one: the caller must ignore a leave right after the opening
+    // (Window.cpp's TakeToggleSlot, 300 ms).
     bool Step(bool down, bool pressed, bool released) noexcept;
 
   private:

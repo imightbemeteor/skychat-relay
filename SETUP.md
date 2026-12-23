@@ -198,7 +198,7 @@ The plugin's log is `SkyChat.log` in the SKSE log folder (step 2), next to `skse
 | The session says `not-the-game` | The session could not confirm that Skyrim serves the pipe, so it sent nothing and stopped. The message names the program that holds the pipe, or says why the check failed. If another program holds it, close that program, restart the game and connect again. |
 | The window does not open, and there is no HUD notice | Check that the session's connect call succeeded. |
 | The title says `Disconnected`, or a message is `not delivered` at once | No session is allowed, or it has posted nothing for 10 seconds. Connect from the session, and Allow it in the window. |
-| Status `session is not listening` | The session is connected, but its watcher stopped. Ask it to start watching again. Messages you sent meanwhile are kept and answered then. |
+| Status `session is not listening` | The session is connected, but its watcher stopped. Ask it to start watching again. Messages you sent meanwhile are kept and answered then, unless you disconnect first: that drops them. |
 | Status `no reply yet; check Claude Code` | Claude has worked for 5 minutes with no reply. It is often waiting for a permission answer in Claude Code. Answer it there. |
 | The window opens in an odd place or size | Its position and size are saved per machine in `SkyChat.window.ini`, next to `SkyChat.log`. Delete that file (with the game closed) to centre it again. |
 | The chat's text is too small or too large | While typing, press **Ctrl+Up** or **Ctrl+Down**. The size is saved per machine in `SkyChat.window.ini`. |

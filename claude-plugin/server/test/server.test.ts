@@ -309,6 +309,29 @@ test('disconnect sends bye and ends the watcher', () =>
     await until(() => game.connections() === 0);
   }));
 
+test('/disconnect in the game reaches watch and ends it, reply then fails, and a later connect works', () =>
+  withServer(async ({ client, game, watchers }) => {
+    const connectAndAllow = async () => {
+      const w = startWatch(commandOf((await call(client, 'connect')).text), watchers);
+      await until(() => w.events.some((e) => e.event === 'waiting'));
+      game.allow();
+      await until(() => w.events.some((e) => e.event === 'allowed'));
+      return w;
+    };
+    const w = await connectAndAllow();
+    assert.equal(game.disconnect(), true);
+    assert.equal(await w.exited, 0);
+    assert.deepEqual(w.events.at(-1), { event: 'disconnected' });
+    const r = await call(client, 'reply', { text: 'x' });
+    assert.equal(r.isError, true);
+    assert.match(r.text, /disconnected by the player in the game/);
+    await until(() => game.connections() === 0);
+
+    const again = await connectAndAllow();
+    game.emit('back');
+    await until(() => again.events.some((e) => e.event === 'message' && e.text === 'back'));
+  }));
+
 test('the server exits and leaves the game when its stdin closes after connect', async () => {
   const game = await startFakeGame({});
   const child = spawn(process.execPath, ['src/index.ts'], {

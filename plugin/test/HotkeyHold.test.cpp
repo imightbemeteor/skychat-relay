@@ -40,6 +40,15 @@ TEST_CASE("the opening press is over before ImGui reports its key-up")
   CHECK_FALSE(hold.Step(false, false, true));
 }
 
+TEST_CASE("an opening tap that ImGui reports only after the key is up counts, so the caller needs its time limit")
+{
+  HotkeyHold hold;
+  hold.Entered();
+  CHECK_FALSE(hold.Step(false, false, false)); // up already
+  CHECK_FALSE(hold.Step(false, true, false));  // the tap, late
+  CHECK(hold.Step(false, false, true));        // TakeToggleSlot in Window.cpp drops this one
+}
+
 TEST_CASE("a key-up without a press while typing does nothing")
 {
   HotkeyHold hold;
