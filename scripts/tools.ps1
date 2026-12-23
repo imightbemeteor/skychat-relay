@@ -40,7 +40,7 @@ function Import-ScriptAnalyzer {
   $sha256 = '14E634C828EB98EFB9F40B2918BA90F139ED5ECCDF663A2A747736D996995D60'
   $dir = Join-Path $toolsRepo ".tools\PSScriptAnalyzer\$version"
   $manifest = Join-Path $dir 'PSScriptAnalyzer.psd1'
-  $lock = New-Object Threading.Mutex($false, 'ClaudeChat.PSScriptAnalyzer')
+  $lock = New-Object Threading.Mutex($false, 'SkyChat.PSScriptAnalyzer')
   $null = $lock.WaitOne()
   try {
     if (-not (Test-Path -LiteralPath $manifest)) {

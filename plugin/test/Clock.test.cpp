@@ -2,7 +2,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-using namespace ClaudeChat;
+using namespace SkyChat;
 
 TEST_CASE("FormatClock gives 12-hour labels")
 {

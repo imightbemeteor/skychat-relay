@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cstdio>
 
-namespace ClaudeChat
+namespace SkyChat
 {
   namespace
   {
@@ -99,7 +99,7 @@ namespace ClaudeChat
   {
     char buffer[256];
     std::snprintf(buffer, sizeof buffer,
-        "; Written by ClaudeChat: where the chat window was last left, and its text size in percent (50 to 200).\n"
+        "; Written by SkyChat: where the chat window was last left, and its text size in percent (50 to 200).\n"
         "; Delete it to recentre the window and reset the size.\n"
         "[Window]\nX = %.0f\nY = %.0f\nWidth = %.0f\nHeight = %.0f\nFontPercent = %d\n",
         placement.x, placement.y, placement.width, placement.height, placement.fontPercent);

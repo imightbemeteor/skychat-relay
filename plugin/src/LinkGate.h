@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace ClaudeChat
+namespace SkyChat
 {
   // Decides which pipe connection is the allowed one. Game-free; the pipe server sends the effects.
   // Every public method locks one mutex.

@@ -4,8 +4,8 @@
 
 #include <nlohmann/json.hpp>
 
-using namespace ClaudeChat;
-using namespace ClaudeChat::LinkProtocol;
+using namespace SkyChat;
+using namespace SkyChat::LinkProtocol;
 
 namespace
 {

@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <limits>
 
-namespace ClaudeChat
+namespace SkyChat
 {
   using detail::Json;
 

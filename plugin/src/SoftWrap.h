@@ -8,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-namespace ClaudeChat
+namespace SkyChat
 {
   // Word wrap for the prompt box. ImGui 1.90.8's multi-line input box cannot wrap, so the window
   // re-flows the draft itself: at the last space before the box's width it puts a "soft" line

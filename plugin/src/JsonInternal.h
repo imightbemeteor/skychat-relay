@@ -8,7 +8,7 @@
 #include <nlohmann/json.hpp>
 
 // Core-internal: pulls in nlohmann_json, which only the core's own sources can see.
-namespace ClaudeChat::detail
+namespace SkyChat::detail
 {
   using Json = nlohmann::ordered_json;
 

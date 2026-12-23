@@ -8,7 +8,7 @@
 
 #include "Markdown.h"
 
-namespace ClaudeChat
+namespace SkyChat
 {
   // A piece of spans[span] on one line. x is the offset from the line start.
   struct Run

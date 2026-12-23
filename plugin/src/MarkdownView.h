@@ -9,7 +9,7 @@
 
 #include "Markdown.h"
 
-namespace ClaudeChat
+namespace SkyChat
 {
   // Per-block lines from WrapSpans, sizes and the total height; valid for one width.
   struct DocLayout;

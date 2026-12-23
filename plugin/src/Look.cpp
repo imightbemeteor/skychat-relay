@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <iterator>
 
-namespace ClaudeChat::Look
+namespace SkyChat::Look
 {
   namespace
   {
@@ -37,7 +37,7 @@ namespace ClaudeChat::Look
         { "IBMPlexSans-Regular" },  // Body
         { "IBMPlexSans-SemiBold" }, // Bold
         { "IBMPlexSans-Italic" },   // Italic
-        { "ClaudeChat-Heading" },   // Heading: Plex Sans SemiBold at 40 px (ClaudeChat-Heading.json)
+        { "SkyChat-Heading" },      // Heading: Plex Sans SemiBold at 40 px (SkyChat-Heading.json)
         { "IBMPlexMono-Regular" },  // Mono
     } };
     static_assert(static_cast<std::size_t>(Face::Mono) + 1 == std::tuple_size_v<decltype(g_faces)>);

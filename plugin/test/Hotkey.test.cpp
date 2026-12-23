@@ -8,7 +8,7 @@
 #include <fstream>
 #include <string>
 
-using namespace ClaudeChat;
+using namespace SkyChat;
 
 namespace
 {
@@ -27,7 +27,7 @@ namespace
     explicit TempIni(const std::string& text)
     {
       path = std::filesystem::temp_directory_path() /
-             ("ClaudeChat.Hotkey.test." + std::to_string(ProcessId()) + "." + std::to_string(++counter) + ".ini");
+             ("SkyChat.Hotkey.test." + std::to_string(ProcessId()) + "." + std::to_string(++counter) + ".ini");
       std::ofstream out{ path, std::ios::binary | std::ios::trunc };
       out << text;
     }
@@ -53,7 +53,7 @@ namespace
 
 TEST_CASE("a missing INI gives Shift+F10")
 {
-  const auto c = LoadHotkey(std::filesystem::temp_directory_path() / "ClaudeChat.Hotkey.test.does-not-exist.ini");
+  const auto c = LoadHotkey(std::filesystem::temp_directory_path() / "SkyChat.Hotkey.test.does-not-exist.ini");
   CHECK(c.key == kDefaultKey);
   CHECK(c.modifier == HotkeyConfig::Shift);
 }
@@ -120,8 +120,8 @@ TEST_CASE("garbage values fall back to the defaults")
 
 TEST_CASE("comments, whitespace, CRLF line ends and a UTF-8 BOM are tolerated")
 {
-  const auto c = Load(
-      "\xEF\xBB\xBF; Claude Chat\r\n  [ Hotkey ]  \r\n# a comment\r\n\tKey\t=\t0x58   ; F12\r\n Modifier = ctrl # trailing\r\n");
+  const auto c =
+      Load("\xEF\xBB\xBF; SkyChat\r\n  [ Hotkey ]  \r\n# a comment\r\n\tKey\t=\t0x58   ; F12\r\n Modifier = ctrl # trailing\r\n");
   CHECK(c.key == 0x58);
   CHECK(c.modifier == HotkeyConfig::Ctrl);
 }

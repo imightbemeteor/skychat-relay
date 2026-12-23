@@ -5,7 +5,7 @@
 #include <string_view>
 #include <vector>
 
-namespace ClaudeChat::Md
+namespace SkyChat::Md
 {
   struct Span
   {

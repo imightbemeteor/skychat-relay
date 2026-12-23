@@ -1,8 +1,8 @@
-Claude Chat Relay: third-party notices
+SkyChat: third-party notices
 
-ClaudeChat.dll is built with the libraries below. The fonts beside it have their own licence,
+SkyChat.dll is built with the libraries below. The fonts beside it have their own licence,
 IBM-Plex-OFL.txt. The source of the mod, which also names the exact version of each library, is at
-https://github.com/imightbemeteor/ingame-claude-chat
+https://github.com/imightbemeteor/skychat-skyrim
 
 --------------------------------------------------------------------------------
 CommonLibSSE NG 22.2.0

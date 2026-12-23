@@ -1,16 +1,16 @@
 <#
 .SYNOPSIS
-    Configures and builds the ClaudeChat SKSE plugin (Release x64, VS 2022).
+    Configures and builds the SkyChat SKSE plugin (Release x64, VS 2022).
 .DESCRIPTION
     Loads the developer environment of Visual Studio 2022 (any edition), then runs CMake
     (configure preset "release") with the VS-bundled vcpkg in manifest mode. CMake,
     Ninja and vcpkg are called by full path; none of them needs to be on PATH.
-    Output: plugin/build/release/ClaudeChat.dll.
+    Output: plugin/build/release/SkyChat.dll.
     Works in Windows PowerShell 5.1 and PowerShell 7.
 
     Keep the checkout path short: a long checkout path breaks the CommonLibSSE
     build. If yours is long, clone into a short folder or map one with `subst`,
-    e.g. `subst X: C:\long\path\ingame-claude-chat`, and build from X:.
+    e.g. `subst X: C:\long\path\skychat-skyrim`, and build from X:.
 .PARAMETER Test
     Also builds the Catch2 test executable and runs ctest.
 .PARAMETER Analyze
@@ -102,13 +102,13 @@ try {
     Invoke-Checked $cmake @('--build', '--preset', 'release')
     Invoke-Checked $ctest @('--preset', 'release')
   } else {
-    Invoke-Checked $cmake @('--build', '--preset', 'release', '--target', 'ClaudeChat')
+    Invoke-Checked $cmake @('--build', '--preset', 'release', '--target', 'SkyChat')
   }
 } finally {
   Pop-Location
 }
 
-$dll = Join-Path $pluginDir 'build\release\ClaudeChat.dll'
+$dll = Join-Path $pluginDir 'build\release\SkyChat.dll'
 if (-not (Test-Path -LiteralPath $dll)) {
   throw "Build finished but $dll is missing"
 }

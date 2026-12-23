@@ -6,7 +6,7 @@ import type { GameConnection, GameHandlers } from '../src/gamepipe.ts';
 import type { JsonObject } from '../src/protocol.ts';
 import { startFakeGame } from './fake-game-pipe.ts';
 
-const PIPE = '\\\\.\\pipe\\ClaudeChat.v1';
+const PIPE = '\\\\.\\pipe\\SkyChat.v1';
 const thrown = (result: JsonObject | null): (Error & { code?: unknown }) | null => {
   try {
     judgeOwner(result, PIPE);
@@ -77,7 +77,7 @@ test('the real check names the program serving a pipe, and reports a missing pip
   } finally {
     await game.close();
   }
-  assert.deepEqual(await probeOwner('\\\\.\\pipe\\ClaudeChat.test.no-such-pipe'), { error: 'open', code: 2 });
+  assert.deepEqual(await probeOwner('\\\\.\\pipe\\SkyChat.test.no-such-pipe'), { error: 'open', code: 2 });
 });
 
 test('PowerShell is run by its full path, so a powershell.exe in the project folder is never picked up', () => {

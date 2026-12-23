@@ -4,12 +4,12 @@
 
 #include <string>
 
-using ClaudeChat::FitPlacement;
-using ClaudeChat::FormatPlacement;
-using ClaudeChat::ParsePlacement;
-using ClaudeChat::Placement;
-using ClaudeChat::PlacementSaver;
-using ClaudeChat::StepFontPercent;
+using SkyChat::FitPlacement;
+using SkyChat::FormatPlacement;
+using SkyChat::ParsePlacement;
+using SkyChat::Placement;
+using SkyChat::PlacementSaver;
+using SkyChat::StepFontPercent;
 
 TEST_CASE("a written placement reads back")
 {
@@ -79,7 +79,7 @@ TEST_CASE("moving back to the written placement before it settles writes nothing
 TEST_CASE("a file with a key this build does not know still gives its placement")
 {
   // A whole file as a build with a KeepTyping setting wrote it.
-  const auto p = ParsePlacement("; Written by ClaudeChat: where the chat window was last left, and its Keep typing box.\n"
+  const auto p = ParsePlacement("; Written by SkyChat: where the chat window was last left, and its Keep typing box.\n"
                                 "; Delete it to recentre the window and untick the box.\n"
                                 "[Window]\nX = 120\nY = 80\nWidth = 900\nHeight = 650\nKeepTyping = true\n");
   REQUIRE(p);

@@ -9,7 +9,7 @@
 #include <fstream>
 #include <string>
 
-using namespace ClaudeChat;
+using namespace SkyChat;
 
 namespace
 {
@@ -17,7 +17,7 @@ namespace
   struct TempIni
   {
     std::filesystem::path path =
-        std::filesystem::temp_directory_path() / ("ClaudeChat.Ini.test." + std::to_string(_getpid()) + ".ini");
+        std::filesystem::temp_directory_path() / ("SkyChat.Ini.test." + std::to_string(_getpid()) + ".ini");
 
     explicit TempIni(const std::string& text)
     {
@@ -49,7 +49,7 @@ TEST_CASE("a connecting session opens the window unless the setting says false")
 
 TEST_CASE("a missing or garbled OpenOnConnect opens the window")
 {
-  CHECK(LoadOpenOnConnect(std::filesystem::temp_directory_path() / "ClaudeChat.Ini.test.does-not-exist.ini"));
+  CHECK(LoadOpenOnConnect(std::filesystem::temp_directory_path() / "SkyChat.Ini.test.does-not-exist.ini"));
   for (const auto* text : { "", "[Window]\n", "[Window]\nOpenOnConnect =\n", "[Window]\nOpenOnConnect = maybe\n",
            "[Other]\nOpenOnConnect = false\n", "OpenOnConnect = false\n" }) {
     CAPTURE(text);

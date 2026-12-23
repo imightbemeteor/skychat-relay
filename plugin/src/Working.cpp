@@ -4,7 +4,7 @@
 #include <numeric>
 #include <string_view>
 
-namespace ClaudeChat
+namespace SkyChat
 {
   namespace
   {

@@ -49,7 +49,7 @@ test('allow then a post is recorded in posts', async () => {
 });
 
 test('no game gives GAME_NOT_FOUND', async () => {
-  await assert.rejects(connectGame({ path: '\\\\.\\pipe\\ClaudeChat.test.nobody-home', onLine() {} }), {
+  await assert.rejects(connectGame({ path: '\\\\.\\pipe\\SkyChat.test.nobody-home', onLine() {} }), {
     code: 'GAME_NOT_FOUND',
   });
 });

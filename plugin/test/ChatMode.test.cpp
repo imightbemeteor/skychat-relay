@@ -2,9 +2,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-using ClaudeChat::Mode;
-using ClaudeChat::ModeEvent;
-using ClaudeChat::NextMode;
+using SkyChat::Mode;
+using SkyChat::ModeEvent;
+using SkyChat::NextMode;
 
 TEST_CASE("the hotkey opens a closed window for typing")
 {

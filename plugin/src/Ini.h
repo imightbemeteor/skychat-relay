@@ -4,7 +4,7 @@
 #include <functional>
 #include <string_view>
 
-namespace ClaudeChat
+namespace SkyChat
 {
   // Reads the settings file. Game-free so it can be unit-tested.
 

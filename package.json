@@ -1,5 +1,5 @@
 {
-  "name": "ingame-claude-chat-dev",
+  "name": "skychat-skyrim-dev",
   "private": true,
   "description": "Development tools for the TypeScript in this repo. Not needed to use the mod.",
   "type": "module",

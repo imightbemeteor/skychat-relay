@@ -15,9 +15,9 @@
 
 namespace
 {
-  using namespace ClaudeChat;
+  using namespace SkyChat;
 
-  constexpr auto kIniPath = "Data/SKSE/Plugins/ClaudeChat.ini"; // beside the DLL
+  constexpr auto kIniPath = "Data/SKSE/Plugins/SkyChat.ini"; // beside the DLL
 
   HotkeyConfig g_hotkey;
   bool g_openOnConnect = true;
@@ -39,9 +39,9 @@ namespace
       if (!directory) {
         return;
       }
-      const auto path = (*directory / "ClaudeChat.log").string();
+      const auto path = (*directory / "SkyChat.log").string();
       auto sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>(path, true);
-      auto logger = std::make_shared<spdlog::logger>("ClaudeChat", std::move(sink));
+      auto logger = std::make_shared<spdlog::logger>("SkyChat", std::move(sink));
       logger->set_level(spdlog::level::info);
       logger->flush_on(spdlog::level::info);
       logger->set_pattern("[%Y-%m-%d %H:%M:%S.%e] [%l] %v");
@@ -142,11 +142,11 @@ namespace
 SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 {
   try {
-    // No log: CommonLib's own logger would open the same ClaudeChat.log. The trampoline has room
+    // No log: CommonLib's own logger would open the same SkyChat.log. The trampoline has room
     // for the one call KeyGuardHook replaces.
     SKSE::Init(a_skse, { .log = false, .trampoline = true, .trampolineSize = 14 });
     InitializeLogging();
-    spdlog::info("ClaudeChat {} loaded", ClaudeChat::VersionString());
+    spdlog::info("SkyChat {} loaded", SkyChat::VersionString());
 
     g_hotkey = LoadHotkey(kIniPath);
     g_openOnConnect = LoadOpenOnConnect(kIniPath);

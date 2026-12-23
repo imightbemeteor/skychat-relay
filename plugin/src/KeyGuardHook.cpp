@@ -4,7 +4,7 @@
 
 #include <SKSEMenuFramework.h>
 
-namespace ClaudeChat::KeyGuardHook
+namespace SkyChat::KeyGuardHook
 {
   namespace
   {

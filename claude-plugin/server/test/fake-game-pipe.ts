@@ -30,7 +30,7 @@ export type FakeGame = Awaited<ReturnType<typeof startFakeGame>>;
 const MAX_NAME = 60;
 
 export async function startFakeGame({ path: given, confirm = true, pid = 1000 }: FakeGameOptions = {}) {
-  const path = given ?? `\\\\.\\pipe\\ClaudeChat.test.${randomBytes(6).toString('hex')}`;
+  const path = given ?? `\\\\.\\pipe\\SkyChat.test.${randomBytes(6).toString('hex')}`;
   const sockets = new Set<net.Socket>();
   const posts: ReceivedPost[] = [];
   let allowed: Session | null = null;

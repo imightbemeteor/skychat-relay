@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
-  "name": "claudechat",
+  "name": "skychat",
   "version-string": "0.3.3",
   "license": "GPL-3.0-or-later",
   "description": "In-game chat window for a Claude Code session (SKSE plugin).",

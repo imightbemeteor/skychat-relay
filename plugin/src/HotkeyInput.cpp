@@ -4,7 +4,7 @@
 
 #include <windows.h>
 
-namespace ClaudeChat::HotkeyInput
+namespace SkyChat::HotkeyInput
 {
   namespace
   {

@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <string>
 
-namespace ClaudeChat
+namespace SkyChat
 {
   // The line shown under the history while Claude is working, after Claude Code's own: a Skyrim
   // verb that changes every few seconds and the seconds so far, e.g. "Consulting the Greybeards (12s)".

@@ -12,7 +12,7 @@ export interface GameHandlers {
   onClose?: () => void;
 }
 
-export const PIPE = process.env.CLAUDECHAT_PIPE || '\\\\.\\pipe\\ClaudeChat.v1';
+export const PIPE = process.env.SKYCHAT_PIPE || '\\\\.\\pipe\\SkyChat.v1';
 
 // The error connectGame rejects with when the pipe cannot be opened: no pipe of that name (ENOENT) is
 // GAME_NOT_FOUND; any other error (EACCES, EPERM, ...) is passed on as it is, with its reason.

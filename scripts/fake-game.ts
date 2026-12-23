@@ -1,6 +1,6 @@
 // Stands in for Skyrim so the chat connection can be tried with the game closed.
-// Serves a pipe of its own (\\.\pipe\ClaudeChat.fake; CLAUDECHAT_PIPE overrides it), not the game's: a session
-// checks that the game's pipe is served by Skyrim. Set CLAUDECHAT_PIPE to this pipe in the session. Prints what the
+// Serves a pipe of its own (\\.\pipe\SkyChat.fake; SKYCHAT_PIPE overrides it), not the game's: a session
+// checks that the game's pipe is served by Skyrim. Set SKYCHAT_PIPE to this pipe in the session. Prints what the
 // session posts, and sends each line typed on stdin as a message.
 //   [request] <name>   a session wants to connect; type /allow or /refuse (--no-confirm allows at once)
 //   /choose N          picks the Nth option of the last assistant line (sent as a choice)
@@ -9,7 +9,7 @@ import readline from 'node:readline';
 import { codeOf, messageOf } from '../claude-plugin/server/src/protocol.ts';
 import { startFakeGame, type FakeGame } from '../claude-plugin/server/test/fake-game-pipe.ts';
 
-const PIPE = process.env.CLAUDECHAT_PIPE || '\\\\.\\pipe\\ClaudeChat.fake';
+const PIPE = process.env.SKYCHAT_PIPE || '\\\\.\\pipe\\SkyChat.fake';
 const SILENCE_MS = 10_000;
 const confirm = !process.argv.includes('--no-confirm');
 

@@ -4,7 +4,7 @@
 #include "Hotkey.h"
 #include "Link.h"
 
-namespace ClaudeChat::Window
+namespace SkyChat::Window
 {
   // SKSEMenuFramework::IsInstalled(): the framework DLL is present under Data/SKSE/Plugins.
   // Never throws.

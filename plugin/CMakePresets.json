@@ -21,12 +21,12 @@
       "displayName": "Release with MSVC /analyze (scripts/check.ps1)",
       "inherits": "release",
       "binaryDir": "${sourceDir}/build/analyze",
-      "cacheVariables": { "CLAUDECHAT_ANALYZE": "ON" }
+      "cacheVariables": { "SKYCHAT_ANALYZE": "ON" }
     }
   ],
   "buildPresets": [
     { "name": "release", "configurePreset": "release" },
-    { "name": "analyze", "configurePreset": "analyze", "targets": ["ClaudeChat"] }
+    { "name": "analyze", "configurePreset": "analyze", "targets": ["SkyChat"] }
   ],
   "testPresets": [
     {

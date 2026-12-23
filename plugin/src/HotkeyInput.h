@@ -2,7 +2,7 @@
 
 #include "Hotkey.h"
 
-namespace ClaudeChat::HotkeyInput
+namespace SkyChat::HotkeyInput
 {
   using ToggleFn = void (*)();
 

@@ -4,7 +4,7 @@
 
 #include <string>
 
-using ClaudeChat::ToLatin1;
+using SkyChat::ToLatin1;
 
 TEST_CASE("ToLatin1 maps dashes, quotes, ellipsis and arrows")
 {

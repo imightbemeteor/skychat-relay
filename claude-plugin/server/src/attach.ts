@@ -23,7 +23,7 @@ interface Entry {
 // write(event) throws when the watcher is gone, so the relay does not count the event as delivered.
 // Known gap: a watcher killed after write() returns but before the bytes arrive loses that one event.
 export async function startAttach({ onAttach }: { onAttach: OnAttach }): Promise<Attach> {
-  const name = `ClaudeChat.watch.${randomBytes(6).toString('hex')}`;
+  const name = `SkyChat.watch.${randomBytes(6).toString('hex')}`;
   const path = `\\\\.\\pipe\\${name}`;
   const token = randomBytes(16).toString('hex');
   const sockets = new Set<net.Socket>();

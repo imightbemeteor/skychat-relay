@@ -36,14 +36,14 @@
 // includes it too.)
 #include <SKSEMenuFramework.h>
 
-namespace ClaudeChat::Window
+namespace SkyChat::Window
 {
   namespace
   {
     namespace im = ImGuiMCP;
     using Clock = std::chrono::steady_clock;
 
-    constexpr auto kTitle = "Claude Chat Relay##ClaudeChat";
+    constexpr auto kTitle = "SkyChat##SkyChat";
     constexpr std::size_t kInputBytes = std::size_t{ 16 } * 1024;
     constexpr int64_t kToggleDebounceMs = 300;
     constexpr auto kSnapshotInterval = std::chrono::milliseconds{ 100 };
@@ -104,7 +104,7 @@ namespace ClaudeChat::Window
     // snapshot, and the banner's text; empty with no request.
     std::optional<LinkGate::Request> g_request;
     std::string g_requestText;
-    // Where the window was last left (Placement.h), in ClaudeChat.window.ini next to the log:
+    // Where the window was last left (Placement.h), in SkyChat.window.ini next to the log:
     // outside the game's Data folder, so a mod manager never sees it.
     std::filesystem::path g_placementPath;
     std::optional<Placement> g_savedPlacement;
@@ -628,7 +628,7 @@ namespace ClaudeChat::Window
     {
       try {
         if (const auto directory = SKSE::log::log_directory()) {
-          g_placementPath = *directory / "ClaudeChat.window.ini";
+          g_placementPath = *directory / "SkyChat.window.ini";
           std::ifstream in(g_placementPath, std::ios::binary);
           if (in) {
             std::stringstream text;

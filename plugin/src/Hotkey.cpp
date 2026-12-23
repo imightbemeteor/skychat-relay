@@ -7,7 +7,7 @@
 #include <optional>
 #include <string>
 
-namespace ClaudeChat
+namespace SkyChat
 {
   namespace
   {

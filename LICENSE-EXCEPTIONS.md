@@ -1,8 +1,8 @@
-# Licence of Claude Chat Relay
+# Licence of SkyChat
 
 Copyright (C) 2026 imightbemeteor
 
-Claude Chat Relay is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (see `LICENSE`), with the additional permissions below. It comes with no warranty.
+SkyChat is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (see `LICENSE`), with the additional permissions below. It comes with no warranty.
 
 The permissions are those of CommonLibSSE NG, which is built into the plugin. The "Modded Code" is Skyrim and its variants. The "Modding Libraries" include SKSE and SKSE Menu Framework.
 

@@ -1,5 +1,5 @@
 // Usage: node watch.ts [--once] <attach pipe name> <token>
-// The pipe name is bare (ClaudeChat.watch.<hex>); watch adds the \\.\pipe\ prefix. A full path is used as is.
+// The pipe name is bare (SkyChat.watch.<hex>); watch adds the \\.\pipe\ prefix. A full path is used as is.
 // A {"bye":true} line from the link server is attach-pipe protocol, not a watch event, and is never printed.
 // Prints one JSON line per event from the link server, and nothing else on stdout. With --once the link
 // server hands over one event of any kind; watch prints it and exits 0.

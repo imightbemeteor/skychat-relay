@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-namespace ClaudeChat
+namespace SkyChat
 {
   // The key that toggles the chat window. Game-free so it can be unit-tested.
   struct HotkeyConfig

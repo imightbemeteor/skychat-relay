@@ -70,8 +70,8 @@ const STATE_TEXT: Partial<Record<ConnectState, string>> = {
     "The game's pipe is not served by Skyrim, so this session did not connect. Tell the user; the watch command reports the details.",
 };
 
-// A pipe named by CLAUDECHAT_PIPE is a test or the fake game, which no Skyrim serves: only the real pipe is checked.
-const openGame = process.env.CLAUDECHAT_PIPE ? connectGame : checkedOpen({ path: PIPE, open: connectGame });
+// A pipe named by SKYCHAT_PIPE is a test or the fake game, which no Skyrim serves: only the real pipe is checked.
+const openGame = process.env.SKYCHAT_PIPE ? connectGame : checkedOpen({ path: PIPE, open: connectGame });
 
 const describe = (e: unknown) => (e instanceof Error ? (e.stack ?? e.message) : String(e));
 const log = (line: string) => process.stderr.write(`link: ${line}\n`);
