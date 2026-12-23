@@ -7,14 +7,19 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import type { JsonObject } from '../src/protocol.ts';
 import { startFakeGame, type FakeGame } from './fake-game-pipe.ts';
 import { sleep, until } from './helpers.ts';
 
-function bashOnPath() {
-  return spawnSync('bash', ['-c', 'true'], { stdio: 'ignore' }).status === 0;
+// Git's own bash first: started from PowerShell, `bash` on the PATH can be WSL's, which has neither
+// this node nor C:/ paths.
+function findBash() {
+  const gitCore = spawnSync('git', ['--exec-path'], { encoding: 'utf8' }).stdout?.trim();
+  const candidates = [...(gitCore ? [resolve(gitCore, '../../../bin/bash.exe')] : []), 'bash'];
+  return candidates.find((bash) => spawnSync(bash, ['-c', 'node --version'], { stdio: 'ignore' }).status === 0);
 }
+const bash = findBash();
 interface Watch {
   child: ChildProcess;
 }
@@ -109,10 +114,10 @@ test('connect returns the state and the exact watch command', () =>
     assert.equal(game.connections(), 1);
   }));
 
-test('the returned command line, run through Git Bash, attaches and receives an event', { skip: !bashOnPath() }, () =>
+test('the returned command line, run through Git Bash, attaches and receives an event', { skip: !bash }, () =>
   withServer(async ({ client, watchers }) => {
     const cmd = commandOf((await call(client, 'connect')).text);
-    const child = spawn('bash', ['-c', cmd.line.replace('watch.ts" ', 'watch.ts" --once ')], {
+    const child = spawn(bash ?? 'bash', ['-c', cmd.line.replace('watch.ts" ', 'watch.ts" --once ')], {
       stdio: ['ignore', 'pipe', 'ignore'],
     });
     watchers.push({ child });
