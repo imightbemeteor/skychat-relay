@@ -2,6 +2,10 @@
 
 Talk to Claude Code from a chat window inside Skyrim. You type in the game, Claude works on your PC, and the answers appear in the game.
 
+[![Skyrim at night under green auroras, with the SkyChat window open. The player picked "Night with auroras" and Claude changed the weather.](docs/images/auroras.jpg)](https://www.youtube.com/watch?v=h7kCSP52qso)
+
+[Watch the demo](https://www.youtube.com/watch?v=h7kCSP52qso) (37 seconds). Claude can change the game there because [DevBench](#better-with-devbench) is installed too.
+
 ## You need
 
 - Skyrim SE. Only 1.6.1170 has been tested. The mod is also built for 1.5.97 and 1.7 (up to 1.7.104). VR most likely does not work.
