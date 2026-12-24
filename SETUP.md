@@ -32,7 +32,7 @@ If there is no `claude` command, as can happen with only the VS Code extension, 
 
 ## 4. Tell the user what is left
 
-1. Install and enable the mod, if they have not: download the **SkyChat Relay** zip, not "Source code", from https://github.com/imightbemeteor/skychat-relay/releases/latest. It needs SKSE, Address Library and SKSE Menu Framework 3, each for the user's version of the game.
+1. Install and enable the mod, if they have not: download **SkyChat Relay** from https://www.nexusmods.com/skyrimspecialedition/mods/204861, or the **SkyChat Relay** zip, not "Source code", from https://github.com/imightbemeteor/skychat-relay/releases/latest. It needs SKSE, Address Library and SKSE Menu Framework 3, each for the user's version of the game.
 2. Start Skyrim and load a save.
 3. Start a **new** Claude Code session. This one does not have the plugin yet.
 4. Run `/skychat:connect` there, and answer any permission prompts in Claude Code. Choosing not to be asked again saves leaving the game later.

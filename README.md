@@ -11,7 +11,7 @@ Talk to Claude Code from a chat window inside Skyrim. You type in the game, Clau
 
 ## Set up
 
-**1. Install the mod.** Download the **SkyChat Relay** zip, not "Source code", from [Releases](https://github.com/imightbemeteor/skychat-relay/releases/latest), install it with your mod manager and enable it.
+**1. Install the mod.** Download **SkyChat Relay** from [Nexus Mods](https://www.nexusmods.com/skyrimspecialedition/mods/204861), install it with your mod manager and enable it. It is also on [GitHub](https://github.com/imightbemeteor/skychat-relay/releases/latest): take the **SkyChat Relay** zip there, not "Source code".
 
 **2. Set up Claude Code.** Paste this into Claude Code:
 
