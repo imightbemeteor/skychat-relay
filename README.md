@@ -27,6 +27,18 @@ claude plugin install skychat --marketplace imightbemeteor/skychat-relay
 
 **3. Connect.** Load a save in Skyrim. Start a **new** Claude Code session and run `/skychat:connect`. Answer any permission prompts in Claude Code, then click **Allow** in the game. Claude Code may ask once more. Then say hello in the game.
 
+## Better with DevBench
+
+On its own, SkyChat is only a chat window: Claude cannot see or change the game. DevBench, a separate mod ([Nexus](https://www.nexusmods.com/skyrimspecialedition/mods/181326), [GitHub](https://github.com/alandtse/devbench)), gives Claude tools for that. Together they save time when you test mods or look into a problem, because you can ask from inside the game. For example:
+
+- "Give me this armor and a greatsword, and equip them."
+- "Spawn a few bandits and check their levels."
+- "Did my patch remove the planks on this bridge?"
+
+Install DevBench, then [connect it to Claude Code](https://github.com/alandtse/devbench#connect-an-mcp-client). Claude Code asks before it uses a new tool, and you answer there, not in the game, so allow the tools you want before you play.
+
+With DevBench, Claude can run console commands and load, save or delete saves. Use a test character, or back up your saves first.
+
 ## How it works
 
 ```mermaid
