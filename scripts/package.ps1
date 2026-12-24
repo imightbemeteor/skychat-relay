@@ -9,6 +9,7 @@
     Works in Windows PowerShell 5.1 and PowerShell 7.
 .PARAMETER Zip
     Also makes the zip that people install, dist/SkyChat Relay-<version>.zip, replacing an older one.
+    It has the fomod folder too, which tells mod managers the mod's name and version.
 .EXAMPLE
     powershell -NoProfile -File scripts/package.ps1 -Zip
 #>
@@ -60,7 +61,8 @@ if ($Zip) {
   $zipFile = Join-Path $repo "dist\SkyChat Relay-$version.zip"
   if (Test-Path -LiteralPath $zipFile) { Remove-Item -LiteralPath $zipFile }
   # Windows' own tar: Compress-Archive in 5.1 writes backslashes into the zip's paths.
-  & "$env:SystemRoot\System32\tar.exe" -a -c -f $zipFile -C (Join-Path $repo 'dist\SkyChat Relay') SKSE Docs
+  & "$env:SystemRoot\System32\tar.exe" -a -c -f $zipFile -C (Join-Path $repo 'dist\SkyChat Relay') SKSE Docs `
+    -C (Join-Path $repo 'plugin\dist') fomod
   if ($LASTEXITCODE -ne 0) { throw "tar.exe exited with code $LASTEXITCODE" }
   Write-Host "Zipped into: $zipFile"
 }

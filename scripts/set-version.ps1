@@ -2,7 +2,7 @@
 .SYNOPSIS
     Changes the project's version everywhere it is written.
 .DESCRIPTION
-    The version is written in seven places in six files, and all of them must agree. The script
+    The version is written in eight places in seven files, and all of them must agree. The script
     reads every place before it writes anything: if one is missing, or they disagree, it lists
     them and stops, and no file has changed. It only edits files. It does not build or commit.
 
@@ -43,7 +43,8 @@ $places = @(
   @('claude-plugin\server\package-lock.json', "`"packages`": \{\s*`"`": \{\s*`"name`": `"[^`"]*`",\s*`"version`": `"$number`""),
   @('claude-plugin\server\src\index.ts', "new Server\(\{ name: 'link', version: '$number' \}"),
   @('plugin\CMakeLists.txt', "project\(SkyChat VERSION $number "),
-  @('plugin\vcpkg.json', "`"version-string`": `"$number`"")
+  @('plugin\vcpkg.json', "`"version-string`": `"$number`""),
+  @('plugin\dist\fomod\info.xml', "<Version>$number</Version>")
 )
 
 $texts = @{}

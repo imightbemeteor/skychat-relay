@@ -17652,7 +17652,7 @@ var text = (t, isError = false) => ({
   ...isError ? { isError: true } : {},
   content: [{ type: "text", text: t }]
 });
-var mcp = new Server({ name: "link", version: "0.5.1" }, { capabilities: { tools: {} } });
+var mcp = new Server({ name: "link", version: "0.5.2" }, { capabilities: { tools: {} } });
 var relay = null;
 var attach = null;
 var attaching = null;

@@ -98,7 +98,7 @@ It also runs `npm audit`, and checks that the version is the same everywhere and
 - To run only the server's tests, run `npm test` in `claude-plugin/server`.
 - `git config blame.ignoreRevsFile .git-blame-ignore-revs` makes `git blame` skip the commit that only reformatted the code.
 
-To change the version, run these two and commit the result. The first edits all seven places, or none if they disagree. The bundle holds the version too.
+To change the version, run these two and commit the result. The first edits all eight places, or none if they disagree. The bundle holds the version too.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/set-version.ps1 <new version>
@@ -121,6 +121,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1
 - The second does not build. It copies the DLL, `SkyChat.ini`, the fonts and the licences into `dist/SkyChat Relay/`, and prints the size and SHA256 of the DLL, the INI and the fonts.
 
 With `-Zip`, `package.ps1` also makes the zip that people install, `dist/SkyChat Relay-<version>.zip`.
+
+The zip also has a `fomod` folder ([`plugin/dist/fomod/`](../plugin/dist/fomod/)), an installer with no options that tells mod managers the mod's name and version. Without it, MO2 calls the mod "SkyChat" and uses the file's date as its version, because GitHub puts a dot in place of the space in the zip's name. A `meta.ini` in the zip would not help: MO2 writes its own version over it. `ModuleConfig.xml` lists the folders to install, so add a new top folder there too.
+
+- With the FOMOD Plus plugin, "SkyChat Relay" is only one of the names in MO2's list, and the version is still the date.
+- A download from Nexus gets its name and version from Nexus. Once there is a mod page, add its number to `info.xml` as `<Id>`, so that MO2 links a copy from GitHub to the page too.
 
 To try a build without a zip, close Skyrim, copy `dist/SkyChat Relay` into the MO2 instance's `mods` folder, refresh MO2 and enable it. Disable the mod before a Wabbajack compile.
 
